@@ -13,6 +13,7 @@ import contextlib
 import logging
 import re
 import shutil
+import sys
 import threading
 import zipfile
 from collections.abc import Awaitable, Callable
@@ -79,6 +80,23 @@ def sanitize_dir_name(title: str, fallback: str = "game") -> str:
     return cleaned or fallback
 
 
+def ascii_dir_name(title: str, game_id: str) -> str:
+    """Return an ASCII-only directory name safe for ANSI Windows engines under Proton.
+
+    Engines like RPG Maker VX Ace (``RGSS301.dll``) open data archives using
+    ANSI paths (CP1252 under an en_US Proton prefix). Non-ASCII characters in
+    the install folder name — such as Japanese brackets ``【】`` or full-Japanese
+    titles — turn into ``?`` and make the engine report corrupt/missing files.
+    """
+    safe_id = re.sub(r"[^A-Za-z0-9._-]+", "_", game_id).strip("_") or "game"
+    ascii_title = re.sub(r"[^A-Za-z0-9 ._()-]+", " ", title)
+    ascii_title = re.sub(r"\s+", " ", ascii_title).strip(" .-_")
+    alnum_count = sum(ch.isalnum() for ch in ascii_title)
+    if alnum_count >= 3:
+        return f"{ascii_title} ({safe_id})"
+    return safe_id
+
+
 def available_extractors() -> tuple[str, ...]:
     """Which of :data:`_EXTRACTORS` are on PATH, in preference order."""
     return tuple(tool for tool in _EXTRACTORS if shutil.which(tool))
@@ -141,6 +159,7 @@ async def extract_archive(
     dest: Path,
     *,
     extract_with_tool: Callable[[Path, Path, str], Awaitable[None]] | None = None,
+    fallback_zip_encoding: str | None = None,
 ) -> None:
     """Unpack *archive* into *dest*, dispatching on its magic bytes."""
     fmt = detect_format(archive)
@@ -150,7 +169,9 @@ async def extract_archive(
     if fmt == _ARCH_ZIP:
         foreign = await asyncio.to_thread(_zip_needs_tool, archive)
         if not foreign:
-            await _extract_zip_interruptible(archive, dest)
+            await _extract_zip_interruptible(
+                archive, dest, fallback_encoding=fallback_zip_encoding,
+            )
             return
         logger.info(
             "%s %s uses zip compression method(s) %s the stdlib cannot read; "
@@ -184,11 +205,26 @@ def _zip_needs_tool(archive: Path) -> frozenset[int]:
         )
 
 
-async def _extract_zip_interruptible(archive: Path, dest: Path) -> None:
+def _decode_zip_member_name(member: zipfile.ZipInfo, fallback_encoding: str | None) -> str:
+    """Re-decode legacy non-UTF-8 zip entry names (e.g. Shift-JIS/CP932)."""
+    if not fallback_encoding or (member.flag_bits & 0x800):
+        return member.filename
+    try:
+        return member.filename.encode("cp437").decode(fallback_encoding)
+    except UnicodeError:
+        return member.filename
+
+
+async def _extract_zip_interruptible(
+    archive: Path,
+    dest: Path,
+    *,
+    fallback_encoding: str | None = None,
+) -> None:
     """Unpack a zip in a worker thread that cancellation can stop cleanly."""
     stop = threading.Event()
     task = asyncio.ensure_future(
-        asyncio.to_thread(_extract_zip, archive, dest, stop),
+        asyncio.to_thread(_extract_zip, archive, dest, stop, fallback_encoding),
     )
     try:
         await asyncio.shield(task)
@@ -199,9 +235,17 @@ async def _extract_zip_interruptible(archive: Path, dest: Path) -> None:
         raise
 
 
-def _extract_zip(archive: Path, dest: Path, stop: threading.Event) -> None:
+def _extract_zip(
+    archive: Path,
+    dest: Path,
+    stop: threading.Event,
+    fallback_encoding: str | None = None,
+) -> None:
     """Extract member-by-member so *stop* is checked between files."""
-    with zipfile.ZipFile(archive, "r") as zf:
+    open_kwargs: dict[str, object] = {}
+    if fallback_encoding and sys.version_info >= (3, 11):
+        open_kwargs["metadata_encoding"] = fallback_encoding
+    with zipfile.ZipFile(archive, "r", **open_kwargs) as zf:  # type: ignore[call-overload]
         for member in zf.infolist():
             if stop.is_set():
                 logger.info(
@@ -209,6 +253,10 @@ def _extract_zip(archive: Path, dest: Path, stop: threading.Event) -> None:
                     archive.name,
                 )
                 return
+            if fallback_encoding and sys.version_info < (3, 11):
+                decoded_name = _decode_zip_member_name(member, fallback_encoding)
+                if decoded_name != member.filename:
+                    member.filename = decoded_name
             zf.extract(member, str(dest))
 
 
@@ -315,12 +363,19 @@ async def discard_partial_extract(
     await asyncio.to_thread(safe_rmtree, game_dir)
 
 
-async def unpack_or_stage(files: list[Path], game_dir: Path) -> None:
+async def unpack_or_stage(
+    files: list[Path],
+    game_dir: Path,
+    *,
+    fallback_zip_encoding: str | None = None,
+) -> None:
     """Extract *files[0]* into *game_dir* when it is a known archive, else copy."""
     primary = files[0]
     fmt = await asyncio.to_thread(detect_format, primary)
     if fmt is not None:
-        await extract_archive(primary, game_dir)
+        await extract_archive(
+            primary, game_dir, fallback_zip_encoding=fallback_zip_encoding,
+        )
         return
     await asyncio.to_thread(mkdir_p, game_dir)
     for src in files:
@@ -328,12 +383,14 @@ async def unpack_or_stage(files: list[Path], game_dir: Path) -> None:
 
 
 __all__ = [
+    "ascii_dir_name",
     "available_extractors",
     "detect_format",
     "discard_partial_extract",
     "extract_archive",
     "free_game_dir",
     "mkdir_p",
+    "prepare_install_root",
     "sanitize_dir_name",
     "unpack_or_stage",
     "zip_install_size",

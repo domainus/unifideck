@@ -28,7 +28,11 @@ from unifideck.stores.dlsite.auth import DlsiteAuthFlow, should_steer_to_play
 from unifideck.stores.dlsite.install import DlsiteInstaller
 from unifideck.stores.dlsite.library import DlsiteLibraryReader
 from unifideck.stores.dlsite.store import DlsiteStore
-from unifideck.stores.shared.archive_extract import detect_format
+from unifideck.stores.shared.archive_extract import (
+    ascii_dir_name,
+    detect_format,
+    extract_archive,
+)
 
 # ── Pure helpers ──────────────────────────────────────────────────────────
 
@@ -133,6 +137,29 @@ def test_detect_format_recognizes_rar_sfx_stub(tmp_path: Path) -> None:
     sfx = tmp_path / "RJ123456.part1.exe"
     sfx.write_bytes(b"MZ" + b"\x00" * 1024 + b"Rar!\x1a\x07\x01\x00" + b"\x00" * 64)
     assert detect_format(sfx) == "rar"
+
+
+def test_ascii_dir_name_strips_japanese_brackets_and_falls_back_to_work_id() -> None:
+    assert ascii_dir_name("【English.ver】King Exit", "RJ01554607") == "English.ver King Exit (RJ01554607)"
+    assert ascii_dir_name("もんむす・くえすと! ぱらどっくすRPG終章", "RJ01114724") == "RPG (RJ01114724)"
+    assert ascii_dir_name("日本語タイトル", "RJ999") == "RJ999"
+
+
+@pytest.mark.asyncio
+async def test_extract_archive_decodes_cp932_zip_entries(tmp_path: Path) -> None:
+    archive = tmp_path / "jp.zip"
+    # Build a genuine legacy Windows zip where filename bytes are raw CP932
+    # with UTF-8 flag bit (0x800) cleared.
+    cp932_bytes = "説明書.txt".encode("cp932")
+    placeholder = b"X" * len(cp932_bytes)
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr(placeholder.decode("ascii"), b"hello")
+    raw = archive.read_bytes().replace(placeholder, cp932_bytes)
+    archive.write_bytes(raw)
+
+    out_dir = tmp_path / "out"
+    await extract_archive(archive, out_dir, fallback_zip_encoding="cp932")
+    assert (out_dir / "説明書.txt").is_file()
 
 
 # ── Session persistence & Auth exchange ──────────────────────────────────

@@ -12,6 +12,7 @@ from typing import Any
 
 from unifideck.core.types import InstallResult, Result
 from unifideck.stores.shared.archive_extract import (
+    ascii_dir_name,
     discard_partial_extract,
     free_game_dir,
     mkdir_p,
@@ -108,7 +109,7 @@ class DlsiteInstaller:
             if progress_callback:
                 await progress_callback({"phase": "extracting"})
 
-            dir_name = sanitize_dir_name(title, fallback=game_id)
+            dir_name = ascii_dir_name(title, game_id)
             game_dir = await asyncio.to_thread(
                 free_game_dir,
                 target_root,
@@ -126,7 +127,9 @@ class DlsiteInstaller:
                 game_dir,
                 await asyncio.to_thread(zip_install_size, primary),
             )
-            await unpack_or_stage(downloaded_files, game_dir)
+            await unpack_or_stage(
+                downloaded_files, game_dir, fallback_zip_encoding="cp932",
+            )
             if plan.serial_numbers:
                 await asyncio.to_thread(_write_serial_file, game_dir, plan.serial_numbers)
 
