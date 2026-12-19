@@ -757,7 +757,9 @@
     "battlenet": "Battle.net",
     "gamevault": "GameVault",
     "itch": "itch.io",
-    "ea": "EA"
+    "ea": "EA",
+    "dlsite": "DLsite",
+    "jastusa": "JAST USA"
   },
   "gameInfoPanel": {
     "loading": "게임 정보 불러오는 중...",
@@ -1420,5 +1422,16 @@
     "totalDownload": "총 다운로드: {{size}}",
     "breakdown": "게임 {{game}} + DLC {{addons}}",
     "addonsOnly": "DLC {{addons}} (게임 크기 알 수 없음)"
+  },
+  "jastusa": {
+    "connectTitle": "Sign in to JAST USA",
+    "connect": "Sign in",
+    "connecting": "Signing in…",
+    "email": "Email",
+    "password": "Password",
+    "errorEmailRequired": "Please enter a valid email address",
+    "errorPasswordRequired": "Please enter your password",
+    "errorInvalidCredentials": "Invalid email or password",
+    "errorConnection": "Could not connect to JAST USA. Check your network and try again."
   }
 }

@@ -757,7 +757,9 @@
     "battlenet": "Battle.net",
     "gamevault": "GameVault",
     "itch": "itch.io",
-    "ea": "EA"
+    "ea": "EA",
+    "dlsite": "DLsite",
+    "jastusa": "JAST USA"
   },
   "gameInfoPanel": {
     "loading": "Spielinformationen werden geladen...",
@@ -1420,5 +1422,16 @@
     "totalDownload": "Gesamter Download: {{size}}",
     "breakdown": "Spiel {{game}} + Add-ons {{addons}}",
     "addonsOnly": "Add-ons {{addons}} (Spielgröße unbekannt)"
+  },
+  "jastusa": {
+    "connectTitle": "Sign in to JAST USA",
+    "connect": "Sign in",
+    "connecting": "Signing in…",
+    "email": "Email",
+    "password": "Password",
+    "errorEmailRequired": "Please enter a valid email address",
+    "errorPasswordRequired": "Please enter your password",
+    "errorInvalidCredentials": "Invalid email or password",
+    "errorConnection": "Could not connect to JAST USA. Check your network and try again."
   }
 }

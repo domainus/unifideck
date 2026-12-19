@@ -18,6 +18,7 @@ export const rpcRoutes = {
   storeAuth: "store_auth",
   connectGamevault: "connect_gamevault",
   connectGamevaultLocal: "connect_gamevault_local",
+  connectJastusa: "connect_jastusa",
   checkStoreStatus: "check_store_status",
   getStoreInfos: "get_store_infos",
   clearStoreAuths: "clear_store_auths",
@@ -48,6 +49,7 @@ export const rpcRoutes = {
   getBattlenetAuthShortcutContext: "get_battlenet_auth_shortcut_context",
   getItchAuthShortcutContext: "get_itch_auth_shortcut_context",
   getEaAuthShortcutContext: "get_ea_auth_shortcut_context",
+  getDlsiteAuthShortcutContext: "get_dlsite_auth_shortcut_context",
   getCompatToolForGame: "get_compat_tool_for_game",
   // Library sync (SyncRPCMixin)
   syncLibraries: "sync_libraries",

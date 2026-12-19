@@ -121,3 +121,34 @@ class BrowserAuthRebuildMixin:
         here. Without this the store keeps an empty ``_gogdl_bin``,
         ``is_available`` refuses, and every install dies at spawn.
         """
+
+
+async def steer_auth_tab(
+    edge_getter: Any,
+    should_steer: Any,
+    target_url: str,
+    *,
+    log_prefix: str,
+    poll_seconds: float = 2.0,
+    max_steers: int = 3,
+    deadline_seconds: float = 600.0,
+) -> None:
+    """Poll CDP tabs and redirect a signed-in landing page to *target_url*."""
+    import asyncio
+    import contextlib
+
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + deadline_seconds
+    steered = 0
+    while steered < max_steers and loop.time() < deadline:
+        await asyncio.sleep(poll_seconds)
+        edge = edge_getter()
+        if edge is None:
+            return
+        with contextlib.suppress(Exception):
+            targets = await asyncio.to_thread(edge.list_targets)
+            pages = [t for t in targets if t.get("type") == "page"]
+            if pages and should_steer(str(pages[0].get("url") or "")):
+                steered += 1
+                logger.info("%s navigating signed-in tab to %s", log_prefix, target_url)
+                await edge.navigate_tab(target_url)

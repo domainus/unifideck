@@ -32,6 +32,14 @@ class ContentCapture:
     trigger_url: str
     regex: str
     expression: str = INNER_TEXT_EXPRESSION
+    #: Evaluate ``expression`` with CDP ``awaitPromise: True`` (needed when the
+    #: readiness check calls ``fetch(...)`` against a same-origin auth endpoint).
+    await_promise: bool = False
+    #: When non-empty, after ``expression`` matches ``regex`` the monitor reads
+    #: CDP ``Network.getCookies`` for these URLs on the same target and returns
+    #: the JSON-encoded cookie list as the captured code (includes HttpOnly
+    #: session cookies that ``document.cookie`` cannot see).
+    cookie_urls: tuple[str, ...] = ()
 
 
 SIGNED_IN_PAGE = (

@@ -1,0 +1,258 @@
+"""Unit tests for the JAST USA store connector (API, auth, library, installer)."""
+
+from __future__ import annotations
+
+import base64
+import json
+import time
+import zipfile
+from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from unifideck.stores.jastusa.api import (
+    JastDownloadLink,
+    JastUsaApiClient,
+    JastUsaAuthError,
+    parse_game_links,
+    select_game_links,
+    select_translation_id,
+)
+from unifideck.stores.jastusa.auth import JastUsaAuth, decode_jwt_exp
+from unifideck.stores.jastusa.install import JastUsaInstaller
+from unifideck.stores.jastusa.library import JastUsaLibraryReader
+from unifideck.stores.jastusa.store import JastUsaStore
+
+
+def _make_jwt(exp: float) -> str:
+    header = base64.urlsafe_b64encode(b'{"alg":"HS256"}').rstrip(b"=").decode()
+    body = base64.urlsafe_b64encode(
+        json.dumps({"exp": int(exp)}).encode(),
+    ).rstrip(b"=").decode()
+    return f"{header}.{body}.sig"
+
+
+# ── Pure helpers ──────────────────────────────────────────────────────────
+
+
+def test_decode_jwt_exp() -> None:
+    future = time.time() + 3600
+    tok = _make_jwt(future)
+    exp = decode_jwt_exp(tok)
+    assert exp is not None
+    assert abs(exp - int(future)) < 2
+    assert decode_jwt_exp("not-a-jwt") is None
+
+
+def test_select_translation_id_prefers_en_us() -> None:
+    assert select_translation_id({"ja": {"id": 10}, "en_US": {"id": 20}}) == 20
+    assert select_translation_id({"ja": {"id": 10}}) == 10
+    assert select_translation_id({}) is None
+
+
+def test_select_game_links_prefers_linux_then_windows_skips_mac() -> None:
+    links = parse_game_links([
+        {"gameId": 1, "gameLinkId": 11, "label": "Mac", "platforms": ["Mac"]},
+        {"gameId": 1, "gameLinkId": 12, "label": "Win", "platforms": ["Windows"]},
+        {"gameId": 1, "gameLinkId": 13, "label": "Lin", "platforms": ["Linux"]},
+    ])
+    chosen, prefer_native = select_game_links(links)
+    assert [c.game_link_id for c in chosen] == [13]
+    assert prefer_native is True
+
+    win_only = [link for link in links if link.game_link_id != 13]
+    chosen_w, native_w = select_game_links(win_only)
+    assert [c.game_link_id for c in chosen_w] == [12]
+    assert native_w is False
+
+    mac_only = [link for link in links if link.game_link_id == 11]
+    chosen_m, _ = select_game_links(mac_only)
+    assert chosen_m == []
+
+
+# ── Auth & Token Refresh ──────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_jastusa_auth_login_persists_without_password_and_refreshes(
+    tmp_path: Path,
+) -> None:
+    cfg_path = tmp_path / "jastusa_config.json"
+    api = MagicMock(spec=JastUsaApiClient)
+    expired_jwt = _make_jwt(time.time() - 60)
+    fresh_jwt = _make_jwt(time.time() + 3600)
+
+    api.authenticate = AsyncMock(
+        return_value={
+            "token": expired_jwt,
+            "customer": "/api/v2/shop/customers/42",
+            "refresh_token": "ref-1",
+        },
+    )
+    api.refresh_access_token = AsyncMock(
+        return_value={"token": fresh_jwt, "refresh_token": "ref-2"},
+    )
+
+    auth = JastUsaAuth(api, config_file=str(cfg_path))
+    assert auth.is_authenticated() is False
+
+    res = await auth.start_auth(
+        email="player@example.com", password="secret-password",  # noqa: S106
+    )
+    assert res.success is True
+    assert cfg_path.exists()
+    assert (cfg_path.stat().st_mode & 0o777) == 0o600
+    saved_text = cfg_path.read_text(encoding="utf-8")
+    assert "secret-password" not in saved_text
+
+    # Expired token triggers automatic refresh via refresh_token
+    token = await auth.get_access_token()
+    assert token == fresh_jwt
+    api.refresh_access_token.assert_awaited_once_with("ref-1")
+
+    out = await auth.logout()
+    assert out.success is True
+    assert not cfg_path.exists()
+
+
+@pytest.mark.asyncio
+async def test_jastusa_auth_rejects_invalid_credentials(tmp_path: Path) -> None:
+    api = MagicMock(spec=JastUsaApiClient)
+    api.authenticate = AsyncMock(side_effect=JastUsaAuthError("401"))
+    auth = JastUsaAuth(api, config_file=str(tmp_path / "cfg.json"))
+
+    res = await auth.start_auth(email="bad@example.com", password="wrong")  # noqa: S106
+    assert res.success is False
+    assert res.error == "invalid_credentials"
+
+
+# ── Library & Artwork extraction ──────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_jastusa_library_parses_products_and_artwork(
+    tmp_path: Path, monkeypatch: Any,
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    api = MagicMock(spec=JastUsaApiClient)
+    api.get_user_games = AsyncMock(
+        return_value=[
+            {
+                "game": {
+                    "@id": "/api/v2/shop/games/79",
+                    "translations": {"en_US": {"id": 348}},
+                },
+                "variant": {
+                    "gameId": 79,
+                    "productCode": "steins-gate",
+                    "productName": "STEINS;GATE",
+                    "imageCdnUrl": "https://cdn.jastusa.com",
+                    "productImages": {
+                        "0": {
+                            "thumbnails": {
+                                "tall": "https://cdn.jastusa.com/sg-tall.jpg",
+                                "main": "https://cdn.jastusa.com/sg-main.jpg",
+                                "background": "https://cdn.jastusa.com/sg-bg.jpg",
+                            },
+                        },
+                    },
+                },
+            },
+        ],
+    )
+    auth = MagicMock(spec=JastUsaAuth)
+    auth.get_access_token = AsyncMock(return_value="jwt-token")
+
+    reader = JastUsaLibraryReader(api=api, auth=auth, installed_loader=dict)
+    games = await reader.get_library()
+
+    assert len(games) == 1
+    assert games[0].store_game_id == "79"
+    assert games[0].title == "STEINS;GATE"
+    assert games[0].metadata["cover_url"] == "https://cdn.jastusa.com/sg-tall.jpg"
+    assert games[0].hero_url == "https://cdn.jastusa.com/sg-bg.jpg"
+    cached = reader.get_cached_game("79")
+    assert cached is not None
+    assert cached["translation_id"] == 348
+
+
+# ── Install & Uninstall pipeline ──────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_jastusa_install_and_uninstall_lifecycle(
+    tmp_path: Path, monkeypatch: Any,
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
+    src_zip = tmp_path / "vn.zip"
+    with zipfile.ZipFile(src_zip, "w") as zf:
+        zf.writestr("SteinsGate/Game.exe", b"MZ" + b"\x00" * 4096)
+
+    api = MagicMock(spec=JastUsaApiClient)
+    api.get_game_translations = AsyncMock(
+        return_value={
+            "gamePathLinks": [
+                {
+                    "gameId": 79,
+                    "gameLinkId": 501,
+                    "label": "Game Archive",
+                    "platforms": ["Windows"],
+                    "version": "1.0",
+                },
+            ],
+        },
+    )
+    auth = MagicMock(spec=JastUsaAuth)
+    auth.get_access_token = AsyncMock(return_value="jwt-token")
+
+    installer = JastUsaInstaller(
+        api=api,
+        auth=auth,
+        default_install_root=str(tmp_path / "Games"),
+        download_dir=str(tmp_path / "staging"),
+        game_lookup=lambda gid: {
+            "game_id": "79",
+            "title": "STEINS;GATE",
+            "translation_id": 348,
+        } if gid == "79" else None,
+        library_refresher=AsyncMock(),
+    )
+
+    async def fake_download(
+        token: str,
+        links: list[JastDownloadLink],
+        *,
+        staging: Path,
+        game_id: str,
+        progress_callback: Any,
+    ) -> list[Path]:
+        staging.mkdir(parents=True, exist_ok=True)  # noqa: ASYNC240
+        dest = staging / "steins_gate.zip"
+        dest.write_bytes(src_zip.read_bytes())
+        return [dest]
+
+    monkeypatch.setattr(installer, "_download_links", fake_download)
+
+    res = await installer.install_game("79")
+    assert res.success is True
+    assert res.install_path is not None
+    install_dir = Path(res.install_path)
+    assert (install_dir / "SteinsGate" / "Game.exe").is_file()
+    assert res.metadata["exe_path"].endswith("Game.exe")
+
+    uninst = await installer.uninstall_game("79")
+    assert uninst.success is True
+    assert not install_dir.exists()  # noqa: ASYNC240
+    assert installer.get_install_info("79") is None
+
+
+def test_jastusa_store_metadata() -> None:
+    bus = MagicMock()
+    cache = MagicMock()
+    store = JastUsaStore(bus=bus, cache=cache)
+    assert store.store_info.name == "jastusa"
+    assert store.store_info.display_name == "JAST USA"
+    assert store.store_info.supports_install is True

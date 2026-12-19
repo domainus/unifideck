@@ -15,5 +15,7 @@
 export { StoreIcon } from "./StoreIcon";
 export { SteamControllerIcon, SteamGearIcon } from "./SteamIcons";
 export { GameVaultIcon } from "./GameVaultIcon";
+export { DlsiteIcon } from "./DlsiteIcon";
+export { JastUsaIcon } from "./JastUsaIcon";
 export { StatusRow } from "./StatusRow";
 export { PanelSection, PanelSectionRow } from "./QamSection";

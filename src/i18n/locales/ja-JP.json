@@ -757,7 +757,9 @@
     "battlenet": "Battle.net",
     "gamevault": "GameVault",
     "itch": "itch.io",
-    "ea": "EA"
+    "ea": "EA",
+    "dlsite": "DLsite",
+    "jastusa": "JAST USA"
   },
   "gameInfoPanel": {
     "loading": "ゲーム情報を読み込み中...",
@@ -1420,5 +1422,16 @@
     "totalDownload": "合計ダウンロード: {{size}}",
     "breakdown": "ゲーム {{game}} + DLC {{addons}}",
     "addonsOnly": "DLC {{addons}}（ゲームのサイズ不明）"
+  },
+  "jastusa": {
+    "connectTitle": "JAST USA にサインイン",
+    "connect": "サインイン",
+    "connecting": "サインイン中…",
+    "email": "メールアドレス",
+    "password": "パスワード",
+    "errorEmailRequired": "有効なメールアドレスを入力してください",
+    "errorPasswordRequired": "パスワードを入力してください",
+    "errorInvalidCredentials": "メールアドレスまたはパスワードが正しくありません",
+    "errorConnection": "JAST USA に接続できませんでした。ネットワークを確認して再試行してください。"
   }
 }

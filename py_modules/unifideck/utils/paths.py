@@ -54,6 +54,8 @@ DEFAULT_INSTALL_DIRS = {
     "battlenet": "~/Games/Battlenet",
     "ubisoft": "~/Games/Ubisoft",
     "ea": "~/Games/EA",
+    "dlsite": "~/Games/DLsite",
+    "jastusa": "~/Games/JAST USA",
 }
 
 # Root game directory — always checked so internal storage

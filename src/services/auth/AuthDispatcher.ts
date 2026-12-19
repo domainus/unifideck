@@ -35,6 +35,7 @@ import {
 import { Events } from "../../types/events";
 import {
   launchAmazonAuthViaShortcut,
+  launchDlsiteAuthViaShortcut,
   launchEaAuthViaShortcut,
   launchEpicAuthViaShortcut,
   launchGogAuthViaShortcut,
@@ -489,6 +490,8 @@ class AuthDispatcherImpl {
         return launchItchAuthViaShortcut();
       case "ea":
         return launchEaAuthViaShortcut();
+      case "dlsite":
+        return launchDlsiteAuthViaShortcut();
       default:
         return { success: false, error: `no launcher wired for ${store}` };
     }

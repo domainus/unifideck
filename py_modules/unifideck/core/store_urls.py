@@ -79,6 +79,7 @@ _STOREFRONT_URLS: dict[str, str] = {
     "amazon": "https://luna.amazon.com/",
     "microsoft": "https://www.xbox.com/play",
     "ea": "https://www.ea.com/",
+    "dlsite": "https://www.dlsite.com/home/",
 }
 
 
@@ -153,4 +154,8 @@ def store_search_url(store: str, title: str) -> str:
         return "https://www.xbox.com/en-US/games"
     if store == "itch":
         return f"https://itch.io/search?q={encoded}"
+    if store == "dlsite":
+        return f"https://www.dlsite.com/home/fsr/=/keyword/{encoded}"
+    if store == "jastusa":
+        return f"https://jastusa.com/games?search={encoded}"
     return ""

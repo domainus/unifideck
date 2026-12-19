@@ -148,6 +148,8 @@ A connector sub-package for each store (the set is `bootstrap/cache_registry._ST
 | `stores/gamevault/` | GameVault (self-hosted) | The user's own server over HTTP, or a local folder of archives |
 | `stores/itch/`      | itch.io                 | `bin/butler/butler`, run as the butlerd JSON-RPC daemon |
 | `stores/ea/`        | EA                      | `maxima-cli`, our build of Maxima (`unifideck-maxima` repo); `cli.py` is its only spawn site. Sign-in captures EA's `qrc:` redirect over CDP (`auth/redirect_intercept.py`) |
+| `stores/dlsite/`    | DLsite                  | Browser sign-in over CDP (`Network.getCookies`) → DLsite Play v4 library API & v3 archive downloads (direct, split-part, serial) |
+| `stores/jastusa/`   | JAST USA                | Email/password JWT + refresh token auth → JAST USA API v2 (`app.jaststore.com/api/v2/`) library & signed archive downloads |
 
 ### Layer 5 — `services/`
 

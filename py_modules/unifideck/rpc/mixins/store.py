@@ -161,6 +161,31 @@ class StoreRPCMixin:
         )
         return result
 
+    async def connect_jastusa(
+        self,
+        email: str,
+        password: str,
+    ) -> Any:
+        """Sign in to JAST USA with email and password.
+
+        A dedicated typed route alongside ``connect_gamevault`` so credentials
+        do not pass through ``store_auth``. Password is never logged or
+        persisted — only the resulting JWT + refresh token are saved (0600).
+        """
+        logger.info("[StoreAuth:jastusa] connect email=%s", email)
+        result = await self.registry.auth_action(
+            "jastusa",
+            "start",
+            email=email,
+            password=password,
+        )
+        logger.info(
+            "[StoreAuth:jastusa] connect success=%s error=%s",
+            getattr(result, "success", None),
+            getattr(result, "error", None),
+        )
+        return result
+
     async def check_store_status(self) -> Any:
         """Probe every registered store for its current login state.
 

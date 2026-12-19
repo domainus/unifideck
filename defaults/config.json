@@ -148,6 +148,16 @@
     },
     "ea": {
       "cli_path": ""
+    },
+    "dlsite": {
+      "session_file": "~/.local/share/unifideck/dlsite_session.json",
+      "default_install_root": "~/Games/DLsite",
+      "download_dir": "~/.local/share/unifideck/dlsite_downloads"
+    },
+    "jastusa": {
+      "config_file": "~/.local/share/unifideck/jastusa_config.json",
+      "default_install_root": "~/Games/JAST USA",
+      "download_dir": "~/.local/share/unifideck/jastusa_downloads"
     }
   },
   "metadata": {

@@ -82,4 +82,16 @@ export const STORE_VISUALS: Record<StoreId, StoreVisual> = {
     brand_color: "#ff4747",
     icon_path: "/assets/ea.svg",
   },
+  dlsite: {
+    id: "dlsite",
+    display_name: "DLsite",
+    brand_color: "#052a83",
+    icon_path: "/assets/dlsite.svg",
+  },
+  jastusa: {
+    id: "jastusa",
+    display_name: "JAST USA",
+    brand_color: "#e6005c",
+    icon_path: "/assets/jastusa.svg",
+  },
 };

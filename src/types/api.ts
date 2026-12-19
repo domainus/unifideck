@@ -403,7 +403,9 @@ export type StoreId =
   | "battlenet"
   | "gamevault"
   | "itch"
-  | "ea";
+  | "ea"
+  | "dlsite"
+  | "jastusa";
 
 /**
  * Per-store availability + auth state, returned by

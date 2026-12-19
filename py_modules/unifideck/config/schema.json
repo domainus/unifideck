@@ -162,6 +162,12 @@
         },
         "ea": {
           "$ref": "#/$defs/eaStore"
+        },
+        "dlsite": {
+          "$ref": "#/$defs/dlsiteStore"
+        },
+        "jastusa": {
+          "$ref": "#/$defs/jastusaStore"
         }
       }
     },
@@ -1035,6 +1041,36 @@
           "$ref": "#/$defs/nonEmptyString"
         },
         "default_vault_dir": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      }
+    },
+    "dlsiteStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session_file": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "default_install_root": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "download_dir": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      }
+    },
+    "jastusaStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_file": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "default_install_root": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "download_dir": {
           "$ref": "#/$defs/nonEmptyString"
         }
       }
