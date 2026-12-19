@@ -49,6 +49,7 @@ logger = logging.getLogger(__name__)
 # Wine's own fixed, uid-scoped server-dir root — not our choice and not a
 # temp file we create; we only read/reap under it. (noqa S108.)
 _WINE_TMP = Path(f"/tmp/.wine-{os.getuid()}")  # noqa: S108
+_PROC_ROOT = Path("/proc")
 
 
 def server_dir_for_prefix(prefix: Path) -> str | None:
@@ -129,20 +130,88 @@ def prefix_wine_pids(prefix: Path | str) -> list[int]:
     return _pids_holding_server_dir(server_name)
 
 
+def _ancestor_pids() -> set[int]:
+    """Return this process's PID and its Linux ancestor chain up to PID 1."""
+    ancestors: set[int] = set()
+    pid = os.getpid()
+    while pid > 1 and pid not in ancestors:
+        ancestors.add(pid)
+        try:
+            with (_PROC_ROOT / str(pid) / "status").open(
+                encoding="utf-8", errors="ignore",
+            ) as fh:
+                ppid = 0
+                for line in fh:
+                    if line.startswith("PPid:"):
+                        ppid = int(line.split(":", 1)[1].strip())
+                        break
+        except (OSError, ValueError):
+            break
+        pid = ppid
+    return ancestors
+
+
+def _prefix_env_entries(prefix: Path) -> set[bytes]:
+    """Exact ``KEY=VALUE`` byte entries that identify processes bound to ``prefix``."""
+    raw = str(prefix).rstrip("/")
+    candidates = {raw, f"{raw}/pfx"}
+    with contextlib.suppress(OSError):
+        resolved = str(prefix.resolve()).rstrip("/")
+        candidates.add(resolved)
+        candidates.add(f"{resolved}/pfx")
+    entries: set[bytes] = set()
+    for path_str in candidates:
+        encoded = os.fsencode(path_str)
+        entries.add(b"WINEPREFIX=" + encoded)
+        entries.add(b"STEAM_COMPAT_DATA_PATH=" + encoded)
+    return entries
+
+
+def _pids_with_prefix_env(prefix: Path) -> list[int]:
+    """PIDs whose environment binds them to ``prefix`` (detached bwrap/proton/umu).
+
+    ``umu-run`` spawns ``srt-bwrap`` / ``pv-adverb`` which call ``setsid()``,
+    escaping ``umu_runtime._kill_process_group``. Those wrappers and
+    ``proton waitforexitandrun`` / ``umu.exe`` do not hold open fds under
+    ``/tmp/.wine-<uid>/server-*``, so killing only the wineserver left them
+    alive holding the X11 game window open after Steam sent SIGTERM.
+    """
+    targets = _prefix_env_entries(prefix)
+    excluded = _ancestor_pids()
+    pids: list[int] = []
+    try:
+        proc_entries = os.listdir(_PROC_ROOT)
+    except OSError:
+        return pids
+    for entry in proc_entries:
+        if not entry.isdigit():
+            continue
+        pid = int(entry)
+        if pid in excluded:
+            continue
+        try:
+            raw_env = (_PROC_ROOT / entry / "environ").read_bytes()
+        except OSError:
+            continue
+        if any(item in targets for item in raw_env.split(b"\x00")):
+            pids.append(pid)
+    return pids
+
+
 def reap_prefix_wineserver(prefix: Path) -> int:
-    """SIGKILL any wineserver/Wine process bound to ``prefix``'s server dir.
+    """SIGKILL any wineserver, Wine, or detached umu/bwrap process bound to ``prefix``.
 
     Returns the number of processes signalled. Call on a umu-step timeout
-    *before* retrying the same prefix, so the retry doesn't deadlock on the
-    orphan this step left behind. No-op (returns 0) if the prefix can't be
-    resolved or nothing holds its server dir.
+    *before* retrying the same prefix, or on launch cancellation (SIGTERM),
+    so neither a stuck wineserver nor a detached ``srt-bwrap``/``umu.exe``
+    session survives. No-op (returns 0) if nothing is bound to the prefix.
     """
     server_name = server_dir_for_prefix(prefix)
-    if server_name is None:
-        return 0
-    pids = _pids_holding_server_dir(server_name)
+    pids: set[int] = set(_pids_with_prefix_env(prefix))
+    if server_name is not None:
+        pids.update(_pids_holding_server_dir(server_name))
     killed = 0
-    for pid in pids:
+    for pid in sorted(pids):
         try:
             os.kill(pid, signal.SIGKILL)
             killed += 1
@@ -153,7 +222,7 @@ def reap_prefix_wineserver(prefix: Path) -> int:
     if killed:
         logger.warning(
             "[wineserver_reap] reaped %d orphaned wine process(es) on %s "
-            "(prefix=%s)", killed, server_name, prefix,
+            "(prefix=%s)", killed, server_name or "env", prefix,
         )
     return killed
 
