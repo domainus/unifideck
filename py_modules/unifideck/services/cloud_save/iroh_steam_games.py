@@ -128,6 +128,21 @@ def find_steam_compatdata_dir(app_id: str) -> Path | None:
     return None
 
 
+def find_installed_steam_game(app_id: str) -> dict[str, Any] | None:
+    """Directly locate one installed Steam game by ``appmanifest_<id>.acf``."""
+    cleaned = str(app_id).strip()
+    if not cleaned:
+        return None
+    manifest_name = f"appmanifest_{cleaned}.acf"
+    for lib in steam_library_roots():
+        acf = lib / "steamapps" / manifest_name
+        if acf.is_file():
+            entry = _parse_appmanifest(acf, lib)
+            if entry is not None:
+                return entry
+    return None
+
+
 def discover_installed_steam_games() -> list[dict[str, Any]]:
     """Scan all Steam library roots for installed native Steam games."""
     by_id: dict[str, dict[str, Any]] = {}
@@ -141,28 +156,42 @@ def discover_installed_steam_games() -> list[dict[str, Any]]:
     return sorted(by_id.values(), key=lambda item: str(item["title"]).lower())
 
 
+_TRACKED_CACHE: tuple[tuple[str, int, int], dict[str, dict[str, Any]]] | None = None
+
+
 def load_tracked_steam_games() -> dict[str, dict[str, Any]]:
     """Load manually opted-in native Steam games tracked for iroh save sync."""
+    global _TRACKED_CACHE
     path = _tracked_path()
-    if not path.is_file():
+    try:
+        st = path.stat()
+    except OSError:
+        _TRACKED_CACHE = None
         return {}
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    if _TRACKED_CACHE is not None and _TRACKED_CACHE[0] == key:
+        return dict(_TRACKED_CACHE[1])
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(raw, dict):
-            return {
+            parsed = {
                 str(k): v for k, v in raw.items() if isinstance(v, dict)
             }
+            _TRACKED_CACHE = (key, parsed)
+            return dict(parsed)
     except (OSError, ValueError):
         return {}
     return {}
 
 
 def save_tracked_steam_games(entries: dict[str, dict[str, Any]]) -> None:
+    global _TRACKED_CACHE
     path = _tracked_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(entries, indent=2) + "\n", encoding="utf-8")
     tmp.replace(path)
+    _TRACKED_CACHE = None
 
 
 def is_tracked_steam_game(app_id: int | str | None) -> dict[str, Any] | None:
@@ -188,7 +217,7 @@ def set_tracked_steam_game(
         save_tracked_steam_games(entries)
         return {"app_id": key, "tracked": False}
 
-    installed = {g["app_id"]: g for g in discover_installed_steam_games()}.get(key, {})
+    installed = find_installed_steam_game(key) or {}
     prev = entries.get(key, {})
     record = {
         "app_id": key,

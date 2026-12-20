@@ -21,6 +21,22 @@ import {
   UNIFIDECK_CACHE_UPDATED_EVENT,
   whenUnifideckCacheLoaded,
 } from "../library-filters";
+
+function readHiddenIds(cs: CollectionStore): Set<number> {
+  const ids = new Set<number>();
+  try {
+    const hidden = cs.GetCollection("hidden") as {
+      allApps?: Array<{ appid: number }>;
+    } | null;
+    const apps = hidden?.allApps;
+    if (apps) {
+      for (let i = 0; i < apps.length; i++) ids.add(apps[i].appid);
+    }
+  } catch {
+    /* ignore */
+  }
+  return ids;
+}
 import { EventBusClient } from "../../api/event-bus-client";
 import { Events } from "../../types/events";
 import type { SteamAppOverview } from "../../types/steam";
@@ -318,11 +334,12 @@ function findCollection(cs: CollectionStore, tag: string): Collection | null {
 async function syncTab(
   tab: UnifideckTab,
   allApps: SteamAppOverview[],
+  hiddenIds: ReadonlySet<number>,
 ): Promise<boolean> {
   const cs = getCollectionStore();
   if (!cs) return false;
   const matches = allApps.filter(
-    (a) => a.appid > 0 && runFilters(tab.filters, a),
+    (a) => a.appid > 0 && runFilters(tab.filters, a, hiddenIds),
   );
   if (matches.length === 0) {
     // Nothing to show. Never create an empty `[Unifideck]` shell, but never
@@ -403,7 +420,10 @@ async function runCollectionSync(): Promise<void> {
     return;
   }
   if (allApps.length === 0) return;
-  await Promise.allSettled(getUnifideckTabs().map((t) => syncTab(t, allApps)));
+  const hiddenIds = readHiddenIds(cs);
+  await Promise.allSettled(
+    getUnifideckTabs().map((t) => syncTab(t, allApps, hiddenIds)),
+  );
 }
 
 /** One native Steam game the user owns, as pushed to the backend. */

@@ -7,6 +7,7 @@ schema, cancel-safe partial cleanup, and multi-part downloads.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import re
@@ -111,7 +112,7 @@ async def stream_response_to_file(
     try:
         with dest_path.open("wb") as fh:
             async for chunk in resp.content.iter_chunked(_CHUNK_BYTES):
-                fh.write(chunk)
+                await asyncio.to_thread(fh.write, chunk)
                 downloaded += len(chunk)
                 now = time.monotonic()
                 if progress_callback and now - last_report >= _REPORT_INTERVAL_S:

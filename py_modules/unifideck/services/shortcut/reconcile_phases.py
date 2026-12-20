@@ -13,14 +13,16 @@ call in the package, and it was already being tested directly.
 
 from __future__ import annotations
 
+import copy
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .games_map import UNIFIDECK_TAG, GameMapEntry, generate_app_id
-from .launch_options import with_store_defaults
 from .reconcile_helpers import (
+    build_appid_index,
     build_launch_index,
+    build_shortcut_entry,
     dedup_shortcuts,
     log_restart_banner,
 )
@@ -77,12 +79,21 @@ class _ReconcilePhasesMixin:
         # regardless of how this service was configured.
         registry_path = self._registry_path
         registry = load_registry(registry_path)
+        prev_shortcuts = copy.deepcopy(self._shortcuts)
+        prev_games_map = dict(self._games_map)
+        prev_registry = copy.deepcopy(registry)
         counts: dict[str, int] = self._apply_reconcile_phases(
             games, registry, force=force, valid_stores=valid_stores,
         )
-        if counts["added"] or counts["removed"] or counts["reclaimed"]:
+        vdf_changed = (
+            self._shortcuts != prev_shortcuts
+            or self._games_map != prev_games_map
+        )
+        if vdf_changed and (
+            counts["added"] or counts["removed"] or counts["reclaimed"]
+        ):
             await self._save_all()
-        if counts["added"] or counts["reclaimed"]:
+        if (counts["added"] or counts["reclaimed"]) and registry != prev_registry:
             save_registry(registry, registry_path)
         self._log_reconcile_result(games, counts)
         return counts
@@ -225,12 +236,14 @@ class _ReconcilePhasesMixin:
         # shortcuts_manager.py line 1708-1713.
         launcher = getattr(self, "_launcher_path", "") or ""
         launch_to_key = build_launch_index(shortcuts_dict, launcher)
+        appid_to_key = build_appid_index(shortcuts_dict, launcher)
         added = kept = reclaimed = 0
         for game in games:
             outcome = self._sync_one_game(
                 game, shortcuts_dict, registry, launch_to_key,
                 launcher=launcher,
                 force=force if isinstance(force, bool) else game.store in force,
+                appid_to_key=appid_to_key,
             )
             if outcome == "added":
                 added += 1
@@ -249,6 +262,7 @@ class _ReconcilePhasesMixin:
         *,
         launcher: str,
         force: bool,
+        appid_to_key: dict[int, str] | None = None,
     ) -> str:
         """Reconcile a single ``game`` into ``shortcuts_dict``.
 
@@ -263,7 +277,9 @@ class _ReconcilePhasesMixin:
         app_id = game.app_id or generate_app_id(launcher, key)
         self._update_games_map_row(game, key, app_id)
 
-        if self._try_reclaim_orphan(shortcuts_dict, registry, game, key):
+        if self._try_reclaim_orphan(
+            shortcuts_dict, registry, game, key, appid_to_key=appid_to_key,
+        ):
             return "reclaimed"
 
         # ── Match by LaunchOptions (primary — staging behaviour).
@@ -279,8 +295,12 @@ class _ReconcilePhasesMixin:
             return "kept"
 
         # ── Match by AppID (fallback — LaunchOptions missing).
-        existing_key = self._find_existing_shortcut_key(
-            shortcuts_dict, app_id, launcher,
+        existing_key = (
+            appid_to_key.get(app_id)
+            if appid_to_key is not None
+            else self._find_existing_shortcut_key(
+                shortcuts_dict, app_id, launcher,
+            )
         )
         if existing_key is not None:
             if force:
@@ -298,6 +318,8 @@ class _ReconcilePhasesMixin:
         # ── New shortcut
         new_key = self._allocate_new_shortcut_key(shortcuts_dict)
         shortcuts_dict[new_key] = self._build_shortcut_entry(game, app_id)
+        if appid_to_key is not None:
+            appid_to_key[app_id] = new_key
         register(registry, key, app_id, game.title)
         return "added"
 
@@ -364,6 +386,8 @@ class _ReconcilePhasesMixin:
         registry: dict[str, Any],
         game: Game,
         key: str,
+        *,
+        appid_to_key: dict[int, str] | None = None,
     ) -> bool:
         """Reclaim an orphaned shortcut via the registry; True if reclaimed."""
         from .registry import get_registered_appid, register
@@ -371,10 +395,13 @@ class _ReconcilePhasesMixin:
         registered = get_registered_appid(registry, key)
         if registered is None:
             return False
-        launcher = getattr(self, "_launcher_path", "") or ""
-        ord_key = self._find_existing_shortcut_key(
-            shortcuts_dict, registered, launcher,
-        )
+        if appid_to_key is not None:
+            ord_key = appid_to_key.get(registered)
+        else:
+            launcher = getattr(self, "_launcher_path", "") or ""
+            ord_key = self._find_existing_shortcut_key(
+                shortcuts_dict, registered, launcher,
+            )
         if ord_key is None:
             return False
         self._reclaim_orphan(
@@ -505,46 +532,6 @@ class _ReconcilePhasesMixin:
     def _build_shortcut_entry(
         self: Any, game: Game, app_id: int,
     ) -> dict[str, Any]:
-        """Construct a shortcuts.vdf entry dict for ``game``.
-
-        Every Unifideck-managed shortcut points its ``Exe`` at the
-        plugin's ``bin/unifideck-launcher`` script and stores the
-        ``"<store>:<store_game_id>"`` token in ``LaunchOptions``.
-        Anchoring on the launcher keeps the AppID stable across
-        install / uninstall transitions.
-        """
+        """Construct a shortcuts.vdf entry dict for ``game``."""
         launcher = getattr(self, "_launcher_path", "") or ""
-        exe_quoted = f'"{launcher}"' if launcher else '""'
-        start_dir = f'"{game.install_path}"' if game.install_path else '""'
-        launch_options = with_store_defaults(
-            f"{game.store}:{game.store_game_id}", f"{game.store}:{game.store_game_id}")
-        cover_icon = game.icon_url or ""
-        return {
-            "appid": app_id,
-            "AppName": game.title,
-            "Exe": exe_quoted,
-            "StartDir": start_dir,
-            "icon": cover_icon,
-            "ShortcutPath": "",
-            "LaunchOptions": launch_options,
-            "IsHidden": 0,
-            "AllowDesktopConfig": 1,
-            "AllowOverlay": 1,
-            "OpenVR": 0,
-            "Devkit": 0,
-            "DevkitGameID": "",
-            "DevkitOverrideAppID": 0,
-            # New shortcuts start with no play history (0 = never played).
-            # Steam stamps the real time on first launch, and
-            # ``_update_existing_shortcut`` preserves it on later syncs.
-            # Hardcoding ``time.time()`` here stamped every game with the
-            # same sync timestamp, so the App-Details "Last Played" row
-            # showed one identical date across the whole library.
-            "LastPlayTime": 0,
-            "FlatpakAppID": "",
-            "tags": {
-                "0": UNIFIDECK_TAG,
-                "1": game.store,
-                "2": "" if game.installed else "Not Installed",
-            },
-        }
+        return build_shortcut_entry(game, app_id, launcher)

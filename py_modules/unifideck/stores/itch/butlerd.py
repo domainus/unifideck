@@ -207,6 +207,10 @@ class ButlerdConnection:
                 fut.set_exception(ButlerdError(reason))
 
 
+_SHUTDOWN_RPC_TIMEOUT_S = 1.5
+_SHUTDOWN_EXIT_TIMEOUT_S = 2.0
+
+
 class ButlerDaemon:
     """Owns the ``butler daemon`` process and a shared request connection.
 
@@ -270,10 +274,10 @@ class ButlerDaemon:
                 return
             if shared is not None and not shared.closed:
                 with contextlib.suppress(ButlerdError, TimeoutError):
-                    await shared.call("Meta.Shutdown", timeout=5)
+                    await shared.call("Meta.Shutdown", timeout=_SHUTDOWN_RPC_TIMEOUT_S)
                 await shared.close()
             try:
-                await asyncio.wait_for(proc.wait(), 10)
+                await asyncio.wait_for(proc.wait(), _SHUTDOWN_EXIT_TIMEOUT_S)
             except TimeoutError:
                 logger.warning("[butlerd] daemon ignored Meta.Shutdown; killing")
                 proc.kill()

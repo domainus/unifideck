@@ -37,12 +37,67 @@ def _settings_path() -> Path:
     return iroh_data_dir() / "settings.json"
 
 
+def _pair_state_path() -> Path:
+    return iroh_data_dir() / "pair_state.json"
+
+
 def _default_device_id() -> str:
     return socket.gethostname() or "unifideck"
 
 
+_SETTINGS_CACHE: tuple[tuple[str, int, int], dict[str, Any]] | None = None
+
+
+def _read_cached_settings_json(path: Path) -> dict[str, Any] | None:
+    global _SETTINGS_CACHE
+    try:
+        st = path.stat()
+    except OSError:
+        _SETTINGS_CACHE = None
+        return None
+    cache_key = (str(path), st.st_mtime_ns, st.st_size)
+    if _SETTINGS_CACHE is not None and _SETTINGS_CACHE[0] == cache_key:
+        return _SETTINGS_CACHE[1]
+    with contextlib.suppress(OSError, ValueError):
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            _SETTINGS_CACHE = (cache_key, raw)
+            return raw
+    return None
+
+
+def _recover_pair_state(
+    defaults: dict[str, Any], *, has_settings_file: bool,
+) -> None:
+    if defaults.get("paired") and defaults.get("doc_id"):
+        return
+    pair_path = _pair_state_path()
+    if not pair_path.is_file():
+        return
+    with contextlib.suppress(OSError, ValueError):
+        pair_raw = json.loads(pair_path.read_text(encoding="utf-8"))
+        doc_id = (
+            str(pair_raw.get("doc_id") or "").strip()
+            if isinstance(pair_raw, dict)
+            else ""
+        )
+        if doc_id:
+            defaults["paired"] = True
+            defaults["doc_id"] = doc_id
+            if not has_settings_file:
+                defaults["enabled"] = True
+
+
 def load_iroh_settings(config: Any = None) -> dict[str, Any]:
-    """Read persisted iroh sync settings (works both in plugin and launcher)."""
+    """Read persisted iroh sync settings (works both in plugin and launcher).
+
+    Precedence (lowest → highest):
+      1. Hardcoded fallback defaults.
+      2. ``config`` (``defaults/config.json`` + user overrides) as fallback when
+         ``settings.json`` has not recorded a value yet.
+      3. ``$XDG_DATA_HOME/unifideck/iroh/settings.json`` (mtime-cached).
+      4. ``$XDG_DATA_HOME/unifideck/iroh/pair_state.json`` recovery.
+    """
     defaults: dict[str, Any] = {
         "enabled": False,
         "scope": "all",
@@ -50,12 +105,6 @@ def load_iroh_settings(config: Any = None) -> dict[str, Any]:
         "doc_id": "",
         "device_id": _default_device_id(),
     }
-    path = _settings_path()
-    if path.is_file():
-        with contextlib.suppress(OSError, ValueError):
-            raw = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(raw, dict):
-                defaults.update(raw)
     if config is not None:
         cfg_enabled = config.get("cloud.iroh_enabled", None)
         if isinstance(cfg_enabled, bool):
@@ -63,6 +112,10 @@ def load_iroh_settings(config: Any = None) -> dict[str, Any]:
         cfg_scope = config.get("cloud.iroh_scope", None)
         if cfg_scope in _VALID_SCOPES:
             defaults["scope"] = cfg_scope
+    raw = _read_cached_settings_json(_settings_path())
+    if raw is not None:
+        defaults.update(raw)
+    _recover_pair_state(defaults, has_settings_file=raw is not None)
     if defaults.get("scope") not in _VALID_SCOPES:
         defaults["scope"] = "all"
     return defaults
@@ -70,6 +123,7 @@ def load_iroh_settings(config: Any = None) -> dict[str, Any]:
 
 def save_iroh_settings(data: dict[str, Any], config: Any = None) -> dict[str, Any]:
     """Persist iroh sync settings atomically (mode 0600) and mirror to config."""
+    global _SETTINGS_CACHE
     merged = load_iroh_settings(config)
     merged.update(data)
     if merged.get("scope") not in _VALID_SCOPES:
@@ -81,6 +135,7 @@ def save_iroh_settings(data: dict[str, Any], config: Any = None) -> dict[str, An
     with contextlib.suppress(OSError):
         tmp.chmod(0o600)
     tmp.replace(path)
+    _SETTINGS_CACHE = None
     if config is not None:
         with contextlib.suppress(Exception):
             config.set("cloud.iroh_enabled", bool(merged["enabled"]))
@@ -122,6 +177,31 @@ class IrohClient:
         self._plugin_dir = plugin_dir
         self._proc: subprocess.Popen[bytes] | None = None
         self._start_lock = asyncio.Lock()
+        self._session: aiohttp.ClientSession | None = None
+        self._session_key: tuple[str, int] | None = None
+
+    async def _get_session(self, sock: Path) -> aiohttp.ClientSession:
+        loop_id = id(asyncio.get_running_loop())
+        key = (str(sock), loop_id)
+        if (
+            self._session is not None
+            and not self._session.closed
+            and self._session_key == key
+        ):
+            return self._session
+        await self._close_session()
+        connector = aiohttp.UnixConnector(path=str(sock))
+        self._session = aiohttp.ClientSession(connector=connector)
+        self._session_key = key
+        return self._session
+
+    async def _close_session(self) -> None:
+        sess = self._session
+        self._session = None
+        self._session_key = None
+        if sess is not None and not sess.closed:
+            with contextlib.suppress(Exception):
+                await sess.close()
 
     def settings(self) -> dict[str, Any]:
         return load_iroh_settings(self._config)
@@ -151,11 +231,11 @@ class IrohClient:
         sock = iroh_socket_path()
         if not sock.exists():
             raise ConnectionError(f"iroh daemon socket missing: {sock}")
-        connector = aiohttp.UnixConnector(path=str(sock))
         timeout = aiohttp.ClientTimeout(total=timeout_s)
-        async with aiohttp.ClientSession(connector=connector, timeout=timeout) as sess:
-            url = f"http://localhost{endpoint}"
-            async with sess.request(method, url, json=json_body) as resp:
+        url = f"http://localhost{endpoint}"
+        sess = await self._get_session(sock)
+        try:
+            async with sess.request(method, url, json=json_body, timeout=timeout) as resp:
                 payload: Any = await resp.json(content_type=None)
                 if resp.status >= 400:
                     err = (
@@ -167,6 +247,9 @@ class IrohClient:
                 if not isinstance(payload, dict):
                     raise TypeError("Unexpected response from unifideck-iroh")
                 return payload
+        except (aiohttp.ClientError, OSError):
+            await self._close_session()
+            raise
 
     async def is_daemon_healthy(self) -> bool:
         try:
@@ -222,6 +305,7 @@ class IrohClient:
 
     async def stop_daemon(self) -> None:
         """Stop the daemon subprocess if this process spawned it."""
+        await self._close_session()
         proc = self._proc
         self._proc = None
         if proc is None or proc.poll() is not None:
@@ -233,6 +317,35 @@ class IrohClient:
             with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                 proc.kill()
                 await asyncio.to_thread(proc.wait, 2.0)
+
+    async def _fetch_live_status(self, *, enabled: bool) -> dict[str, Any] | None:
+        try:
+            return await self._request("GET", "/status", timeout_s=5.0)
+        except Exception:
+            if not enabled or not await self.ensure_daemon():
+                return None
+        try:
+            return await self._request("GET", "/status", timeout_s=5.0)
+        except Exception as exc:
+            logger.debug("%s status probe failed: %s", _LOG_PREFIX, exc)
+            return None
+
+    def _sync_live_status_settings(
+        self, st: dict[str, Any], out: dict[str, Any],
+    ) -> None:
+        if (
+            bool(st.get("paired")) == out["paired"]
+            and str(st.get("doc_id") or "") == out["doc_id"]
+        ):
+            return
+        updates: dict[str, Any] = {
+            "paired": out["paired"],
+            "doc_id": out["doc_id"],
+        }
+        if out["paired"] and not bool(st.get("paired")):
+            updates["enabled"] = True
+            out["enabled"] = True
+        save_iroh_settings(updates, self._config)
 
     async def status(self) -> dict[str, Any]:
         st = self.settings()
@@ -252,28 +365,19 @@ class IrohClient:
         }
         if not out["available"]:
             return out
-        if out["enabled"] and not await self.is_daemon_healthy():
-            await self.ensure_daemon()
-        if await self.is_daemon_healthy():
-            try:
-                live = await self._request("GET", "/status", timeout_s=5.0)
-                out.update({
-                    "running": True,
-                    "paired": bool(live.get("paired")),
-                    "doc_id": str(live.get("doc_id") or ""),
-                    "ticket": str(live.get("ticket") or ""),
-                    "node_id": str(live.get("node_id") or ""),
-                    "peers_connected": int(live.get("peers_connected") or 0),
-                    "peer_ids": list(live.get("peer_ids") or []),
-                    "saved_games_count": int(live.get("saved_games_count") or 0),
-                })
-                if bool(st.get("paired")) != out["paired"]:
-                    save_iroh_settings(
-                        {"paired": out["paired"], "doc_id": out["doc_id"]},
-                        self._config,
-                    )
-            except Exception as exc:
-                logger.debug("%s status probe failed: %s", _LOG_PREFIX, exc)
+        live = await self._fetch_live_status(enabled=bool(out["enabled"]))
+        if live is not None:
+            out.update({
+                "running": True,
+                "paired": bool(live.get("paired")),
+                "doc_id": str(live.get("doc_id") or ""),
+                "ticket": str(live.get("ticket") or ""),
+                "node_id": str(live.get("node_id") or ""),
+                "peers_connected": int(live.get("peers_connected") or 0),
+                "peer_ids": list(live.get("peer_ids") or []),
+                "saved_games_count": int(live.get("saved_games_count") or 0),
+            })
+            self._sync_live_status_settings(st, out)
         return out
 
     async def set_config(

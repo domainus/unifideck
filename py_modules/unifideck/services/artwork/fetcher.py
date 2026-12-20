@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 from unifideck.core.compat_bridge import to_unsigned
@@ -306,37 +306,25 @@ async def find_artwork_url(
         return None
 
 
-async def _fetch_url_bytes(url: str, timeout: int) -> bytes | None:  # noqa: ASYNC109 — timeout is API value passed to underlying lib (urllib/aiohttp/subprocess), not an asyncio.timeout() wrapper
-    """Download ``url`` and return its body bytes, or None on failure.
-
-    Pure network slice extracted from ``download_and_save``:
-
-    * Fresh ``aiohttp.ClientSession`` per call — artwork
-      downloads are infrequent enough that pooling overhead
-      isn't worth the lifecycle complexity. The combined
-      ``async with`` closes both session and response even
-      on exception.
-    * Non-200 response → ``None`` with no log (404 from
-      SGDB CDN is routine during reindex events).
-    * Any HTTP-side exception (timeout, DNS, TLS, partial
-      read, reset) → ``None`` at DEBUG level — transient
-      and retryable next sync cycle.
-
-    Caller responsibility: distinguishing a fetch failure
-    from an empty body. Both manifest as ``None`` here.
-    """
+async def _fetch_url_bytes(
+    url: str,
+    timeout: int,  # noqa: ASYNC109 — timeout is API value passed to underlying lib (urllib/aiohttp/subprocess), not an asyncio.timeout() wrapper
+    *,
+    session: Any = None,
+) -> bytes | None:
+    """Download ``url`` and return its body bytes, or None on failure."""
     try:
         import aiohttp
-        # Per staging: the Deck's cert store is regularly out
-        # of date and HTTPS downloads fail on TLS verification
-        # if we don't explicitly opt out. Every image-fetch path
-        # in staging (``download_image``, all store_metadata
-        # helpers) uses ``ssl=False`` for this reason.
-        connector = aiohttp.TCPConnector(ssl=False)
         client_timeout = aiohttp.ClientTimeout(total=timeout)
+        if session is not None:
+            async with session.get(url, timeout=client_timeout) as resp:
+                if resp.status != 200:
+                    return None
+                return bytes(await resp.read())
+        connector = aiohttp.TCPConnector(ssl=False)
         async with (
-            aiohttp.ClientSession(connector=connector, timeout=client_timeout) as session,
-            session.get(url, timeout=client_timeout) as resp,
+            aiohttp.ClientSession(connector=connector, timeout=client_timeout) as own_session,
+            own_session.get(url, timeout=client_timeout) as resp,
         ):
             if resp.status != 200:
                 return None
@@ -347,7 +335,13 @@ async def _fetch_url_bytes(url: str, timeout: int) -> bytes | None:  # noqa: ASY
 
 
 async def download_and_save(
-    grid_dir: str, app_id: int, kind: str, url: str, timeout: int,  # noqa: ASYNC109 — timeout is API value passed to underlying lib (urllib/aiohttp/subprocess), not an asyncio.timeout() wrapper
+    grid_dir: str,
+    app_id: int,
+    kind: str,
+    url: str,
+    timeout: int,  # noqa: ASYNC109 — timeout is API value passed to underlying lib (urllib/aiohttp/subprocess), not an asyncio.timeout() wrapper
+    *,
+    session: Any = None,
 ) -> bool:
     """Download an artwork URL and save it to Steam's grid directory.
 
@@ -395,7 +389,7 @@ async def download_and_save(
     # them on disk.
     unsigned = to_unsigned(app_id)
     target = str(Path(grid_dir) / f"{unsigned}{suffix}")
-    data = await _fetch_url_bytes(url, timeout)
+    data = await _fetch_url_bytes(url, timeout, session=session)
     if data is None:
         return False
     from unifideck.core.io import async_file_ops as aio
@@ -405,3 +399,37 @@ async def download_and_save(
     except Exception as e:
         logger.warning("[ArtworkService] save failed: %s", e)
         return False
+
+
+async def download_many_and_save(
+    grid_dir: str,
+    app_id: int,
+    items: list[tuple[str, str]],
+    timeout: int,  # noqa: ASYNC109 — timeout is API value passed to underlying lib
+    *,
+    downloader: Any = None,
+) -> list[tuple[str, bool]]:
+    """Download multiple artwork kinds concurrently over one pooled session."""
+    if not items:
+        return []
+    fn = downloader if downloader is not None else download_and_save
+    if len(items) == 1:
+        kind, url = items[0]
+        ok = await fn(grid_dir, app_id, kind, url, timeout)
+        return [(kind, ok)]
+    import asyncio
+    if fn is not download_and_save:
+        outcomes = await asyncio.gather(*(
+            fn(grid_dir, app_id, kind, url, timeout) for kind, url in items
+        ))
+        return [(kind, bool(ok)) for (kind, _url), ok in zip(items, outcomes, strict=True)]
+
+    import aiohttp
+    connector = aiohttp.TCPConnector(ssl=False, limit=len(items))
+    client_timeout = aiohttp.ClientTimeout(total=timeout)
+    async with aiohttp.ClientSession(connector=connector, timeout=client_timeout) as session:
+        outcomes = await asyncio.gather(*(
+            download_and_save(grid_dir, app_id, kind, url, timeout, session=session)
+            for kind, url in items
+        ))
+    return [(kind, ok) for (kind, _url), ok in zip(items, outcomes, strict=True)]

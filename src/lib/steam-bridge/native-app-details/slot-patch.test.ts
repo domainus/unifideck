@@ -68,4 +68,75 @@ describe("patchGetter", () => {
     const proto = { OnClick: () => undefined };
     expect(() => patchGetter(proto, "OnClick", (g) => g)).toThrow();
   });
+
+  it("does not clobber the prototype accessor when read on the prototype or a subclass prototype", () => {
+    const seen: string[] = [];
+    class ActionButton {
+      props: { overview: string };
+      constructor(overview: string) {
+        this.props = { overview };
+      }
+    }
+    Object.defineProperty(ActionButton.prototype, "ShowStreamingMenu", {
+      configurable: true,
+      get(this: ActionButton) {
+        const bound = () => {
+          seen.push(this.props.overview);
+        };
+        if (!Object.prototype.hasOwnProperty.call(this, "ShowStreamingMenu")) {
+          Object.defineProperty(this, "ShowStreamingMenu", { value: bound });
+        }
+        return bound;
+      },
+    });
+    class SubActionButton extends ActionButton {}
+
+    const undo = patchGetter(
+      ActionButton.prototype,
+      "ShowStreamingMenu",
+      (originalGet) =>
+        function (this: unknown) {
+          const self = this as ActionButton;
+          const native = originalGet.call(Object.create(self)) as () => void;
+          const wrapped = () => native();
+          Object.defineProperty(self, "ShowStreamingMenu", {
+            value: wrapped,
+            configurable: true,
+            writable: true,
+          });
+          return wrapped;
+        },
+    );
+
+    try {
+      // Simulate another plugin probing `cls.prototype.ShowStreamingMenu` / `Sub.prototype.ShowStreamingMenu`
+      expect(
+        typeof (ActionButton.prototype as unknown as { ShowStreamingMenu: unknown })
+          .ShowStreamingMenu,
+      ).toBe("function");
+      expect(
+        typeof (SubActionButton.prototype as unknown as { ShowStreamingMenu: unknown })
+          .ShowStreamingMenu,
+      ).toBe("function");
+
+      // Neither prototype should have been overwritten with a cached data property
+      expect(
+        typeof Object.getOwnPropertyDescriptor(ActionButton.prototype, "ShowStreamingMenu")?.get,
+      ).toBe("function");
+      expect(
+        Object.getOwnPropertyDescriptor(SubActionButton.prototype, "ShowStreamingMenu"),
+      ).toBeUndefined();
+
+      // Instances of both the base class and subclass still read their own `props.overview`
+      const baseInst = new ActionButton("steam-game");
+      (baseInst as unknown as { ShowStreamingMenu: () => void }).ShowStreamingMenu();
+
+      const subInst = new SubActionButton("sub-game");
+      (subInst as unknown as { ShowStreamingMenu: () => void }).ShowStreamingMenu();
+
+      expect(seen).toEqual(["steam-game", "sub-game"]);
+    } finally {
+      undo();
+    }
+  });
 });

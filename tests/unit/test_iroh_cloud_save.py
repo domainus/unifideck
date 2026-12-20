@@ -283,3 +283,59 @@ async def test_native_steam_game_discovery_tracking_and_idle_sync(
     set_tracked_steam_game("211420", False)
     assert is_tracked_steam_game(211420) is None
     await svc.stop()
+
+
+def test_iroh_settings_survive_default_config_across_updates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Shipped defaults (cloud.iroh_enabled=False) must not clobber persisted settings.json."""
+    import json
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    save_iroh_settings(
+        {"enabled": True, "scope": "fallback", "paired": True, "doc_id": "group-doc-1"},
+        config=None,
+    )
+
+    # Simulate a fresh plugin boot after update where defaults/config.json returns False/all
+    # and user config.json has no cloud.iroh_* keys.
+    fresh_defaults_cfg = _DictConfig({"cloud.iroh_enabled": False, "cloud.iroh_scope": "all"})
+    loaded = load_iroh_settings(fresh_defaults_cfg)
+    assert loaded["enabled"] is True
+    assert loaded["scope"] == "fallback"
+    assert loaded["paired"] is True
+    assert loaded["doc_id"] == "group-doc-1"
+
+    # Also recover pairing from pair_state.json if settings.json is absent.
+    iroh_dir = tmp_path / "data" / "unifideck" / "iroh"
+    (iroh_dir / "settings.json").unlink()
+    (iroh_dir / "pair_state.json").write_text(
+        json.dumps({"doc_id": "recovered-doc", "ticket": "t", "known_peers": []}),
+        encoding="utf-8",
+    )
+    recovered = load_iroh_settings(fresh_defaults_cfg)
+    assert recovered["paired"] is True
+    assert recovered["doc_id"] == "recovered-doc"
+    assert recovered["enabled"] is True
+
+
+@pytest.mark.asyncio
+async def test_cloud_save_service_starts_and_stops_iroh_daemon_when_idle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    save_iroh_settings({"enabled": True, "paired": True, "doc_id": "doc-xyz"}, config=None)
+    cfg = _DictConfig({"cloud.iroh_enabled": False})
+    svc = CloudSaveService(bus=EventBus(), local_save_root=str(tmp_path / "saves"), config=cfg)
+    svc._iroh.ensure_daemon = AsyncMock(return_value=True)  # type: ignore[method-assign]
+    svc._iroh.stop_daemon = AsyncMock()  # type: ignore[method-assign]
+
+    await svc.start()
+    await asyncio.sleep(0)
+    svc._iroh.ensure_daemon.assert_awaited_once()
+
+    # Even with zero in-flight syncs, stop() must still stop the iroh daemon cleanly.
+    await svc.stop()
+    svc._iroh.stop_daemon.assert_awaited_once()

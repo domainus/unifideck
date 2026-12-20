@@ -168,7 +168,7 @@ def _detect_in_roots(roots: list[Path]) -> SaveTarget | None:
 def _steam_paths_for(game_id: str) -> tuple[str, str, str, str]:
     """Return ``(manual_save_path, install_path, compat_pfx, title)``."""
     from .iroh_steam_games import (
-        discover_installed_steam_games,
+        find_installed_steam_game,
         is_tracked_steam_game,
     )
 
@@ -179,10 +179,7 @@ def _steam_paths_for(game_id: str) -> tuple[str, str, str, str]:
     title = str(tracked.get("title") or "")
     if install_path or compat_pfx:
         return manual, install_path, compat_pfx, title
-    found = next(
-        (g for g in discover_installed_steam_games() if g["app_id"] == str(game_id)),
-        None,
-    )
+    found = find_installed_steam_game(str(game_id))
     if not found:
         return manual, "", "", title
     return (
@@ -225,6 +222,37 @@ def _resolve_steam_target(
         return SaveTarget(enriched)
     in_install = _detect_in_install_dir(Path(install_path)) if install_path else None
     return in_install or _detect_steam_compat_save(compat_pfx, title)
+
+
+def mirror_glob_files(
+    local_dir: str, mirror_dir: str, include_globs: tuple[str, ...],
+) -> int:
+    """Copy only glob-matched save files from *local_dir* into *mirror_dir*.
+
+    Used for root-save engines (such as RPG Maker XP/VX/VX Ace) where
+    ``local_dir`` is the multi-GB game install directory so mirroring never
+    copies ``Game.rgss3a`` / ``Audio`` / ``Graphics`` assets.
+    """
+    import fnmatch
+    import shutil
+
+    src_root = Path(local_dir)
+    if not src_root.is_dir():
+        return 0
+    matched: list[Path] = []
+    for entry in src_root.iterdir():
+        if not entry.is_file():
+            continue
+        name = entry.name
+        if any(fnmatch.fnmatchcase(name, pat) or fnmatch.fnmatch(name, pat) for pat in include_globs):
+            matched.append(entry)
+    if not matched:
+        return 0
+    dest_root = Path(mirror_dir)
+    dest_root.mkdir(parents=True, exist_ok=True)
+    for src in matched:
+        shutil.copy2(src, dest_root / src.name)
+    return len(matched)
 
 
 def resolve_iroh_save_target(

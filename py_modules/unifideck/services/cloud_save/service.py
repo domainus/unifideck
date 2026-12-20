@@ -21,6 +21,7 @@ from .ea_strategy import EACloudSaveStrategy
 from .epic_strategy import EpicCloudSaveStrategy
 from .gog_strategy import GOGCloudSaveStrategy
 from .iroh_client import IrohClient
+from .iroh_save_paths import mirror_glob_files as _mirror_glob_files
 from .iroh_strategy import IrohCloudSaveStrategy
 from .safety import SaveConflictError
 from .status import _StatusMixin
@@ -90,9 +91,11 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
             logger.info("[CloudSaveService] starting with cloud_root=%s", self._cloud_root)
 
     async def start(self) -> None:
-        """Start background Steam auto-pull poller when running in the plugin."""
+        """Start background Steam auto-pull poller and auto-start iroh if enabled."""
         if self._steam_bg_task is None or self._steam_bg_task.done():
             self._steam_bg_task = asyncio.create_task(self._steam_bg_sync_loop())
+        if self._iroh.is_enabled():
+            _track(asyncio.create_task(self._iroh.ensure_daemon()))
 
     async def _steam_bg_sync_loop(self) -> None:
         """Proactively pull updated saves for tracked native Steam games while idle."""
@@ -153,30 +156,29 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
             (key, lock) for key, lock in self._syncing.items()
             if lock.locked()
         ]
-        if not in_flight:
-            return
-        logger.info(
-            "[CloudSaveService] waiting for %d in-flight syncs",
-            len(in_flight),
-        )
-
-        async def _drain(lock: asyncio.Lock) -> None:
-            await lock.acquire()
-            lock.release()
-
-        try:
-            await asyncio.wait_for(
-                asyncio.gather(*(_drain(lock) for _key, lock in in_flight)),
-                timeout=5.0,
+        if in_flight:
+            logger.info(
+                "[CloudSaveService] waiting for %d in-flight syncs",
+                len(in_flight),
             )
-        except TimeoutError:
-            still_held = [
-                key for key, lock in in_flight if lock.locked()
-            ]
-            logger.warning(
-                "[CloudSaveService] shut down with %d syncs incomplete: %s",
-                len(still_held), still_held,
-            )
+
+            async def _drain(lock: asyncio.Lock) -> None:
+                await lock.acquire()
+                lock.release()
+
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(*(_drain(lock) for _key, lock in in_flight)),
+                    timeout=5.0,
+                )
+            except TimeoutError:
+                still_held = [
+                    key for key, lock in in_flight if lock.locked()
+                ]
+                logger.warning(
+                    "[CloudSaveService] shut down with %d syncs incomplete: %s",
+                    len(still_held), still_held,
+                )
         await self._iroh.stop_daemon()
 
     def iroh_client(self) -> IrohClient:
@@ -447,8 +449,23 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
         if not self._cloud_root:
             return
         try:
+            from .iroh_save_paths import SaveTarget
+            strat = self._strategy_for(store, game_id)
+            resolver = getattr(strat, "resolve_target", None)
+            target = resolver(game_id) if callable(resolver) else None
+            if isinstance(target, SaveTarget) and target.include_globs and target.save_dir:
+                mirror = Path(self._cloud_root) / store / game_id
+                copied = await asyncio.to_thread(
+                    _mirror_glob_files, target.save_dir, str(mirror), target.include_globs,
+                )
+                if copied:
+                    logger.info(
+                        "[CloudSaveService] Backed up %d glob-matched save(s) to mirror: %s",
+                        copied, mirror,
+                    )
+                return
             local_dir = self.get_local_save_dir(store, game_id)
-            if not local_dir or not self._has_real_local_saves(local_dir):
+            if not local_dir or not await asyncio.to_thread(self._has_real_local_saves, local_dir):
                 return
             mirror = Path(self._cloud_root) / store / game_id
             await self._copy_tree(local_dir, str(mirror))

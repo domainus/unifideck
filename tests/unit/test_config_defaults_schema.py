@@ -44,66 +44,103 @@ def _load(relative: str) -> Any:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def _iter_pattern_constraints(
-    schema_node: Any, data_node: Any, path: str,
-) -> list[tuple[str, str, str]]:
-    """Walk schema ``properties`` in lockstep with the data.
+def _resolve_ref(root_schema: dict[str, Any], node: Any) -> Any:
+    """Resolve a local ``#/$defs/...`` reference if present."""
+    if not isinstance(node, dict) or "$ref" not in node:
+        return node
+    ref = node["$ref"]
+    if not isinstance(ref, str) or not ref.startswith("#/"):
+        return node
+    target: Any = root_schema
+    for part in ref[2:].split("/"):
+        if not isinstance(target, dict) or part not in target:
+            return node
+        target = target[part]
+    return target
 
-    Yields ``(dotted_path, value, pattern)`` for every leaf where the
-    schema declares a string ``pattern`` and the data supplies a value.
-    Only descends into ``properties`` objects — enough to cover
-    ``ui.locale`` and the other flat pattern-constrained keys without
-    needing a full JSON Schema engine.
+
+def _iter_string_constraints(
+    root_schema: dict[str, Any],
+    schema_node: Any,
+    data_node: Any,
+    path: str,
+) -> list[tuple[str, str, str | None, int | None]]:
+    """Walk schema ``properties`` (resolving local ``$ref``s) in lockstep with data.
+
+    Yields ``(dotted_path, value, pattern, min_length)`` for every string leaf
+    where the schema declares ``pattern`` or ``minLength``.
     """
-    found: list[tuple[str, str, str]] = []
-    if not isinstance(schema_node, dict):
+    found: list[tuple[str, str, str | None, int | None]] = []
+    resolved = _resolve_ref(root_schema, schema_node)
+    if not isinstance(resolved, dict):
         return found
 
-    pattern = schema_node.get("pattern")
-    if (
-        isinstance(pattern, str)
-        and isinstance(data_node, str)
+    pattern = resolved.get("pattern")
+    min_length = resolved.get("minLength")
+    if isinstance(data_node, str) and (
+        isinstance(pattern, str) or isinstance(min_length, int)
     ):
-        found.append((path, data_node, pattern))
+        found.append(
+            (
+                path,
+                data_node,
+                pattern if isinstance(pattern, str) else None,
+                min_length if isinstance(min_length, int) else None,
+            ),
+        )
 
-    props = schema_node.get("properties")
+    props = resolved.get("properties")
     if isinstance(props, dict) and isinstance(data_node, dict):
         for key, sub_schema in props.items():
             if key in data_node:
                 child = f"{path}.{key}" if path else key
                 found.extend(
-                    _iter_pattern_constraints(
-                        sub_schema, data_node[key], child,
+                    _iter_string_constraints(
+                        root_schema, sub_schema, data_node[key], child,
                     ),
                 )
     return found
 
 
-def test_shipped_defaults_satisfy_schema_patterns():
-    """Every pattern-constrained default value matches its pattern."""
+def test_shipped_defaults_satisfy_schema_string_constraints():
+    """Every pattern- and minLength-constrained default value satisfies the schema."""
     schema = _load("py_modules/unifideck/config/schema.json")
     defaults = _load("defaults/config.json")
 
-    constraints = _iter_pattern_constraints(
-        schema, defaults, path="",
+    constraints = _iter_string_constraints(
+        schema, schema, defaults, path="",
     )
     # Sanity: we actually exercised at least the ui.locale key.
-    assert any(p == "ui.locale" for p, _, _ in constraints), (
+    assert any(p == "ui.locale" for p, _, _, _ in constraints), (
         "ui.locale not covered — schema/defaults structure changed"
     )
 
-    violations = [
-        (p, value, pattern)
-        for p, value, pattern in constraints
-        if re.match(pattern, value) is None
-    ]
+    violations: list[str] = []
+    for p, value, pattern, min_length in constraints:
+        if pattern is not None and re.match(pattern, value) is None:
+            violations.append(f"{p}={value!r} !~ {pattern!r}")
+        if min_length is not None and len(value) < min_length:
+            violations.append(f"{p}={value!r} len < {min_length}")
+
     assert not violations, (
-        "shipped defaults violate their own schema pattern(s): "
-        + "; ".join(
-            f"{p}={value!r} !~ {pattern!r}"
-            for p, value, pattern in violations
-        )
+        "shipped defaults violate their own schema constraint(s): "
+        + "; ".join(violations)
     )
+
+
+def test_xbox_pc_source_default_empty_string_is_allowed():
+    """stores.microsoft.xbox_pc.source defaults to '' (GitHub release source)
+    and must not fail schema validation at boot."""
+    schema = _load("py_modules/unifideck/config/schema.json")
+    defaults = _load("defaults/config.json")
+
+    assert defaults["stores"]["microsoft"]["xbox_pc"]["source"] == ""
+    ms_schema = _resolve_ref(schema, schema["properties"]["stores"]["properties"]["microsoft"])
+    source_schema = _resolve_ref(
+        schema, ms_schema["properties"]["xbox_pc"]["properties"]["source"],
+    )
+    assert source_schema.get("type") == "string"
+    assert source_schema.get("minLength", 0) == 0
 
 
 def test_ui_locale_default_is_auto_and_allowed():

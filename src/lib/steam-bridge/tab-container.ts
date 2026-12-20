@@ -16,6 +16,28 @@ import {
   setStoreCountSink,
   type TabFilter,
 } from "../library-filters";
+
+function readHiddenAppIds(): Set<number> {
+  const ids = new Set<number>();
+  try {
+    const cs = (
+      window as unknown as {
+        collectionStore?: {
+          GetCollection?: (
+            id: string,
+          ) => { allApps?: Array<{ appid: number }> } | null;
+        };
+      }
+    ).collectionStore;
+    const apps = cs?.GetCollection?.("hidden")?.allApps;
+    if (apps) {
+      for (let i = 0; i < apps.length; i++) ids.add(apps[i].appid);
+    }
+  } catch {
+    /* ignore */
+  }
+  return ids;
+}
 import { GROUP_DUPLICATES_EVENT } from "../group-duplicates-setting";
 import { compatTabTitleKey } from "../device-type";
 import type { SteamAppOverview } from "../../types/steam";
@@ -318,19 +340,29 @@ export class UnifideckTabContainer {
     };
   }
 
-  buildCollection(): void {
+  private lastBuiltAppsRef: SteamAppOverview[] | null = null;
+  private lastBuiltAppsLen = -1;
+
+  private static getAllGamesApps(): SteamAppOverview[] | null {
+    const cs = (
+      window as unknown as { collectionStore?: CollectionStoreLike }
+    ).collectionStore;
+    const all =
+      cs?.appTypeCollectionMap?.get("type-games") ??
+      cs?.GetCollection("type-games");
+    if (!all) return null;
+    return all.allApps ?? [];
+  }
+
+  buildCollection(preloaded?: {
+    allApps: SteamAppOverview[];
+    hiddenIds: ReadonlySet<number>;
+  }): void {
     try {
-      const cs = (
-        window as unknown as { collectionStore?: CollectionStoreLike }
-      ).collectionStore;
-      // Prefer the raw appTypeCollectionMap (TabMaster's path) —
-      // direct Map access doesn't go through MobX-computed
-      // getters that may throw on half-hydrated stores. Fall back
-      // to GetCollection if the raw map is unavailable.
-      const all =
-        cs?.appTypeCollectionMap?.get("type-games") ??
-        cs?.GetCollection("type-games");
-      if (!all) {
+      const allApps = preloaded
+        ? preloaded.allApps
+        : UnifideckTabContainer.getAllGamesApps();
+      if (!allApps) {
         // Steam's collectionStore isn't hydrated yet. Leaving the
         // collection empty here latches every tab to 0 until the
         // next unrelated re-render (UD-071 "works, then 0"). Schedule
@@ -341,14 +373,21 @@ export class UnifideckTabContainer {
       // Store is hydrated — clear any pending hydration retry so a
       // later genuinely-empty library doesn't inherit stale budget.
       resetHydrationRetry();
-      const filtered = (all.allApps ?? []).filter((app) =>
-        runFilters(this.filters, app),
-      );
-      this.collection.allApps = filtered;
-      this.collection.visibleApps = [...filtered];
+      const hiddenIds = preloaded ? preloaded.hiddenIds : readHiddenAppIds();
+      const filtered: SteamAppOverview[] = [];
       const map = new Map<number, SteamAppOverview>();
-      for (const a of filtered) map.set(a.appid, a);
+      for (let i = 0; i < allApps.length; i++) {
+        const app = allApps[i];
+        if (runFilters(this.filters, app, hiddenIds)) {
+          filtered.push(app);
+          map.set(app.appid, app);
+        }
+      }
+      this.collection.allApps = filtered;
+      this.collection.visibleApps = filtered.slice();
       this.collection.apps = map;
+      this.lastBuiltAppsRef = allApps;
+      this.lastBuiltAppsLen = allApps.length;
     } catch (e) {
       console.error("[Unifideck] buildCollection failed", e);
     }
@@ -361,7 +400,18 @@ export class UnifideckTabContainer {
     collectionAppFilter: SteamAppFilter | undefined,
     templateFooter?: Record<string, unknown>,
   ): SteamTab | null {
-    this.buildCollection();
+    const currentApps = UnifideckTabContainer.getAllGamesApps();
+    if (
+      !currentApps ||
+      currentApps !== this.lastBuiltAppsRef ||
+      currentApps.length !== this.lastBuiltAppsLen
+    ) {
+      this.buildCollection(
+        currentApps
+          ? { allApps: currentApps, hiddenIds: readHiddenAppIds() }
+          : undefined,
+      );
+    }
     const inner = React.createElement(TabAppGrid, {
       collection: this.collection,
       ...sortingProps,
@@ -515,15 +565,23 @@ class TabManager {
 
   rebuildTabs(): void {
     this.tabs = getUnifideckTabs().map((tab) => new UnifideckTabContainer(tab));
-    // Eagerly build every fresh container's collection instead of leaving
-    // it to the lazy `getActualTab()` call. `buildCollection()` otherwise
-    // only runs when Steam actually renders that tab, so a brand-new
-    // container's `visibleApps` (and therefore its count badge) stayed
-    // empty until the user left and re-entered the library — the "Group
-    // duplicates" toggle looked like it needed a manual re-visit of the
-    // library to take effect on tab counts, even though the underlying
-    // filters (`hideAsDuplicate`) already read the setting live.
-    for (const tab of this.tabs) tab.buildCollection();
+    // Eagerly build visible containers' collections using a single shared
+    // snapshot of `type-games` and `hidden` app IDs, avoiding O(T*N*H) MobX
+    // and Set churn across all 16 tabs (hidden store tabs are skipped).
+    const cs = (
+      window as unknown as { collectionStore?: CollectionStoreLike }
+    ).collectionStore;
+    const all =
+      cs?.appTypeCollectionMap?.get("type-games") ??
+      cs?.GetCollection("type-games");
+    const preloaded = all
+      ? { allApps: all.allApps ?? [], hiddenIds: readHiddenAppIds() }
+      : undefined;
+    for (const tab of this.tabs) {
+      if (this.shouldShowTab(tab.id)) {
+        tab.buildCollection(preloaded);
+      }
+    }
     this.notifyListeners();
   }
 }

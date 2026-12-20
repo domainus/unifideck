@@ -7,7 +7,7 @@ use std::net::{Ipv4Addr, SocketAddrV4};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, Context, Result};
 use bytes::Bytes;
@@ -26,7 +26,7 @@ use iroh_docs::store::{DownloadPolicy, FilterKind, Query};
 use iroh_docs::{AuthorId, DocTicket, NamespaceId};
 use iroh_gossip::net::Gossip;
 use serde::{Deserialize, Serialize};
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 use tracing::{info, warn};
 
 use crate::archive::{pack_save_dir, unpack_save_archive};
@@ -103,6 +103,7 @@ pub struct IrohNode {
     author: AuthorId,
     state: RwLock<PairState>,
     active_doc: RwLock<Option<Doc>>,
+    last_sync_at: Mutex<Option<Instant>>,
 }
 
 fn now_epoch_f64() -> f64 {
@@ -236,6 +237,7 @@ impl IrohNode {
             author,
             state: RwLock::new(saved_state),
             active_doc: RwLock::new(None),
+            last_sync_at: Mutex::new(None),
         });
 
         node.restore_saved_doc().await?;
@@ -510,9 +512,25 @@ impl IrohNode {
         Ok(best)
     }
 
+    async fn sync_if_stale(&self, min_interval: Duration) {
+        let should_sync = {
+            let mut guard = self.last_sync_at.lock().await;
+            let stale = guard
+                .map(|t| t.elapsed() >= min_interval)
+                .unwrap_or(true);
+            if stale {
+                *guard = Some(Instant::now());
+            }
+            stale
+        };
+        if should_sync {
+            self.trigger_sync().await;
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+
     pub async fn get_save_info(&self, store: &str, game_id: &str) -> Result<SaveInfoResponse> {
-        self.trigger_sync().await;
-        tokio::time::sleep(Duration::from_millis(250)).await;
+        self.sync_if_stale(Duration::from_secs(3)).await;
         match self.latest_manifest(store, game_id).await? {
             Some(m) => Ok(SaveInfoResponse {
                 has_saves: true,
