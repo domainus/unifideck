@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from .constants import KIND_DEFAULTS, KIND_ENDPOINT, KIND_RELAXED
+from .http import sgdb_get_json
 
 if TYPE_CHECKING:
     import aiohttp
@@ -128,44 +129,20 @@ async def fetch_assets(
     error / timeout / JSON parse failure. Never raises — caller can
     chain into :func:`fetch_with_fallback` without exception handling.
     """
-    import aiohttp
-
     endpoint = KIND_ENDPOINT.get(kind)
     if endpoint is None:
         return []
     url = f"{base}/{endpoint}/game/{game_id}"
-    headers = {"Authorization": f"Bearer {api_key}"}
     params = _build_query_params(dimensions, styles)
-    try:
-        async with session.get(
-            url,
-            headers=headers,
-            params=params,
-            timeout=aiohttp.ClientTimeout(total=timeout_sec),
-        ) as resp:
-            if resp.status != 200:
-                # Surface auth/rate-limit/5xx (systemic); keep 404 quiet.
-                level = (
-                    logging.WARNING
-                    if resp.status in (401, 403, 429) or resp.status >= 500
-                    else logging.DEBUG
-                )
-                logger.log(
-                    level, "[sgdb.assets] %s/game/%d → HTTP %d",
-                    endpoint, game_id, resp.status,
-                )
-                return []
-            payload = await resp.json()
-    except (TimeoutError, aiohttp.ClientError, OSError, ValueError) as e:
-        # Promoted from DEBUG: a network/TLS/DNS failure here drops the
-        # kind to empty; if it fires for every kind the whole library
-        # loses its SGDB art silently (the bug this guards against).
-        logger.warning(
-            "[sgdb.assets] %s/game/%d failed: %s: %s",
-            endpoint, game_id, type(e).__name__, e,
-        )
-        return []
-    if not payload.get("success"):
+    payload = await sgdb_get_json(
+        session,
+        url,
+        api_key,
+        params=params,
+        timeout_sec=timeout_sec,
+        log_tag=f"[sgdb.assets] {endpoint}/game/{game_id}",
+    )
+    if not payload or not payload.get("success"):
         return []
     out: list[ArtworkAsset] = []
     for item in payload.get("data", []):

@@ -47,6 +47,7 @@ from unifideck.utils.title_match import (
 )
 
 from .constants import PUBLISHER_PREFIXES
+from .http import sgdb_get_json
 
 if TYPE_CHECKING:
     import aiohttp
@@ -66,42 +67,15 @@ async def _autocomplete(
     Returns the raw ``data`` list (each item has at least ``id`` +
     ``name``). Empty list on any failure — never raises.
     """
-    import aiohttp
-
     url = f"{base}/search/autocomplete/{query}"
-    headers = {"Authorization": f"Bearer {api_key}"}
-    try:
-        async with session.get(
-            url,
-            headers=headers,
-            timeout=aiohttp.ClientTimeout(total=timeout_sec),
-        ) as resp:
-            if resp.status != 200:
-                # 401/403 (auth/Cloudflare block), 429 (rate limit) and
-                # 5xx are systemic and worth surfacing; a stray 404 is
-                # routine, so keep it quiet.
-                level = (
-                    logging.WARNING
-                    if resp.status in (401, 403, 429) or resp.status >= 500
-                    else logging.DEBUG
-                )
-                logger.log(
-                    level, "[sgdb.search] autocomplete(%r) → HTTP %d",
-                    query, resp.status,
-                )
-                return []
-            payload = await resp.json()
-    except (TimeoutError, aiohttp.ClientError, OSError, ValueError) as e:
-        # Promoted from DEBUG: a network/TLS/DNS failure talking to SGDB
-        # makes the whole search return None → no SGDB art for the game.
-        # On the Deck this was an unverified-cert SSL error that went
-        # silently swallowed for the entire library.
-        logger.warning(
-            "[sgdb.search] autocomplete(%r) failed: %s: %s",
-            query, type(e).__name__, e,
-        )
-        return []
-    if not payload.get("success"):
+    payload = await sgdb_get_json(
+        session,
+        url,
+        api_key,
+        timeout_sec=timeout_sec,
+        log_tag=f"[sgdb.search] autocomplete({query!r})",
+    )
+    if not payload or not payload.get("success"):
         return []
     data = payload.get("data") or []
     return data if isinstance(data, list) else []

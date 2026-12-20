@@ -1534,6 +1534,9 @@
     "errorInvalidKey": "O SteamGridDB rejeitou esta chave de API. Verifique se você copiou a chave completa.",
     "errorNetwork": "Não foi possível conectar ao SteamGridDB para verificar a chave. Verifique sua conexão e tente novamente.",
     "storeToggleDesc": "Buscar ícones, logotipos, banners e capas para jogos da {{store}}",
-    "fetchMissingNow": "Buscar artes ausentes agora"
+    "fetchMissingNow": "Buscar artes ausentes agora",
+    "fetching": "Buscando artes…",
+    "backgroundNote": "Continua em segundo plano — pode fechar este menu com segurança.",
+    "cancelFetch": "Cancelar busca de artes"
   }
 }

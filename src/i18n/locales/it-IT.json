@@ -1534,6 +1534,9 @@
     "errorInvalidKey": "SteamGridDB ha rifiutato questa chiave API. Verifica di aver copiato l'intera chiave.",
     "errorNetwork": "Impossibile contattare SteamGridDB per verificare la chiave. Controlla la connessione e riprova.",
     "storeToggleDesc": "Recupera icone, loghi, sfondi e copertine per i giochi {{store}}",
-    "fetchMissingNow": "Recupera grafiche mancanti ora"
+    "fetchMissingNow": "Recupera grafiche mancanti ora",
+    "fetching": "Recupero grafiche…",
+    "backgroundNote": "Continua in background — puoi chiudere questo menu in sicurezza.",
+    "cancelFetch": "Annulla recupero grafiche"
   }
 }

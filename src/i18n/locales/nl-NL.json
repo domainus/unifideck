@@ -1534,6 +1534,9 @@
     "errorInvalidKey": "SteamGridDB heeft deze API-sleutel geweigerd. Controleer of je de volledige sleutel hebt gekopieerd.",
     "errorNetwork": "Kan SteamGridDB niet bereiken om de sleutel te controleren. Controleer je verbinding en probeer het opnieuw.",
     "storeToggleDesc": "Pictogrammen, logo's, banners en hoezen ophalen voor {{store}}-spellen",
-    "fetchMissingNow": "Ontbrekend artwork nu ophalen"
+    "fetchMissingNow": "Ontbrekend artwork nu ophalen",
+    "fetching": "Artwork ophalen…",
+    "backgroundNote": "Loopt op de achtergrond door — dit menu kan veilig worden gesloten.",
+    "cancelFetch": "Artwork ophalen annuleren"
   }
 }

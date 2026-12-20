@@ -1534,6 +1534,9 @@
     "errorInvalidKey": "SteamGridDB가 이 API 키를 거부했습니다. 전체 키를 복사했는지 확인하세요.",
     "errorNetwork": "키 확인을 위해 SteamGridDB에 연결할 수 없습니다. 네트워크를 확인하고 다시 시도하세요.",
     "storeToggleDesc": "{{store}} 게임의 아이콘, 로고, 히어로 및 그리드 가져오기",
-    "fetchMissingNow": "누락된 아트워크 지금 가져오기"
+    "fetchMissingNow": "누락된 아트워크 지금 가져오기",
+    "fetching": "아트워크 가져오는 중…",
+    "backgroundNote": "백그라운드에서 계속 실행됩니다 — 이 메뉴를 닫아도 안전합니다.",
+    "cancelFetch": "아트워크 가져오기 취소"
   }
 }

@@ -1534,6 +1534,9 @@
     "errorInvalidKey": "SteamGridDB bu API anahtarını reddetti. Anahtarın tamamını kopyaladığınızdan emin olun.",
     "errorNetwork": "Anahtarı doğrulamak için SteamGridDB'ye ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
     "storeToggleDesc": "{{store}} oyunları için simge, logo, arka plan ve kapak görsellerini al",
-    "fetchMissingNow": "Eksik Görselleri Şimdi Al"
+    "fetchMissingNow": "Eksik Görselleri Şimdi Al",
+    "fetching": "Görseller alınıyor…",
+    "backgroundNote": "Arka planda devam eder — bu menüyü güvenle kapatabilirsiniz.",
+    "cancelFetch": "Görsel Alımını İptal Et"
   }
 }
