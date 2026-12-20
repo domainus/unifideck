@@ -499,8 +499,12 @@ async def test_a_cancelled_run_restarts_the_partial_age(env: dict[str, Any]) -> 
                   on_spawn=lambda d: d.mkdir(parents=True, exist_ok=True))
     inst, _ = _installer(env, cli=cli)
     task = asyncio.ensure_future(inst.install(PID, str(env["base"])))
-    await asyncio.sleep(0.1)
     path = record_path(PID)
+    for _ in range(500):
+        if await asyncio.to_thread(path.exists):
+            break
+        await asyncio.sleep(0.01)
+    assert await asyncio.to_thread(path.exists), "install record was not written"
     os.utime(path, (1.0, 1.0))
     task.cancel()
     with pytest.raises(asyncio.CancelledError):

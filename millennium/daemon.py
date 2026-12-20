@@ -101,6 +101,7 @@ def _apply_cors(request: web.Request, response: web.StreamResponse) -> web.Strea
             "Content-Type, X-Unifideck-Token"
         )
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        response.headers["Access-Control-Max-Age"] = "86400"
     return response
 
 

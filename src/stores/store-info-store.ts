@@ -38,9 +38,11 @@ class StoreInfoStoreImpl {
   private _listeners = new Set<Listener>();
   private _unsubs: (() => void)[] = [];
 
+  private _retryTimer: ReturnType<typeof setTimeout> | null = null;
+
   /** Start the store — initial fetch + STORE_REGISTERED sub. */
   start(): void {
-    void this._fetch();
+    void this._fetch(true);
 
     this._unsubs.push(
       EventBusClient.subscribe("store_registered", () => {
@@ -51,6 +53,10 @@ class StoreInfoStoreImpl {
 
   /** Stop all subscriptions. */
   stop(): void {
+    if (this._retryTimer != null) {
+      clearTimeout(this._retryTimer);
+      this._retryTimer = null;
+    }
     for (const unsub of this._unsubs) unsub();
     this._unsubs = [];
   }
@@ -71,19 +77,22 @@ class StoreInfoStoreImpl {
 
   // ── Internals ─────────────────────────────────────────
 
-  private async _fetch(): Promise<void> {
+  private async _fetch(retryOnBootMiss = false): Promise<void> {
     try {
       const raw = await call<[], unknown>(rpcRoutes.getStoreInfos);
       const data = unwrapRpcEnvelope<StoreInfo[]>(raw, {
         route: rpcRoutes.getStoreInfos,
-        throwing: false,
       });
+      const stores = Array.isArray(data) ? data : [];
       this._snapshot = {
-        stores: Array.isArray(data) ? data : [],
+        stores,
         loading: false,
         error: null,
       };
       this._emit();
+      if (retryOnBootMiss && stores.length === 0) {
+        this._scheduleRetry();
+      }
     } catch (e) {
       this._snapshot = {
         stores: this._snapshot.stores,
@@ -91,7 +100,20 @@ class StoreInfoStoreImpl {
         error: e instanceof Error ? e : new Error(String(e)),
       };
       this._emit();
+      if (retryOnBootMiss && this._snapshot.stores.length === 0) {
+        this._scheduleRetry();
+      }
     }
+  }
+
+  private _scheduleRetry(): void {
+    if (this._retryTimer != null) return;
+    this._retryTimer = setTimeout(() => {
+      this._retryTimer = null;
+      if (this._snapshot.stores.length === 0) {
+        void this._fetch(false);
+      }
+    }, 2500);
   }
 
   private _emit(): void {

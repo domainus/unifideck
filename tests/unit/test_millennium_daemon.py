@@ -125,6 +125,7 @@ async def test_daemon_server_rpc_auth_cors_and_cleanup(tmp_path: Path) -> None:
                     resp.headers.get("Access-Control-Allow-Origin")
                     == "https://steamloopback.host"
                 )
+                assert resp.headers.get("Access-Control-Max-Age") == "86400"
                 payload = await resp.json()
                 assert payload == {"success": True, "error": None, "data": 42}
 

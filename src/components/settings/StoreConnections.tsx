@@ -48,6 +48,7 @@ import { AuthDispatcher } from "../../services/auth/AuthDispatcher";
 import { usePendingSignIn } from "../../stores/pending-signin-store";
 import type { StoreId } from "../../types/api";
 import { useAuth } from "../../contexts/AuthContext";
+import { authStore } from "../../stores/auth-store";
 import { StatusRow } from "../shared/StatusRow";
 import { UI, TEXT_MIN, TARGET_MIN_QAM } from "../../lib/ui-colors";
 
@@ -292,11 +293,21 @@ const StoreRow: FC<{ storeId: StoreId; displayName: string }> = ({
 export const StoreConnections: FC = () => {
   const { t } = useTranslation();
   const { stores, loading, error, refetch } = useStores();
+  const { statuses, loading: authLoading } = useAuth();
 
   // The status poll only runs while a sync does, so read the queued
-  // request once when the panel opens.
+  // request once when the panel opens. Also recover cleanly if boot-time
+  // fetches landed while the daemon was restarting.
   useEffect(() => {
     void syncStore.refresh();
+    if (!loading && stores.length === 0) {
+      void refetch();
+    }
+    if (!authLoading && Object.keys(statuses).length === 0) {
+      void authStore.refetch();
+    }
+    // Run once on panel mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (loading || (error && stores.length === 0)) {

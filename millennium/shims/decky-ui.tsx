@@ -16,27 +16,194 @@ function api(): AnyRecord {
   );
 }
 
-/** Lazy component proxy so lookups survive if Millennium finishes initializing
- *  any lazy Steam webpack export slightly after module import. */
-function lazyComponent(name: string): React.ComponentType<AnyRecord> {
-  const Wrapped: React.FC<AnyRecord> = (props) => {
-    const Comp = api()[name] as React.ComponentType<AnyRecord> | undefined;
-    if (!Comp) {
-      return null;
+/** Gamepad-only props stripped when rendering Desktop-safe DOM fallbacks. */
+const GAMEPAD_ONLY_PROPS = new Set([
+  "flow-children",
+  "onActivate",
+  "onCancel",
+  "onGamepadFocus",
+  "onGamepadBlur",
+  "onGamepadDirection",
+  "onButtonDown",
+  "onButtonUp",
+  "onSecondaryButton",
+  "onSecondaryActionDescription",
+  "onOKActionDescription",
+  "onCancelActionDescription",
+  "focusWithinClassName",
+  "focusClassName",
+  "noFocusRing",
+  "retainFocus",
+  "navEntryPreferPosition",
+  "preferredFocus",
+  "autoFocus",
+]);
+
+function domProps(props: AnyRecord): AnyRecord {
+  const out: AnyRecord = {};
+  for (const [k, v] of Object.entries(props)) {
+    if (!GAMEPAD_ONLY_PROPS.has(k)) {
+      out[k] = v;
     }
-    return React.createElement(Comp, props);
-  };
-  Wrapped.displayName = `Millennium(${name})`;
-  return Wrapped;
+  }
+  return out;
 }
 
-export const ButtonItem = lazyComponent("ButtonItem");
+/** Lazy component proxy with optional Desktop fallback so missing Steam
+ *  exports on newer Vite builds never silently disappear (return null). */
+function lazyComponent(
+  name: string,
+  fallback?: React.ComponentType<AnyRecord>,
+): React.ComponentType<AnyRecord> {
+  const Wrapped = React.forwardRef<unknown, AnyRecord>((props, ref) => {
+    const Comp = api()[name] as React.ComponentType<AnyRecord> | undefined;
+    if (Comp) {
+      return React.createElement(Comp, ref != null ? { ...props, ref } : props);
+    }
+    if (fallback) {
+      return React.createElement(
+        fallback,
+        ref != null ? { ...props, ref } : props,
+      );
+    }
+    return null;
+  });
+  Wrapped.displayName = `Millennium(${name})`;
+  return Wrapped as unknown as React.ComponentType<AnyRecord>;
+}
+
+const FallbackButton: React.FC<AnyRecord> = ({
+  children,
+  onClick,
+  disabled,
+  style,
+  className,
+  ...rest
+}) => (
+  <button
+    type="button"
+    disabled={Boolean(disabled)}
+    onClick={onClick as React.MouseEventHandler<HTMLButtonElement> | undefined}
+    className={className as string | undefined}
+    style={{
+      padding: "6px 12px",
+      borderRadius: 4,
+      border: "1px solid rgba(255,255,255,0.16)",
+      background: "rgba(255,255,255,0.1)",
+      color: "#fff",
+      cursor: disabled ? "default" : "pointer",
+      opacity: disabled ? 0.5 : 1,
+      ...(style as React.CSSProperties | undefined),
+    }}
+    {...domProps(rest)}
+  >
+    {children as React.ReactNode}
+  </button>
+);
+
+const FallbackField: React.FC<AnyRecord> = ({
+  label,
+  description,
+  children,
+  style,
+}) => (
+  <div
+    style={{
+      display: "flex",
+      flexDirection: "column",
+      gap: 4,
+      padding: "6px 4px",
+      ...(style as React.CSSProperties | undefined),
+    }}
+  >
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+      }}
+    >
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {label != null && (
+          <div style={{ fontSize: 13, fontWeight: 500, color: "#fff" }}>
+            {label as React.ReactNode}
+          </div>
+        )}
+        {description != null && (
+          <div style={{ fontSize: 12, opacity: 0.72 }}>
+            {description as React.ReactNode}
+          </div>
+        )}
+      </div>
+      {children as React.ReactNode}
+    </div>
+  </div>
+);
+
+const FallbackToggleField: React.FC<AnyRecord> = ({
+  label,
+  description,
+  checked,
+  disabled,
+  onChange,
+}) => (
+  <FallbackField label={label} description={description}>
+    <input
+      type="checkbox"
+      checked={Boolean(checked)}
+      disabled={Boolean(disabled)}
+      onChange={(e) =>
+        (onChange as ((v: boolean) => void) | undefined)?.(e.target.checked)
+      }
+      style={{ cursor: disabled ? "default" : "pointer" }}
+    />
+  </FallbackField>
+);
+
+const FallbackSpinner: React.FC<AnyRecord> = ({ style }) => (
+  <span
+    style={{
+      display: "inline-block",
+      fontSize: 12,
+      opacity: 0.75,
+      ...(style as React.CSSProperties | undefined),
+    }}
+  >
+    …
+  </span>
+);
+
+/**
+ * Desktop-safe Focusable container.
+ *
+ * Steam's GamepadUI `Focusable` expects an active Gamepad focus-navigation
+ * context, which does not exist inside Millennium's Desktop Sidebar — using
+ * it directly emits `"No navigator context found!"` and can collapse or hide
+ * child lists like Store Connections. Rendering a plain `<div>` keeps click,
+ * hover, flex/grid layout, and refs 100% intact on Desktop Steam.
+ */
+export const Focusable = React.forwardRef<HTMLDivElement, AnyRecord>(
+  (props, ref) => {
+    const { children, onActivate, onClick, ...rest } = props;
+    const handleClick =
+      (onClick as React.MouseEventHandler<HTMLDivElement> | undefined) ??
+      (onActivate as React.MouseEventHandler<HTMLDivElement> | undefined);
+    return (
+      <div ref={ref} onClick={handleClick} {...domProps(rest)}>
+        {children as React.ReactNode}
+      </div>
+    );
+  },
+) as unknown as React.ComponentType<AnyRecord>;
+(Focusable as { displayName?: string }).displayName = "Millennium(Focusable)";
+
+export const ButtonItem = lazyComponent("ButtonItem", FallbackButton);
 export const ConfirmModal = lazyComponent("ConfirmModal");
-export const DialogButton = lazyComponent("DialogButton");
+export const DialogButton = lazyComponent("DialogButton", FallbackButton);
 export const Dropdown = lazyComponent("Dropdown");
 export const ErrorBoundary = lazyComponent("ErrorBoundary");
-export const Field = lazyComponent("Field");
-export const Focusable = lazyComponent("Focusable");
+export const Field = lazyComponent("Field", FallbackField);
 export const Marquee = lazyComponent("Marquee");
 export const Menu = lazyComponent("Menu");
 export const MenuItem = lazyComponent("MenuItem");
@@ -45,10 +212,10 @@ export const PanelSection = lazyComponent("PanelSection");
 export const PanelSectionRow = lazyComponent("PanelSectionRow");
 export const ProgressBarWithInfo = lazyComponent("ProgressBarWithInfo");
 export const SliderField = lazyComponent("SliderField");
-export const Spinner = lazyComponent("Spinner");
+export const Spinner = lazyComponent("Spinner", FallbackSpinner);
 export const TextField = lazyComponent("TextField");
 export const Toggle = lazyComponent("Toggle");
-export const ToggleField = lazyComponent("ToggleField");
+export const ToggleField = lazyComponent("ToggleField", FallbackToggleField);
 
 export const GamepadButton = new Proxy(
   {

@@ -18,16 +18,52 @@ interface SectionProps {
 
 export const PanelSection: FC<SectionProps> = ({ title, children }) => {
   const c = quickAccessControlsClasses();
+  const hasNative = Boolean(c.PanelSection);
   return (
-    <div className={c.PanelSection}>
+    <div
+      className={c.PanelSection}
+      style={
+        hasNative
+          ? undefined
+          : {
+              marginBottom: 14,
+              paddingBottom: 8,
+              borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+            }
+      }
+    >
       {title != null && title !== "" && (
-        <div className={c.PanelSectionTitle}>{title}</div>
+        <div
+          className={c.PanelSectionTitle}
+          style={
+            hasNative
+              ? undefined
+              : {
+                  fontSize: 11,
+                  fontWeight: 600,
+                  letterSpacing: "0.06em",
+                  textTransform: "uppercase",
+                  color: "rgba(255, 255, 255, 0.65)",
+                  padding: "6px 6px 6px",
+                }
+          }
+        >
+          {title}
+        </div>
       )}
       {children}
     </div>
   );
 };
 
-export const PanelSectionRow: FC<{ children?: ReactNode }> = ({ children }) => (
-  <div className={quickAccessControlsClasses().PanelSectionRow}>{children}</div>
-);
+export const PanelSectionRow: FC<{ children?: ReactNode }> = ({ children }) => {
+  const c = quickAccessControlsClasses();
+  return (
+    <div
+      className={c.PanelSectionRow}
+      style={c.PanelSectionRow ? undefined : { padding: "2px 0" }}
+    >
+      {children}
+    </div>
+  );
+};

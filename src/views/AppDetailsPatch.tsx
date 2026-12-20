@@ -138,29 +138,22 @@ function injectIntoTree(ret: unknown): void {
     );
 
   if (shouldPatch) {
-    // Trigger Steam-Store metadata spoofing for this shortcut so Steam's
-    // own UI (capsule image, tile, presence) renders the matched Steam
-    // game. Fire-and-forget — the patcher reads from its in-memory cache;
-    // the backend RPC is a no-op stub.
-    //
-    // Called here, before the `innerContainer` lookup below, and not gated
-    // on it being ready — this call needs only `appId`. It used to run
-    // unconditionally once past this same gate; a later refactor moved the
-    // `innerContainer`-not-ready early-return in front of it, so a render
-    // where the container isn't in the tree yet also skipped this call
-    // (the patcher fires again on the next render regardless, so that
-    // early-return is correct for the container-dependent injections below
-    // — just not for this one, which has no such dependency).
     void reinjectMetadataWhenLoaded(appId);
+  } else if (getGroupSiblings(appId).length <= 1) {
+    // Native Steam game with no cross-store duplicate group: skip the full
+    // React tree walk on every render.
+    return;
   }
+
+  const innerContainerClass = appDetailsClasses().InnerContainer;
+  if (!innerContainerClass) return;
 
   const innerContainer = findInReactTree<NodeWithChildren>(ret, (x) => {
     const n = x as NodeWithChildren | null;
     return (
       Array.isArray(n?.props?.children) &&
       typeof n?.props?.className === "string" &&
-      appDetailsClasses().InnerContainer != null &&
-      n.props.className.includes(appDetailsClasses().InnerContainer!)
+      n.props.className.includes(innerContainerClass)
     );
   });
 

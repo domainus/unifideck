@@ -104,16 +104,23 @@ function safePick(pick: (value: unknown) => boolean, v: unknown): boolean {
  * Decky keeps a per-build table (keyed by `window.CLSTAMP`); this reads
  * those tables as plain data.
  */
+let cachedDflRef: Record<string, unknown> | null = null;
+let cachedDflKeyCount = -1;
+let cachedDflTables: Array<Record<string, string>> = [];
+
 function deckyClassTables(): Array<Record<string, string>> {
   const dfl = (window as unknown as { DFL?: Record<string, unknown> }).DFL;
   if (!dfl || typeof dfl !== "object") return [];
-  const out: Array<Record<string, string>> = [];
   let keys: string[];
   try {
     keys = Object.keys(dfl);
   } catch {
-    return out;
+    return [];
   }
+  if (dfl === cachedDflRef && keys.length === cachedDflKeyCount) {
+    return cachedDflTables;
+  }
+  const out: Array<Record<string, string>> = [];
   for (const k of keys) {
     if (!k.endsWith("Classes")) continue;
     let v: unknown;
@@ -124,6 +131,9 @@ function deckyClassTables(): Array<Record<string, string>> {
     }
     if (isClassMapObject(v)) out.push(v);
   }
+  cachedDflRef = dfl;
+  cachedDflKeyCount = keys.length;
+  cachedDflTables = out;
   return out;
 }
 

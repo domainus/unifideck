@@ -64,7 +64,9 @@ fi
 PLUGIN_TARGET="${MILLENNIUM_PLUGINS_DIR}/unifideck"
 TMP_STAGE=""
 cleanup() {
-    [ -n "${TMP_STAGE}" ] && rm -rf "${TMP_STAGE}"
+    if [ -n "${TMP_STAGE}" ]; then
+        rm -rf "${TMP_STAGE}"
+    fi
 }
 trap cleanup EXIT
 
