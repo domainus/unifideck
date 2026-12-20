@@ -6,6 +6,7 @@ from pathlib import Path
 from unifideck.launcher.frontend_bridge import launcher_toast
 from unifideck.launcher.proton.handlers.jp_compat import (
     apply_jp_locale_env,
+    ensure_jp_font_links,
     find_newly_installed_exe,
     installer_scan_roots,
     is_windows_installer_exe,
@@ -177,13 +178,19 @@ async def _amazon_launch(plan: ProtonLaunchPlan) -> int:
     return await run_umu_with_retry(
         argv, env=plan.env, cwd=cwd, on_start=plan.on_process_start,
     )
+def _prepare_raw_exe_launch(plan: ProtonLaunchPlan) -> None:
+    """Apply RGSS GDI renderer, JP font links, and DLsite serial reminders."""
+    _ensure_rgss_gdi_renderer(plan)
+    ensure_jp_font_links(plan)
+    maybe_toast_dlsite_serial(plan)
+
+
 async def _raw_exe_launch(plan: ProtonLaunchPlan) -> int:
     """Raw exe launch."""
     logger.info(
         "[launcher.proton.generic] raw exe launch: %s", plan.context.exe_path,
     )
-    _ensure_rgss_gdi_renderer(plan)
-    maybe_toast_dlsite_serial(plan)
+    _prepare_raw_exe_launch(plan)
     is_installer = is_windows_installer_exe(
         plan.context.exe_path, plan.context.store,
     )

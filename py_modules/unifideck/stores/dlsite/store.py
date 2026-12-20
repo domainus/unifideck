@@ -27,7 +27,7 @@ from .api import (
 )
 from .auth import DlsiteAuthFlow
 from .install import DlsiteInstaller
-from .library import DlsiteLibraryReader
+from .library import DlsiteLibraryReader, dlsite_work_revision
 
 if TYPE_CHECKING:
     from unifideck.config import ConfigManager
@@ -178,6 +178,37 @@ class DlsiteStore(BrowserAuthRebuildMixin, ArchiveStoreMixin, StoreBase):
         elif not result.success and result.metadata.get("auth_expired"):
             await self._notify_session_expired()
         return result
+
+    async def check_for_updates(self) -> list[str]:
+        """Return installed DLsite ``workno`` IDs whose remote revision changed."""
+        if not self._sessions.has_session():
+            return []
+        installed = self._installed_map()
+        tracked: dict[str, str] = {
+            gid: str(rec.get("installed_revision") or "")
+            for gid, rec in installed.items()
+            if isinstance(rec, dict) and str(rec.get("installed_revision") or "")
+        }
+        if not tracked:
+            return []
+        try:
+            works = await self._api.get_works(list(tracked.keys()))
+        except DlsiteAuthError:
+            await self._notify_session_expired()
+            return []
+        except Exception:
+            logger.debug("[DlsiteStore] check_for_updates failed", exc_info=True)
+            return []
+        updatable: list[str] = []
+        for work in works:
+            workno = str(work.get("workno") or "").strip()
+            baseline = tracked.get(workno)
+            if not baseline:
+                continue
+            remote_rev = dlsite_work_revision(work)
+            if remote_rev and remote_rev != baseline:
+                updatable.append(workno)
+        return updatable
 
     async def shutdown(self) -> None:
         if self._auth is not None:

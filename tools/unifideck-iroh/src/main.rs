@@ -75,6 +75,20 @@ fn spawn_periodic_sync(node: Arc<IrohNode>) {
     });
 }
 
+fn spawn_periodic_gc(node: Arc<IrohNode>) {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(6 * 3600));
+        // Skip immediate tick on cold boot.
+        interval.tick().await;
+        loop {
+            interval.tick().await;
+            if let Err(err) = node.run_gc().await {
+                warn!(error = %err, "periodic iroh GC failed");
+            }
+        }
+    });
+}
+
 async fn shutdown_signal() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
@@ -101,6 +115,7 @@ async fn run_daemon(data_dir: PathBuf, socket: PathBuf, port: u16) -> Result<()>
     let pairing = PairingManager::new(node.clone());
     pairing.spawn_discovery_responder();
     spawn_periodic_sync(node.clone());
+    spawn_periodic_gc(node.clone());
 
     if let Some(parent) = socket.parent() {
         fs::create_dir_all(parent)?;
@@ -170,6 +185,7 @@ async fn run_seed(
         "seed node ready (pairing ticket written with mode 0600)"
     );
     spawn_periodic_sync(node.clone());
+    spawn_periodic_gc(node.clone());
 
     if health_port > 0 {
         let addr: SocketAddr = ([127, 0, 0, 1], health_port).into();

@@ -1500,6 +1500,13 @@
     "statusChecking": "Checking sync status…",
     "statusConflict": "Conflict — choose Pull or Push",
     "statusPeerNewer": "Newer save on peer",
-    "statusLocalNewer": "Local save is newer"
+    "statusLocalNewer": "Local save is newer",
+    "historyButton": "Cronologia",
+    "historyTitle": "Cronologia salvataggi — {{title}}",
+    "historyLoading": "Caricamento istantanee…",
+    "historyEmpty": "Nessuna istantanea salvata finora.",
+    "restoreSnapshot": "Ripristina",
+    "historyRestored": "Istantanea ripristinata (backup locale salvato).",
+    "historyRestoreFailed": "Impossibile ripristinare l'istantanea."
   }
 }

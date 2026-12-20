@@ -1500,6 +1500,13 @@
     "statusChecking": "Checking sync status…",
     "statusConflict": "Conflict — choose Pull or Push",
     "statusPeerNewer": "Newer save on peer",
-    "statusLocalNewer": "Local save is newer"
+    "statusLocalNewer": "Local save is newer",
+    "historyButton": "履歴",
+    "historyTitle": "セーブ履歴 — {{title}}",
+    "historyLoading": "スナップショットを読み込み中…",
+    "historyEmpty": "保存されたスナップショットはまだありません。",
+    "restoreSnapshot": "復元",
+    "historyRestored": "スナップショットを復元しました（ローカルバックアップ保存済み）。",
+    "historyRestoreFailed": "スナップショットの復元に失敗しました。"
   }
 }

@@ -1,11 +1,11 @@
 {
   "name": "unifideck-decky",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/domainus/unifideck.git"
   },
-  "description": "Unified game library for Steam Deck, Steam Machine, and Desktop Steam (Decky Loader & Millennium) — browse, install, launch, and P2P-sync saves across Steam, Epic Games, GOG, Amazon, Ubisoft, Battle.net, itch.io, DLsite, JAST USA, GameVault, and Microsoft xCloud.",
+  "description": "Unified game library for Steam Deck, Steam Machine, and Desktop Steam (Decky Loader & Millennium) \u2014 browse, install, launch, and P2P-sync saves across Steam, Epic Games, GOG, Amazon, Ubisoft, Battle.net, itch.io, DLsite, JAST USA, GameVault, and Microsoft xCloud.",
   "type": "module",
   "scripts": {
     "build": "rollup -c rollup.config.mjs",

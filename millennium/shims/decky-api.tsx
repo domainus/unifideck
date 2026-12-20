@@ -170,11 +170,77 @@ export function definePlugin(
   fn: () => DeckyPluginReturn | Promise<DeckyPluginReturn>,
 ): () => Promise<DeckyPluginReturn> {
   return async () => {
+    installMillenniumUpdaterBridge();
     const result = await fn();
     return {
       ...result,
       title: result.title ?? result.name ?? "Unifideck",
     };
+  };
+}
+
+type BackendListener = (...args: unknown[]) => void;
+
+function installMillenniumUpdaterBridge(): void {
+  const win = window as unknown as {
+    DeckyBackend?: {
+      call: (route: string, ...args: unknown[]) => Promise<unknown>;
+      addEventListener: (event: string, listener: BackendListener) => void;
+      removeEventListener: (event: string, listener: BackendListener) => void;
+    };
+  };
+  if (win.DeckyBackend) return;
+
+  const listeners = new Map<string, Set<BackendListener>>();
+  const emit = (event: string, ...args: unknown[]) => {
+    listeners.get(event)?.forEach((cb) => {
+      try {
+        cb(...args);
+      } catch {
+        // ignore listener errors
+      }
+    });
+  };
+
+  win.DeckyBackend = {
+    addEventListener(event: string, listener: BackendListener) {
+      let set = listeners.get(event);
+      if (!set) {
+        set = new Set();
+        listeners.set(event, set);
+      }
+      set.add(listener);
+    },
+    removeEventListener(event: string, listener: BackendListener) {
+      listeners.get(event)?.delete(listener);
+    },
+    async call(route: string, ...args: unknown[]) {
+      if (route !== "utilities/install_plugin") {
+        throw new Error(`Unsupported Millennium backend route: ${route}`);
+      }
+      const [assetUrl, pluginName, _version, sha256] = args as [
+        string,
+        string,
+        string,
+        string,
+      ];
+      const name = pluginName || "Unifideck";
+      emit("loader/plugin_download_start", name);
+      emit("loader/plugin_download_info", 20, "download_progress_info.download_zip");
+      try {
+        const raw = (await call("install_plugin_update", assetUrl, sha256 || "")) as {
+          success?: boolean;
+          error?: string;
+        };
+        if (raw && raw.success === false) {
+          throw new Error(raw.error || "Millennium update failed");
+        }
+        emit("loader/plugin_download_info", 90, "download_progress_info.installing_plugin");
+        return raw;
+      } finally {
+        emit("loader/plugin_download_finish", name);
+      }
+    },
   };
 }
 

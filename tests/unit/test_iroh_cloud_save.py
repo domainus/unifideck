@@ -339,3 +339,20 @@ async def test_cloud_save_service_starts_and_stops_iroh_daemon_when_idle(
     # Even with zero in-flight syncs, stop() must still stop the iroh daemon cleanly.
     await svc.stop()
     svc._iroh.stop_daemon.assert_awaited_once()
+
+
+def test_macos_native_save_path_detection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unifideck.services.cloud_save.iroh_save_paths import _detect_native_os_save_target
+
+    fake_home = tmp_path / "Users" / "ryan"
+    app_support = fake_home / "Library" / "Application Support" / "Hollow Knight"
+    app_support.mkdir(parents=True)
+    monkeypatch.setattr("platform.system", lambda: "Darwin")
+    monkeypatch.setattr(Path, "home", classmethod(lambda _cls: fake_home))
+
+    target = _detect_native_os_save_target("Hollow Knight")
+    assert target is not None
+    assert Path(target.save_dir) == app_support
+

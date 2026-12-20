@@ -1500,6 +1500,13 @@
     "statusChecking": "Checking sync status…",
     "statusConflict": "Conflict — choose Pull or Push",
     "statusPeerNewer": "Newer save on peer",
-    "statusLocalNewer": "Local save is newer"
+    "statusLocalNewer": "Local save is newer",
+    "historyButton": "السجل",
+    "historyTitle": "سجل الحفظ — {{title}}",
+    "historyLoading": "جارٍ تحميل اللقطات…",
+    "historyEmpty": "لا توجد لقطات محفوظة بعد.",
+    "restoreSnapshot": "استعادة",
+    "historyRestored": "تمت استعادة اللقطة (تم حفظ نسخة محلية).",
+    "historyRestoreFailed": "فشلت استعادة اللقطة."
   }
 }

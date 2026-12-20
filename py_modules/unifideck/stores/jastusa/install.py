@@ -48,6 +48,15 @@ STORE_NAME = "jastusa"
 _LOG_PREFIX = "[JastUsaInstaller]"
 
 
+def jast_links_revision(links: list[JastDownloadLink]) -> str:
+    """Build a deterministic revision fingerprint for selected JAST links."""
+    parts = sorted(
+        f"{lnk.game_link_id}:{lnk.version.strip()}:{lnk.label.strip()}"
+        for lnk in links
+    )
+    return "|".join(parts)
+
+
 class JastUsaInstaller:
     """Downloads, extracts, and registers JAST USA games."""
 
@@ -190,6 +199,7 @@ class JastUsaInstaller:
         downloaded_files: list[Path],
         game_dir: Path,
         progress_callback: ProgressCallback | None,
+        links: list[JastDownloadLink] | None = None,
     ) -> InstallResult:
         primary = downloaded_files[0]
         await announce_install_target(
@@ -213,6 +223,7 @@ class JastUsaInstaller:
                 "install_path": str(game_dir),
                 "exe_path": exe_path or "",
                 "prefer_native": prefer_native,
+                "installed_revision": jast_links_revision(links or []),
             },
         )
         return InstallResult(
@@ -262,6 +273,7 @@ class JastUsaInstaller:
                 downloaded_files=downloaded_files,
                 game_dir=game_dir,
                 progress_callback=progress_callback,
+                links=chosen,
             )
         except asyncio.CancelledError:
             await discard_partial_extract(

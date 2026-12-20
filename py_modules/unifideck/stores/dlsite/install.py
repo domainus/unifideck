@@ -117,12 +117,15 @@ class DlsiteInstaller:
             prefer_native=False,
             title=title,
         )
+        cached = self._work_lookup(game_id) if self._work_lookup else None
+        installed_revision = str((cached or {}).get("revision") or "")
         self._markers.save(
             game_id,
             {
                 "title": title,
                 "install_path": str(game_dir),
                 "exe_path": exe_path or "",
+                "installed_revision": installed_revision,
                 "has_serial": bool(plan.serial_numbers),
                 "serial_path": str(serial_path) if serial_path else "",
                 "serial_count": len(plan.serial_numbers),

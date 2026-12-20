@@ -9,10 +9,17 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shutil
 from pathlib import Path
 
 from unifideck.launcher.frontend_bridge import launcher_toast
 from unifideck.launcher.proton.infrastructure.core import ProtonLaunchPlan
+from unifideck.launcher.proton.infrastructure.wineserver_reap import prefix_wine_pids
+from unifideck.launcher.wine_registry import (
+    merge_sections,
+    read_sections,
+    registry_is_writable,
+)
 from unifideck.services.shortcut.games_map import (
     GameMapEntry,
     format_games_map,
@@ -53,6 +60,26 @@ _MARKER_SUBDIRS: dict[str, str] = {
     "dlsite": "dlsite_installed",
     "jastusa": "jastusa_installed",
 }
+_WINE_FONT_REPLACEMENTS_SECTION = r"Software\\Wine\\Fonts\\Replacements"
+_JP_FONT_FAMILIES: tuple[str, ...] = (
+    "MS Gothic",
+    "MS PGothic",
+    "MS UI Gothic",
+    "MS Mincho",
+    "MS PMincho",
+    "Meiryo",
+    "Meiryo UI",
+    "Yu Gothic",
+)
+_HOST_CJK_FONT_CANDIDATES: tuple[tuple[str, str], ...] = (
+    ("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "Noto Sans CJK JP"),
+    ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "Noto Sans CJK JP"),
+    ("/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", "Noto Sans CJK JP"),
+    ("/usr/share/fonts/google-noto-sans-cjk-fonts/NotoSansCJK-Regular.ttc", "Noto Sans CJK JP"),
+    ("/usr/share/fonts/TTF/VL-Gothic-Regular.ttf", "VL Gothic"),
+    ("/usr/share/fonts/truetype/takao-gothic/TakaoPGothic.ttf", "TakaoPGothic"),
+    ("/usr/share/fonts/ipa-gothic/ipag.ttf", "IPAGothic"),
+)
 
 
 def _entry_is_jp_engine(name_low: str) -> bool:
@@ -120,6 +147,86 @@ def apply_jp_locale_env(env: dict[str, str], plan: ProtonLaunchPlan) -> None:
         _LOG_PREFIX, plan.context.exe_path.name,
         "forced" if forced else "detected",
     )
+
+
+def find_host_jp_font() -> tuple[Path, str] | None:
+    """Locate an installed host Japanese CJK font and its Wine family name."""
+    for raw_path, family in _HOST_CJK_FONT_CANDIDATES:
+        candidate = Path(raw_path)
+        if candidate.is_file():
+            return candidate, family
+    return None
+
+
+def _seed_prefix_font_file(prefix_path: Path, font_path: Path) -> None:
+    fonts_dir = prefix_path / "drive_c" / "windows" / "Fonts"
+    if not fonts_dir.is_dir():
+        return
+    dest = fonts_dir / font_path.name
+    if dest.exists() or dest.is_symlink():
+        return
+    try:
+        dest.symlink_to(font_path)
+    except OSError:
+        try:
+            shutil.copy2(font_path, dest)
+        except OSError:
+            pass
+
+
+def ensure_jp_font_links(plan: ProtonLaunchPlan) -> bool:
+    """Seed Wine JP font replacements in ``user.reg`` to prevent tofu boxes.
+
+    Maps legacy Windows Japanese font names (``MS Gothic``, ``Meiryo``, etc.)
+    to an installed host CJK font (e.g. ``Noto Sans CJK JP``) and links the
+    font file into ``drive_c/windows/Fonts``. Preserves any user-configured
+    font replacements already in ``user.reg``.
+    """
+    overrides: dict[str, str] = getattr(plan.context, "env_overrides", None) or {}
+    raw_flag = (overrides.get("UNIFIDECK_JA_LOCALE") or "").strip().lower()
+    if raw_flag in _FALSY:
+        return False
+    if raw_flag not in _TRUTHY and not needs_japanese_locale(
+        plan.context.exe_path, plan.context.store,
+    ):
+        return False
+    found = find_host_jp_font()
+    if found is None:
+        return False
+    font_path, family = found
+    live_pids = len(prefix_wine_pids(plan.prefix_path))
+    if not registry_is_writable(plan.prefix_path, live_pids):
+        return False
+
+    _seed_prefix_font_file(plan.prefix_path, font_path)
+    existing = (
+        read_sections(plan.prefix_path, (_WINE_FONT_REPLACEMENTS_SECTION,)).get(
+            _WINE_FONT_REPLACEMENTS_SECTION,
+        )
+        or ""
+    )
+    missing_lines = [
+        f'"{win_font}"="{family}"'
+        for win_font in _JP_FONT_FAMILIES
+        if f'"{win_font.lower()}"=' not in existing.lower()
+    ]
+    if not missing_lines:
+        return False
+    if existing:
+        section_text = existing.rstrip("\n") + "\n" + "\n".join(missing_lines) + "\n"
+    else:
+        section_text = (
+            f"\n[{_WINE_FONT_REPLACEMENTS_SECTION}]\n"
+            + "\n".join(missing_lines)
+            + "\n"
+        )
+    if merge_sections(plan.prefix_path, {_WINE_FONT_REPLACEMENTS_SECTION: section_text}):
+        logger.info(
+            "%s seeded %d Wine JP font replacement(s) -> %s in prefix=%s",
+            _LOG_PREFIX, len(missing_lines), family, plan.prefix_path,
+        )
+        return True
+    return False
 
 
 def is_windows_installer_exe(exe_path: Path, store: str) -> bool:

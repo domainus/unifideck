@@ -314,3 +314,41 @@ def test_maybe_toast_dlsite_serial_reads_and_emits_toast(tmp_path, monkeypatch):
     assert toasts[0][0] == "toasts.dlsite.serialReminder"
     assert toasts[0][1]["i18n_title_key"] == "toasts.header.dlsite"
     assert toasts[0][1]["i18n_params"] == {"serial": "ABCD-1234-EFGH"}
+
+
+def test_ensure_jp_font_links_seeds_replacements_and_links_font(tmp_path, monkeypatch):
+    from unifideck.launcher.proton.handlers.jp_compat import ensure_jp_font_links
+
+    game_dir = tmp_path / "vn"
+    game_dir.mkdir()
+    exe = game_dir / "Game.exe"
+    exe.write_bytes(b"MZ")
+    (game_dir / "data.xp3").write_bytes(b"XP3")
+
+    prefix = tmp_path / "pfx"
+    fonts_dir = prefix / "drive_c" / "windows" / "Fonts"
+    fonts_dir.mkdir(parents=True)
+    (prefix / "user.reg").write_text("WINE REGISTRY Version 2\n", encoding="utf-8")
+
+    fake_font = tmp_path / "NotoSansCJK-Regular.ttc"
+    fake_font.write_bytes(b"OTTO")
+
+    monkeypatch.setattr(
+        "unifideck.launcher.proton.handlers.jp_compat.find_host_jp_font",
+        lambda: (fake_font, "Noto Sans CJK JP"),
+    )
+    monkeypatch.setattr(
+        "unifideck.launcher.proton.handlers.jp_compat.prefix_wine_pids",
+        lambda _p: set(),
+    )
+
+    plan = _make_plan(exe, prefix, store="dlsite", game_id="RJ999")
+    assert ensure_jp_font_links(plan) is True  # type: ignore[arg-type]
+    # Second call is a no-op because all font replacements already exist.
+    assert ensure_jp_font_links(plan) is False  # type: ignore[arg-type]
+
+    reg_text = (prefix / "user.reg").read_text(encoding="utf-8")
+    assert '"MS Gothic"="Noto Sans CJK JP"' in reg_text
+    assert '"Meiryo"="Noto Sans CJK JP"' in reg_text
+    assert (fonts_dir / "NotoSansCJK-Regular.ttc").exists()
+

@@ -16,9 +16,9 @@ from unifideck.stores.shared.http_download import ProgressCallback
 from unifideck.stores.shared.install_markers import ArchiveStoreMixin
 from unifideck.stores.shared.store_base import StoreBase
 
-from .api import JastUsaApiClient
+from .api import JastUsaApiClient, parse_game_links, select_game_links
 from .auth import DEFAULT_CONFIG_FILE, JastUsaAuth
-from .install import JastUsaInstaller
+from .install import JastUsaInstaller, jast_links_revision
 from .library import JastUsaLibraryReader
 
 if TYPE_CHECKING:
@@ -127,3 +127,35 @@ class JastUsaStore(ArchiveStoreMixin, StoreBase):
             install_path=base_path or kwargs.get("install_path"),
             progress_callback=progress_cb or kwargs.get("progress_callback"),
         )
+
+    async def check_for_updates(self) -> list[str]:
+        """Return installed JAST USA game IDs whose selected download links changed."""
+        if not self._auth.is_authenticated():
+            return []
+        installed = self._installed_map()
+        tracked: dict[str, str] = {
+            gid: str(rec.get("installed_revision") or "")
+            for gid, rec in installed.items()
+            if isinstance(rec, dict) and str(rec.get("installed_revision") or "")
+        }
+        if not tracked:
+            return []
+        token = await self._auth.get_access_token()
+        if not token:
+            return []
+        updatable: list[str] = []
+        for gid, baseline in tracked.items():
+            cached = self._library_reader.get_cached_game(gid) or {}
+            tid = cached.get("translation_id")
+            if not isinstance(tid, int):
+                continue
+            try:
+                payload = await self._api.get_game_translations(token, tid)
+                links = parse_game_links(payload.get("gamePathLinks"))
+                chosen, _ = select_game_links(links)
+                remote_rev = jast_links_revision(chosen)
+                if remote_rev and remote_rev != baseline:
+                    updatable.append(gid)
+            except Exception:
+                logger.debug("[JastUsaStore] update check failed for %s", gid, exc_info=True)
+        return updatable

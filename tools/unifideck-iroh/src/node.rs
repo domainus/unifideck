@@ -33,6 +33,17 @@ use crate::archive::{pack_save_dir, unpack_save_archive};
 
 const META_PREFIX: &str = "meta/";
 const BLOB_PREFIX: &str = "blob/";
+const HIST_PREFIX: &str = "hist/";
+const HBLOB_PREFIX: &str = "hblob/";
+const DEFAULT_HISTORY_LIMIT: usize = 10;
+
+fn history_limit() -> usize {
+    std::env::var("UNIFIDECK_IROH_HISTORY_LIMIT")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .map(|n| n.clamp(1, 50))
+        .unwrap_or(DEFAULT_HISTORY_LIMIT)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PairState {
@@ -92,9 +103,49 @@ pub struct PullResponse {
     pub manifest: Option<SaveManifest>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct GameMetric {
+    pub store: String,
+    pub game_id: String,
+    pub device_id: String,
+    pub updated_at: f64,
+    pub file_count: usize,
+    pub total_bytes: u64,
+    pub archive_size: u64,
+    pub snapshot_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NodeMetrics {
+    pub ok: bool,
+    pub mode: String,
+    pub node_id: String,
+    pub version: String,
+    pub uptime_seconds: u64,
+    pub paired: bool,
+    pub doc_id: Option<String>,
+    pub peers_connected: usize,
+    pub saved_games_count: usize,
+    pub total_history_snapshots: usize,
+    pub total_save_bytes: u64,
+    pub total_archive_bytes: u64,
+    pub history_limit: usize,
+    pub last_gc_epoch: Option<f64>,
+    pub games: Vec<GameMetric>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GcReport {
+    pub ok: bool,
+    pub pruned_history_keys: usize,
+    pub pruned_tags: usize,
+    pub retained_games: usize,
+}
+
 pub struct IrohNode {
     data_dir: PathBuf,
     is_seed: bool,
+    started_at: Instant,
     endpoint: Endpoint,
     address_lookup: MemoryLookup,
     router: Router,
@@ -104,6 +155,7 @@ pub struct IrohNode {
     state: RwLock<PairState>,
     active_doc: RwLock<Option<Doc>>,
     last_sync_at: Mutex<Option<Instant>>,
+    last_gc_epoch: RwLock<Option<f64>>,
 }
 
 fn now_epoch_f64() -> f64 {
@@ -229,6 +281,7 @@ impl IrohNode {
         let node = Arc::new(Self {
             data_dir,
             is_seed,
+            started_at: Instant::now(),
             endpoint,
             address_lookup,
             router,
@@ -238,6 +291,7 @@ impl IrohNode {
             state: RwLock::new(saved_state),
             active_doc: RwLock::new(None),
             last_sync_at: Mutex::new(None),
+            last_gc_epoch: RwLock::new(None),
         });
 
         node.restore_saved_doc().await?;
@@ -255,13 +309,14 @@ impl IrohNode {
 
     async fn apply_download_policy(&self, doc: &Doc) -> Result<()> {
         let policy = if self.is_seed {
-            // Seed server retains every manifest AND every save archive blob 24/7.
+            // Seed server retains every manifest, history entry, and save archive blob 24/7.
             DownloadPolicy::EverythingExcept(vec![])
         } else {
-            // Handhelds auto-sync tiny meta/* manifests; save blobs pull on demand.
-            DownloadPolicy::NothingExcept(vec![FilterKind::Prefix(Bytes::from_static(
-                META_PREFIX.as_bytes(),
-            ))])
+            // Handhelds auto-sync tiny meta/* + hist/* manifests; save blobs pull on demand.
+            DownloadPolicy::NothingExcept(vec![
+                FilterKind::Prefix(Bytes::from_static(META_PREFIX.as_bytes())),
+                FilterKind::Prefix(Bytes::from_static(HIST_PREFIX.as_bytes())),
+            ])
         };
         doc.set_download_policy(policy).await?;
         Ok(())
@@ -585,18 +640,28 @@ impl IrohNode {
             .context("store archive blob")?;
         let archive_hash = added.hash;
 
+        let updated_at = now_epoch_f64();
+        let ts_ms = (updated_at * 1000.0).max(0.0) as u64;
         let manifest = SaveManifest {
             version: 1,
             store: store.to_string(),
             game_id: game_id.to_string(),
             device_id: device_id.to_string(),
-            updated_at: now_epoch_f64(),
+            updated_at,
             file_count: packed.file_count,
             total_bytes: packed.total_bytes,
             archive_hash: archive_hash.to_string(),
             archive_size,
             content_sha256: packed.content_sha256,
         };
+
+        // Pin a versioned history tag so rollback snapshots survive subsequent pushes.
+        let hist_tag = format!("save-hist:{store}:{game_id}:{ts_ms:016}");
+        let _ = self
+            .blobs
+            .tags()
+            .set(hist_tag.as_bytes(), iroh_blobs::HashAndFormat::raw(archive_hash))
+            .await;
 
         // Record the archive blob hash in the doc so seed nodes auto-download it.
         let blob_key = format!("{BLOB_PREFIX}{store}/{game_id}");
@@ -606,9 +671,18 @@ impl IrohNode {
 
         let meta_key = format!("{META_PREFIX}{store}/{game_id}");
         let meta_bytes = serde_json::to_vec(&manifest)?;
-        doc.set_bytes(self.author, meta_key, meta_bytes)
+        doc.set_bytes(self.author, meta_key, meta_bytes.clone())
             .await
             .context("doc set_bytes for manifest")?;
+
+        // Append snapshot into the per-game ring buffer (hist/* + hblob/*).
+        let hist_key = format!("{HIST_PREFIX}{store}/{game_id}/{ts_ms:016}");
+        let hblob_key = format!("{HBLOB_PREFIX}{store}/{game_id}/{ts_ms:016}");
+        let _ = doc
+            .set_hash(self.author, hblob_key, archive_hash, archive_size)
+            .await;
+        let _ = doc.set_bytes(self.author, hist_key, meta_bytes).await;
+        let _ = self.prune_game_history(&doc, store, game_id, history_limit()).await;
 
         self.trigger_sync().await;
         // Brief grace window so gossip/sync reaches connected LAN/seed peers before return.
@@ -622,6 +696,351 @@ impl IrohNode {
             "pushed save archive to iroh"
         );
         Ok(PushResponse { ok: true, manifest })
+    }
+
+    async fn prune_game_history(
+        &self,
+        doc: &Doc,
+        store: &str,
+        game_id: &str,
+        limit: usize,
+    ) -> Result<usize> {
+        let prefix = format!("{HIST_PREFIX}{store}/{game_id}/");
+        let stream = doc.get_many(Query::key_prefix(prefix.clone())).await?;
+        tokio::pin!(stream);
+        let mut keys: Vec<String> = Vec::new();
+        let mut seen = HashSet::new();
+        while let Some(Ok(entry)) = stream.next().await {
+            if entry.content_len() == 0 {
+                continue;
+            }
+            if let Ok(k) = std::str::from_utf8(entry.key()) {
+                if seen.insert(k.to_string()) {
+                    keys.push(k.to_string());
+                }
+            }
+        }
+        if keys.len() <= limit {
+            return Ok(0);
+        }
+        keys.sort();
+        let drop_count = keys.len() - limit;
+        let mut pruned = 0usize;
+        for old_hist_key in keys.into_iter().take(drop_count) {
+            let suffix = old_hist_key.strip_prefix(&prefix).unwrap_or("");
+            let _ = doc.del(self.author, old_hist_key.clone()).await;
+            if !suffix.is_empty() {
+                let old_hblob = format!("{HBLOB_PREFIX}{store}/{game_id}/{suffix}");
+                let _ = doc.del(self.author, old_hblob).await;
+                let old_tag = format!("save-hist:{store}:{game_id}:{suffix}");
+                let _ = self.blobs.tags().delete(old_tag.as_bytes()).await;
+            }
+            pruned += 1;
+        }
+        Ok(pruned)
+    }
+
+    pub async fn list_save_history(
+        &self,
+        store: &str,
+        game_id: &str,
+    ) -> Result<Vec<SaveManifest>> {
+        let doc = self
+            .active_doc
+            .read()
+            .await
+            .clone()
+            .ok_or_else(|| anyhow!("iroh sync is not paired"))?;
+        self.sync_if_stale(Duration::from_secs(3)).await;
+
+        let peers = self.collect_peer_ids(&doc).await;
+        let prefix = format!("{HIST_PREFIX}{store}/{game_id}/");
+        let stream = doc.get_many(Query::key_prefix(prefix)).await?;
+        tokio::pin!(stream);
+
+        let mut versions: Vec<SaveManifest> = Vec::new();
+        let mut seen_keys: HashSet<(String, u64)> = HashSet::new();
+
+        while let Some(entry_res) = stream.next().await {
+            let entry = match entry_res {
+                Ok(e) => e,
+                Err(_) => continue,
+            };
+            if entry.content_len() == 0 {
+                continue;
+            }
+            let Ok(bytes) = self.read_blob_bytes(entry.content_hash(), &peers).await else {
+                continue;
+            };
+            if let Ok(manifest) = serde_json::from_slice::<SaveManifest>(&bytes) {
+                let dedupe = (
+                    manifest.archive_hash.clone(),
+                    (manifest.updated_at * 1000.0) as u64,
+                );
+                if seen_keys.insert(dedupe) {
+                    versions.push(manifest);
+                }
+            }
+        }
+
+        if let Ok(Some(latest)) = self.latest_manifest(store, game_id).await {
+            let dedupe = (
+                latest.archive_hash.clone(),
+                (latest.updated_at * 1000.0) as u64,
+            );
+            if seen_keys.insert(dedupe) {
+                versions.push(latest);
+            }
+        }
+
+        versions.sort_by(|a, b| {
+            b.updated_at
+                .partial_cmp(&a.updated_at)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        versions.truncate(history_limit());
+        Ok(versions)
+    }
+
+    pub async fn restore_save_version(
+        &self,
+        store: &str,
+        game_id: &str,
+        archive_hash_str: &str,
+        local_dir: &Path,
+    ) -> Result<PullResponse> {
+        let doc = self
+            .active_doc
+            .read()
+            .await
+            .clone()
+            .ok_or_else(|| anyhow!("iroh sync is not paired"))?;
+
+        let versions = self.list_save_history(store, game_id).await?;
+        let target = versions
+            .into_iter()
+            .find(|m| m.archive_hash == archive_hash_str)
+            .ok_or_else(|| anyhow!("save snapshot {archive_hash_str} not found for {store}:{game_id}"))?;
+
+        let archive_hash = Hash::from_str(&target.archive_hash)
+            .map_err(|e| anyhow!("invalid archive hash: {e}"))?;
+        let peers = self.collect_peer_ids(&doc).await;
+        let archive_bytes = self.read_blob_bytes(archive_hash, &peers).await?;
+
+        let dest = local_dir.to_path_buf();
+        let extracted =
+            tokio::task::spawn_blocking(move || unpack_save_archive(&archive_bytes, &dest))
+                .await
+                .context("unpack task join")??;
+
+        info!(
+            store = %store,
+            game_id = %game_id,
+            hash = %target.archive_hash,
+            extracted,
+            "restored historical save snapshot from iroh"
+        );
+        Ok(PullResponse {
+            ok: true,
+            extracted_files: extracted,
+            manifest: Some(target),
+        })
+    }
+
+    pub async fn run_gc(&self) -> Result<GcReport> {
+        let doc_opt = self.active_doc.read().await.clone();
+        let Some(doc) = doc_opt else {
+            return Ok(GcReport {
+                ok: true,
+                pruned_history_keys: 0,
+                pruned_tags: 0,
+                retained_games: 0,
+            });
+        };
+
+        let limit = history_limit();
+        let mut games: HashSet<(String, String)> = HashSet::new();
+        let mut live_tags: HashSet<String> = HashSet::new();
+
+        if let Ok(stream) = doc.get_many(Query::key_prefix(META_PREFIX)).await {
+            tokio::pin!(stream);
+            while let Some(Ok(entry)) = stream.next().await {
+                if entry.content_len() == 0 {
+                    continue;
+                }
+                if let Ok(k) = std::str::from_utf8(entry.key()) {
+                    if let Some(rest) = k.strip_prefix(META_PREFIX) {
+                        if let Some((store, game_id)) = rest.split_once('/') {
+                            games.insert((store.to_string(), game_id.to_string()));
+                            live_tags.insert(format!("save:{store}:{game_id}"));
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut pruned_history_keys = 0usize;
+        for (store, game_id) in &games {
+            if let Ok(n) = self.prune_game_history(&doc, store, game_id, limit).await {
+                pruned_history_keys += n;
+            }
+        }
+
+        if let Ok(stream) = doc.get_many(Query::key_prefix(HIST_PREFIX)).await {
+            tokio::pin!(stream);
+            while let Some(Ok(entry)) = stream.next().await {
+                if entry.content_len() == 0 {
+                    continue;
+                }
+                if let Ok(k) = std::str::from_utf8(entry.key()) {
+                    if let Some(rest) = k.strip_prefix(HIST_PREFIX) {
+                        let parts: Vec<&str> = rest.splitn(3, '/').collect();
+                        if parts.len() == 3 {
+                            live_tags.insert(format!(
+                                "save-hist:{}:{}:{}",
+                                parts[0], parts[1], parts[2]
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut pruned_tags = 0usize;
+        if let Ok(tag_stream) = self.blobs.tags().list().await {
+            tokio::pin!(tag_stream);
+            let mut to_delete: Vec<Bytes> = Vec::new();
+            while let Some(Ok(tag_info)) = tag_stream.next().await {
+                if let Ok(name) = std::str::from_utf8(tag_info.name.as_ref()) {
+                    if (name.starts_with("save:") || name.starts_with("save-hist:"))
+                        && !live_tags.contains(name)
+                    {
+                        to_delete.push(tag_info.name.0.clone());
+                    }
+                }
+            }
+            for tag_bytes in to_delete {
+                if self.blobs.tags().delete(tag_bytes).await.is_ok() {
+                    pruned_tags += 1;
+                }
+            }
+        }
+
+        *self.last_gc_epoch.write().await = Some(now_epoch_f64());
+        info!(
+            pruned_history_keys,
+            pruned_tags,
+            retained_games = games.len(),
+            "completed iroh save GC"
+        );
+        Ok(GcReport {
+            ok: true,
+            pruned_history_keys,
+            pruned_tags,
+            retained_games: games.len(),
+        })
+    }
+
+    pub async fn metrics(&self) -> NodeMetrics {
+        let st = self.state.read().await.clone();
+        let doc_opt = self.active_doc.read().await.clone();
+        let last_gc_epoch = *self.last_gc_epoch.read().await;
+        let mut peers_connected = 0usize;
+        let mut game_latest: std::collections::HashMap<(String, String), SaveManifest> =
+            std::collections::HashMap::new();
+        let mut snapshot_counts: std::collections::HashMap<(String, String), usize> =
+            std::collections::HashMap::new();
+        let mut total_history_snapshots = 0usize;
+
+        if let Some(ref doc) = doc_opt {
+            peers_connected = self.collect_peer_ids(doc).await.len();
+            if let Ok(stream) = doc.get_many(Query::key_prefix(META_PREFIX)).await {
+                tokio::pin!(stream);
+                while let Some(Ok(entry)) = stream.next().await {
+                    if entry.content_len() == 0 {
+                        continue;
+                    }
+                    if let Ok(bytes) = self.blobs.blobs().get_bytes(entry.content_hash()).await {
+                        if let Ok(m) = serde_json::from_slice::<SaveManifest>(&bytes) {
+                            let key = (m.store.clone(), m.game_id.clone());
+                            let replace = game_latest
+                                .get(&key)
+                                .map(|cur| m.updated_at > cur.updated_at)
+                                .unwrap_or(true);
+                            if replace {
+                                game_latest.insert(key, m);
+                            }
+                        }
+                    }
+                }
+            }
+            if let Ok(stream) = doc.get_many(Query::key_prefix(HIST_PREFIX)).await {
+                tokio::pin!(stream);
+                let mut seen_hist: HashSet<String> = HashSet::new();
+                while let Some(Ok(entry)) = stream.next().await {
+                    if entry.content_len() == 0 {
+                        continue;
+                    }
+                    if let Ok(k) = std::str::from_utf8(entry.key()) {
+                        if seen_hist.insert(k.to_string()) {
+                            total_history_snapshots += 1;
+                            if let Some(rest) = k.strip_prefix(HIST_PREFIX) {
+                                let parts: Vec<&str> = rest.splitn(3, '/').collect();
+                                if parts.len() == 3 {
+                                    *snapshot_counts
+                                        .entry((parts[0].to_string(), parts[1].to_string()))
+                                        .or_insert(0) += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut total_save_bytes = 0u64;
+        let mut total_archive_bytes = 0u64;
+        let mut games: Vec<GameMetric> = game_latest
+            .into_iter()
+            .map(|(key, m)| {
+                total_save_bytes = total_save_bytes.saturating_add(m.total_bytes);
+                total_archive_bytes = total_archive_bytes.saturating_add(m.archive_size);
+                let count = snapshot_counts.get(&key).copied().unwrap_or(1);
+                GameMetric {
+                    store: m.store,
+                    game_id: m.game_id,
+                    device_id: m.device_id,
+                    updated_at: m.updated_at,
+                    file_count: m.file_count,
+                    total_bytes: m.total_bytes,
+                    archive_size: m.archive_size,
+                    snapshot_count: count,
+                }
+            })
+            .collect();
+        games.sort_by(|a, b| {
+            b.updated_at
+                .partial_cmp(&a.updated_at)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+
+        NodeMetrics {
+            ok: true,
+            mode: if self.is_seed { "seed" } else { "daemon" }.to_string(),
+            node_id: self.endpoint.id().to_string(),
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            uptime_seconds: self.started_at.elapsed().as_secs(),
+            paired: doc_opt.is_some(),
+            doc_id: st.doc_id,
+            peers_connected,
+            saved_games_count: games.len(),
+            total_history_snapshots,
+            total_save_bytes,
+            total_archive_bytes,
+            history_limit: history_limit(),
+            last_gc_epoch,
+            games,
+        }
     }
 
     pub async fn pull_save(
@@ -771,6 +1190,56 @@ mod tests {
 
         deck_b.shutdown().await;
         seed.shutdown().await;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn save_history_restore_gc_and_metrics() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let node = IrohNode::start_with_relay(
+            dir.path().to_path_buf(),
+            false,
+            0,
+            RelayMode::Disabled,
+        )
+        .await?;
+        let _ = node.create_pairing().await?;
+
+        let src = tempfile::tempdir()?;
+        fs::write(src.path().join("slot1.sav"), b"chapter-1-save")?;
+        let p1 = node
+            .push_save("steam", "12345", src.path(), "deck-1", &[])
+            .await?;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        fs::write(src.path().join("slot1.sav"), b"chapter-2-save-longer")?;
+        let p2 = node
+            .push_save("steam", "12345", src.path(), "deck-1", &[])
+            .await?;
+
+        let hist = node.list_save_history("steam", "12345").await?;
+        assert!(hist.len() >= 2, "expected at least 2 history snapshots, got {}", hist.len());
+        assert_eq!(hist[0].archive_hash, p2.manifest.archive_hash);
+        assert!(hist.iter().any(|m| m.archive_hash == p1.manifest.archive_hash));
+
+        // Roll back to v1 into a fresh directory
+        let dst = tempfile::tempdir()?;
+        let restored = node
+            .restore_save_version("steam", "12345", &p1.manifest.archive_hash, dst.path())
+            .await?;
+        assert_eq!(restored.extracted_files, 1);
+        assert_eq!(fs::read(dst.path().join("slot1.sav"))?, b"chapter-1-save");
+
+        let m = node.metrics().await;
+        assert!(m.ok);
+        assert_eq!(m.saved_games_count, 1);
+        assert!(m.total_history_snapshots >= 2);
+        assert!(m.total_save_bytes > 0);
+
+        let gc = node.run_gc().await?;
+        assert!(gc.ok);
+        assert_eq!(gc.retained_games, 1);
+
+        node.shutdown().await;
         Ok(())
     }
 }

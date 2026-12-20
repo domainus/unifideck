@@ -232,3 +232,54 @@ class CloudSaveRPCMixin:
             else ""
         )
         return {"success": True, **record, "save_path": resolved or record.get("save_path", "")}
+
+    async def list_iroh_save_history(self, store: str, game_id: str) -> Any:
+        """List recent save snapshots stored in iroh for ``store:game_id``."""
+        try:
+            versions = await self._cloudsave().iroh_client().list_save_history(
+                store, str(game_id),
+            )
+            return {"success": True, "versions": versions}
+        except Exception as exc:
+            return {"success": False, "error": str(exc), "versions": []}
+
+    async def restore_iroh_save_version(
+        self, store: str, game_id: str, archive_hash: str,
+    ) -> Any:
+        """Restore a specific historical iroh save snapshot (with pre-restore backup)."""
+        from unifideck.services.cloud_save import safety
+
+        cloudsave = self._cloudsave()
+        local_dir = await asyncio.to_thread(
+            cloudsave.get_local_save_dir, store, str(game_id),
+        )
+        if not local_dir:
+            return {"success": False, "error": "Save folder not resolved"}
+        try:
+            await asyncio.to_thread(
+                safety.snapshot_backup, local_dir, store, str(game_id),
+            )
+            res = await cloudsave.iroh_client().restore_save_version(
+                store, str(game_id), local_dir, archive_hash,
+            )
+            return {"success": True, **res}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    # no-frontend-caller: daemon observability RPC queried by diagnostics/tooling
+    async def get_iroh_metrics(self) -> Any:
+        """Fetch live iroh storage/snapshot metrics from the local daemon."""
+        try:
+            data = await self._cloudsave().iroh_client().get_metrics()
+            return {"success": True, **data}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    # no-frontend-caller: manual maintenance RPC for iroh history/blob pruning
+    async def run_iroh_gc(self) -> Any:
+        """Trigger manual history/blob garbage collection on the local iroh daemon."""
+        try:
+            report = await self._cloudsave().iroh_client().run_gc()
+            return {"success": True, **report}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}

@@ -247,6 +247,27 @@ class UpdaterService:
                 return r
         return None
 
+    async def install_millennium_update(
+        self,
+        asset_url: str,
+        *,
+        expected_sha256: str = "",
+        restart: bool = True,
+    ) -> dict[str, Any]:
+        """Download and apply a release ZIP on Millennium installs."""
+        from .millennium_installer import install_millennium_release
+
+        app_dir = await asyncio.to_thread(
+            lambda: Path(self._package_json_path).resolve().parent,
+        )
+        return await install_millennium_release(
+            asset_url=asset_url,
+            app_dir=app_dir,
+            ssl_ctx=self._ssl_ctx,
+            expected_sha256=expected_sha256,
+            restart=restart,
+        )
+
     # ── Background polling ──────────────────────────────────────
 
     async def start_polling(self) -> None:
