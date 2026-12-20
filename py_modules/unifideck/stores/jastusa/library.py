@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 from urllib.parse import urljoin
 
@@ -18,6 +19,43 @@ from .auth import JastUsaAuth
 logger = logging.getLogger(__name__)
 
 STORE_NAME = "jastusa"
+
+_PATCH_CODE_RE = re.compile(
+    r"(?:^|[_-])(?:r18dlc|dlc|steampatch|steam[_-]?patch|r18patch|patch)$",
+    re.IGNORECASE,
+)
+_PATCH_TITLE_RE = re.compile(
+    r"\[steam\]"
+    r"|\b18\+\s*(?:[-\u2013\u2014]\s*)?(?:content\s+|patch\s+)?(?:dlc|patch)\b"
+    r"|\bsteam\s+(?:18\+\s+)?(?:patch|dlc)\b"
+    r"|\b(?:content|patch)\s+dlc\b"
+    r"|[-\u2013\u2014]\s*(?:18\+\s*)?(?:content\s+)?dlc\b",
+    re.IGNORECASE,
+)
+_PATCH_SLUG_RE = re.compile(
+    r"(?:^|-)steam-(?:18-)?(?:patch|dlc)(?:$|-)"
+    r"|(?:^|-)(?:patch|dlc)-steam(?:$|-)",
+    re.IGNORECASE,
+)
+
+
+def _is_steam_patch_or_dlc(
+    variant: dict[str, Any],
+    title: str,
+    product_code: str,
+) -> bool:
+    """Return True for Steam 18+ patches and add-on DLC entries (not standalone games)."""
+    if product_code and _PATCH_CODE_RE.search(product_code.strip()):
+        return True
+    if title and _PATCH_TITLE_RE.search(title):
+        return True
+    slugs = variant.get("productUrlSlugs")
+    if isinstance(slugs, dict):
+        return any(
+            isinstance(slug, str) and _PATCH_SLUG_RE.search(slug)
+            for slug in slugs.values()
+        )
+    return False
 
 
 def _resolve_image_url(value: Any, cdn_base: str) -> str:
@@ -144,6 +182,8 @@ class JastUsaLibraryReader:
         game_id = str(raw_game_id)
         title = str(variant.get("productName") or f"JAST Game {game_id}").strip()
         product_code = str(variant.get("productCode") or "")
+        if _is_steam_patch_or_dlc(variant, title, product_code):
+            return None
         translation_id = select_translation_id(game_obj.get("translations"))
         artwork = _extract_artwork(variant)
 

@@ -256,3 +256,78 @@ def test_jastusa_store_metadata() -> None:
     assert store.store_info.name == "jastusa"
     assert store.store_info.display_name == "JAST USA"
     assert store.store_info.supports_install is True
+
+
+async def test_jastusa_library_filters_steam_patches_and_r18_dlcs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    api = MagicMock()
+    api.get_user_games = AsyncMock(
+        return_value=[
+            {
+                "variant": {
+                    "gameId": 718,
+                    "productName": "Meteor World Actor",
+                    "productCode": "srvn068",
+                    "productUrlSlugs": {"en_US": "meteor-world-actor"},
+                },
+                "game": {"translations": {"en_US": {"id": 858, "locale": "en_US"}}},
+            },
+            {
+                "variant": {
+                    "gameId": 441,
+                    "productName": "VenusBlood Frontier Fan Disc \u2013 AfterDays Ep. 5",
+                    "productCode": "ninetail001_fan_ad5",
+                    "productUrlSlugs": {"en_US": "venusblood-frontier-fan-disc-afterdays-ep-5"},
+                },
+                "game": {"translations": {"en_US": {"id": 484, "locale": "en_US"}}},
+            },
+            {
+                "variant": {
+                    "gameId": 842,
+                    "productName": "Mojika: Truth Rears Its Ugly 18+ DLC",
+                    "productCode": "jast060_dlc",
+                    "productUrlSlugs": {
+                        "en_US": "mojika-truth-rears-its-ugly-18-dlc",
+                        "zh_Hans": "mojika-steam-dlc",
+                    },
+                },
+                "game": {"translations": {"en_US": {"id": 1016, "locale": "en_US"}}},
+            },
+            {
+                "variant": {
+                    "gameId": 634,
+                    "productName": "VenusBlood GAIA International 18+ Patch DLC [Steam]",
+                    "productCode": "ninetail003_r18dlc",
+                    "productUrlSlugs": {
+                        "en_US": "venusblood-gaia-international-18-patch-dlc-steam",
+                    },
+                },
+                "game": {"translations": {"en_US": {"id": 729, "locale": "en_US"}}},
+            },
+            {
+                "variant": {
+                    "gameId": 809,
+                    "productName": "Yamizome Liberator 18+ \u2013 Content DLC",
+                    "productCode": "jast062_dlc",
+                },
+                "game": {"translations": {"en_US": {"id": 981, "locale": "en_US"}}},
+            },
+            {
+                "variant": {
+                    "gameId": 999,
+                    "productName": "Some VN - Steam Patch",
+                    "productCode": "custom001",
+                },
+                "game": {"translations": {"en_US": {"id": 999, "locale": "en_US"}}},
+            },
+        ],
+    )
+    auth = MagicMock()
+    auth.get_access_token = AsyncMock(return_value="tok")
+
+    reader = JastUsaLibraryReader(api=api, auth=auth, installed_loader=dict)
+    games = await reader.get_library()
+
+    assert [g.store_game_id for g in games] == ["718", "441"]
