@@ -133,10 +133,14 @@ class EpicAuthFlow:
             proc = await asyncio.create_subprocess_exec(
                 self._cli_path,
                 "auth",
+                "--disable-webview",
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
-                env=clean_cli_env(),
+                # Suppress Python's ``webbrowser.open`` inside legendary so
+                # probing auth state on Desktop Linux/macOS never pops open
+                # the user's default browser outside our CDP window.
+                env=clean_cli_env({"BROWSER": "true"}),
             )
         except OSError as e:
             logger.warning("[epic_auth] spawn for auth-check failed: %s", e)
@@ -214,10 +218,13 @@ class EpicAuthFlow:
         return await asyncio.create_subprocess_exec(
             self._cli_path,
             "auth",
+            "--disable-webview",
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
-            env=clean_cli_env(),
+            # Suppress ``webbrowser.open`` inside legendary: Unifideck opens
+            # the scraped URL in its own CDP-monitored browser window.
+            env=clean_cli_env({"BROWSER": "true"}),
         )
 
     async def _scrape_url_from_proc(self, proc: Any) -> str | None:

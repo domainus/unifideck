@@ -110,8 +110,11 @@ async def test_handler_error_kills_before_reraising(kills: list[str]) -> None:
 
 
 async def test_cancel_during_the_post_eof_wait_kills_before_reraising(kills: list[str]) -> None:
+    entered_wait = asyncio.Event()
+
     class _HungExit(_Proc):
         async def wait(self) -> int:
+            entered_wait.set()
             await asyncio.sleep(3600)
             return 0
 
@@ -119,7 +122,7 @@ async def test_cancel_during_the_post_eof_wait_kills_before_reraising(kills: lis
         _HungExit(_Stdout([b"done\n"])), "G", [], _collect, TailRingBuffer(),
         log_prefix="[t]", wait_s=60,
     ))
-    await asyncio.sleep(0.05)
+    await asyncio.wait_for(entered_wait.wait(), timeout=5.0)
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
