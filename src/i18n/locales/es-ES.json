@@ -1537,6 +1537,9 @@
     "fetchMissingNow": "Descargar imágenes faltantes ahora",
     "fetching": "Descargando imágenes…",
     "backgroundNote": "Continúa en segundo plano — puedes cerrar este menú con seguridad.",
-    "cancelFetch": "Cancelar descarga de imágenes"
+    "cancelFetch": "Cancelar descarga de imágenes",
+    "languageLabel": "Idioma preferido para las portadas",
+    "languageDesc": "Preferir imágenes de SteamGridDB en este idioma cuando estén disponibles (usa otros idiomas si no hay).",
+    "languageAny": "Cualquier idioma"
   }
 }

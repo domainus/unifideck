@@ -55,7 +55,11 @@ def _sync_progress(bus: Any) -> Any:
 
 
 def _emit_artwork_phase_done(
-    bus: Any, total: int, sync_kwargs: dict[str, Any] | None = None,
+    bus: Any,
+    total: int,
+    sync_kwargs: dict[str, Any] | None = None,
+    *,
+    saved: int = 0,
 ) -> None:
     """Fire-and-forget ``POST_SYNC_PHASE_CHANGED(phase='artwork', active=False)``.
 
@@ -75,7 +79,7 @@ def _emit_artwork_phase_done(
     sk = sync_kwargs or {}
     _track(asyncio.ensure_future(bus.emit(
         Events.POST_SYNC_PHASE_CHANGED,
-        phase="artwork", active=False, total=total, done=total,
+        phase="artwork", active=False, total=total, done=total, saved=saved,
         sync_kwargs=sk,
         # Echo the generation this batch belongs to. ``SyncService`` and
         # the frontend both drop a phase-done from a superseded run, so
@@ -98,8 +102,10 @@ def _on_artwork_batch_done(
     early, because the replacing batch owns the phase.)
     """
     log_batch_result(future, "[ArtworkService]")
-    total = len(batch_results(future) or [])
-    _emit_artwork_phase_done(bus, total, sync_kwargs)
+    results = batch_results(future) or []
+    total = len(results)
+    saved = sum(1 for r in results if r == "cover-saved")
+    _emit_artwork_phase_done(bus, total, sync_kwargs, saved=saved)
 
 # Store id → SteamGridDB title for auth shortcuts (SGDB has art for "Amazon Games", not for
 # "amazon" or "Amazon Games Sign-In"). Data, so the handler stays short and the table greppable.

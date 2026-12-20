@@ -1537,6 +1537,9 @@
     "fetchMissingNow": "누락된 아트워크 지금 가져오기",
     "fetching": "아트워크 가져오는 중…",
     "backgroundNote": "백그라운드에서 계속 실행됩니다 — 이 메뉴를 닫아도 안전합니다.",
-    "cancelFetch": "아트워크 가져오기 취소"
+    "cancelFetch": "아트워크 가져오기 취소",
+    "languageLabel": "선호하는 아트워크 언어",
+    "languageDesc": "가능한 경우 이 언어의 SteamGridDB 아트워크를 우선 사용합니다(없으면 다른 언어 사용).",
+    "languageAny": "모든 언어"
   }
 }

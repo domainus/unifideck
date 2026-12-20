@@ -1537,6 +1537,9 @@
     "fetchMissingNow": "Récupérer les illustrations manquantes",
     "fetching": "Récupération des illustrations…",
     "backgroundNote": "Continue en arrière-plan — vous pouvez fermer ce menu en toute sécurité.",
-    "cancelFetch": "Annuler la récupération"
+    "cancelFetch": "Annuler la récupération",
+    "languageLabel": "Langue préférée des illustrations",
+    "languageDesc": "Privilégier les illustrations SteamGridDB dans cette langue si disponibles (sinon utiliser une autre langue).",
+    "languageAny": "N'importe quelle langue"
   }
 }

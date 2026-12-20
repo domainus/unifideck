@@ -43,6 +43,7 @@ import {
   onGameSizeInvalidated,
   registerGameSizeCache,
 } from "../game-size-cache";
+import { syncShortcutIcons } from "./shortcut-icon-sync";
 
 interface EnrichablePerClientData {
   clientid: string;
@@ -512,6 +513,7 @@ export function startOverviewEnrichment(): () => void {
     enrichAllShortcuts();
     void enrichPlaytime();
     void enrichSizes();
+    void syncShortcutIcons({ force: false });
   };
 
   const runWhenReady = (attempt = 0): void => {

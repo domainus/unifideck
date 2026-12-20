@@ -16,6 +16,13 @@ vi.mock("../components/modals/SteamRestartModal", () => ({
   SteamRestartModal: () => null,
 }));
 vi.mock("../hooks/useSyncCooldown", () => ({ setSyncCooldownMs: vi.fn() }));
+vi.mock("../lib/steam-bridge/shortcut-icon-sync", () => ({
+  syncShortcutIcons: vi.fn().mockResolvedValue({
+    applied: 0,
+    attempted: 0,
+    supported: true,
+  }),
+}));
 
 type Handler = (payload: Record<string, unknown>) => void;
 const handlers = new Map<string, Handler>();
@@ -31,6 +38,7 @@ vi.mock("../api/event-bus-client", () => ({
 
 import { call } from "@decky/api";
 import { showModal } from "@decky/ui";
+import { syncShortcutIcons } from "../lib/steam-bridge/shortcut-icon-sync";
 import { syncStore } from "./sync-store";
 
 const callMock = vi.mocked(call);
@@ -200,5 +208,51 @@ describe("sync-store restart prompt", () => {
     callMock.mockResolvedValue(status({ status: "complete", syncing: false, queued: null }));
     await syncStore.refresh();
     expect(showModal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("sync-store artwork restart prompt and live icon sync", () => {
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    callMock.mockReset();
+    vi.mocked(showModal).mockClear();
+    vi.mocked(syncShortcutIcons).mockClear();
+    callMock.mockResolvedValue(status({ status: "idle", syncing: false }));
+    syncStore.start();
+    await flush();
+  });
+
+  afterEach(() => {
+    syncStore.stop();
+    handlers.clear();
+    vi.useRealTimers();
+  });
+
+  it("pushes live shortcut icons and prompts Steam restart when artwork saves images", async () => {
+    emit("sync_started", { registered_phases: ["artwork"], run_id: 11 });
+    emit("post_sync_phase_changed", {
+      phase: "artwork",
+      active: false,
+      saved: 42,
+      run_id: 11,
+    });
+    await flush();
+
+    expect(syncShortcutIcons).toHaveBeenCalledWith({ force: true });
+    expect(showModal).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not prompt restart when artwork saves zero images and no shortcuts changed", async () => {
+    emit("sync_started", { registered_phases: ["artwork"], run_id: 12 });
+    emit("post_sync_phase_changed", {
+      phase: "artwork",
+      active: false,
+      saved: 0,
+      run_id: 12,
+    });
+    await flush();
+
+    expect(syncShortcutIcons).not.toHaveBeenCalled();
+    expect(showModal).not.toHaveBeenCalled();
   });
 });

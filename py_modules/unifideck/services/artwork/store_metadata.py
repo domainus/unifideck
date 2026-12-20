@@ -471,9 +471,13 @@ def itch_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
 def dlsite_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
     """DLsite's main/thumb artwork for games with no SteamGridDB/Steam match."""
     cover = extras.get("cover_url") or extras.get("thumb_url")
+    icon = extras.get("thumb_url") or cover
     if not isinstance(cover, str) or not cover:
         return {}
-    return {"grid": cover, "grid_l": cover, "hero": cover}
+    out = {"grid": cover, "grid_l": cover, "hero": cover}
+    if isinstance(icon, str) and icon:
+        out["icon"] = icon
+    return out
 
 
 def jastusa_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
@@ -484,6 +488,7 @@ def jastusa_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
     banner = extras.get("banner_url") or wide
     if isinstance(cover, str) and cover:
         out["grid"] = cover
+        out["icon"] = cover
     if isinstance(wide, str) and wide:
         out["grid_l"] = wide
     if isinstance(banner, str) and banner:

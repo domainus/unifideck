@@ -403,17 +403,17 @@ class ArtworkService(_EventHandlersMixin):
         result: dict[str, bool],
         sources: dict[str, str],
     ) -> None:
-        """Phase 1: pull authoritative URLs from the per-store API."""
+        """Phase 2: pull authoritative URLs from the per-store API."""
         try:
             urls = await fetch_store_urls(store, game_id, extras)
         except Exception as e:
             logger.debug("[ArtworkService] store metadata failed: %s", e)
             return
         # Staging policy: skip stores' logo for GOG/Amazon (thumbnail
-        # quality) and skip icon for every store (no clean icons).
+        # quality). Keep GOG/Amazon ``square_icon`` as a fallback when
+        # SteamGridDB did not already fill ``icon``.
         if store in ("gog", "amazon"):
             urls.pop("logo", None)
-        urls.pop("icon", None)
         await self._download_kinds(
             urls, app_id, result, sources, label=store.upper(),
         )

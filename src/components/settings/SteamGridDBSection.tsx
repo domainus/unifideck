@@ -15,7 +15,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { call } from "@decky/api";
-import { ButtonItem, Field, ToggleField, showModal } from "@decky/ui";
+import { ButtonItem, Dropdown, Field, ToggleField, showModal } from "@decky/ui";
 import { useTranslation } from "react-i18next";
 
 import { rpcRoutes } from "../../api/rpc-routes";
@@ -31,11 +31,26 @@ import { PanelSection, PanelSectionRow } from "../shared/QamSection";
 
 const TERMINAL_STATUSES = new Set(["idle", "complete", "error", "cancelled"]);
 
+const SGDB_LANGUAGE_OPTIONS: ReadonlyArray<{ code: string; label: string }> = [
+  { code: "en", label: "English" },
+  { code: "ja", label: "日本語 (Japanese)" },
+  { code: "zh", label: "中文 (Chinese)" },
+  { code: "ko", label: "한국어 (Korean)" },
+  { code: "fr", label: "Français (French)" },
+  { code: "de", label: "Deutsch (German)" },
+  { code: "es", label: "Español (Spanish)" },
+  { code: "pt", label: "Português (Portuguese)" },
+  { code: "ru", label: "Русский (Russian)" },
+  { code: "it", label: "Italiano (Italian)" },
+  { code: "pl", label: "Polski (Polish)" },
+];
+
 export interface SteamGridDBConfig {
   success?: boolean;
   has_api_key: boolean;
   masked_api_key: string;
   enabled: boolean;
+  language?: string;
   stores: Record<string, boolean>;
   error?: string;
 }
@@ -91,6 +106,7 @@ export const SteamGridDBSection: FC = () => {
     apiKey: string | null,
     enabled: boolean | null,
     stores: Record<string, boolean> | null,
+    language: string | null = null,
   ): Promise<SteamGridDBConfig | null> => {
     const previous = cfg;
     setCfg((cur) => {
@@ -101,15 +117,21 @@ export const SteamGridDBSection: FC = () => {
         ...cur,
         has_api_key: nextHasKey,
         enabled: nextHasKey ? enabled ?? cur.enabled : false,
+        language: language ?? cur.language ?? "en",
         stores: stores ? { ...cur.stores, ...stores } : cur.stores,
       };
     });
     setBusy(true);
     try {
       const raw = await call<
-        [string | null, boolean | null, Record<string, boolean> | null],
+        [
+          string | null,
+          boolean | null,
+          Record<string, boolean> | null,
+          string | null,
+        ],
         unknown
-      >(rpcRoutes.setSteamGridDbConfig, apiKey, enabled, stores);
+      >(rpcRoutes.setSteamGridDbConfig, apiKey, enabled, stores, language);
       const data = unwrapRpcEnvelope<SteamGridDBConfig>(raw, {
         route: rpcRoutes.setSteamGridDbConfig,
         throwing: false,
@@ -233,6 +255,32 @@ export const SteamGridDBSection: FC = () => {
       </PanelSectionRow>
       {cfg.has_api_key && cfg.enabled && (
         <>
+          <PanelSectionRow>
+            <Field
+              label={t("steamGridDB.languageLabel")}
+              description={t("steamGridDB.languageDesc")}
+              bottomSeparator="none"
+            />
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <Dropdown
+              rgOptions={[
+                ...SGDB_LANGUAGE_OPTIONS.map((opt) => ({
+                  data: opt.code,
+                  label: opt.label,
+                })),
+                {
+                  data: "any",
+                  label: t("steamGridDB.languageAny"),
+                },
+              ]}
+              selectedOption={cfg.language || "en"}
+              disabled={busy}
+              onChange={(opt) =>
+                void updateConfig(null, null, null, String(opt.data))
+              }
+            />
+          </PanelSectionRow>
           {storeList.map((store) => (
             <PanelSectionRow key={store.id}>
               <ToggleField

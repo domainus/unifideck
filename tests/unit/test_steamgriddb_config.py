@@ -154,3 +154,83 @@ async def test_rpc_blocks_enabling_without_api_key_and_masks_key(tmp_path: Path)
     cleared = await host.set_steamgriddb_config(api_key="")
     assert cleared["has_api_key"] is False
     assert cleared["enabled"] is False
+
+
+@pytest.mark.asyncio
+async def test_sgdb_language_defaults_to_english_and_persists(tmp_path: Path) -> None:
+    cfg = _config(tmp_path)
+    cache = _FakeCache()
+    host = _FakeUIHost(cfg, cache)
+
+    init = await host.get_steamgriddb_config()
+    assert init["language"] == "en"
+
+    updated = await host.set_steamgriddb_config(language="ja")
+    assert updated["success"] is True
+    assert updated["language"] == "ja"
+    assert "artwork_attempts" in cache.cleared
+
+
+def test_sgdb_ranking_prefers_configured_language_with_graceful_fallback() -> None:
+    from unifideck.steam.steamgriddb.assets import ArtworkAsset
+    from unifideck.steam.steamgriddb.ranking import pick_best, rank_assets
+
+    ja_first = ArtworkAsset(
+        url="https://cdn.steamgriddb.com/ja.png",
+        width=600,
+        height=900,
+        style="alternate",
+        mime="image/png",
+        game_id=35033,
+        is_locked=True,
+        language="ja",
+    )
+    en_second = ArtworkAsset(
+        url="https://cdn.steamgriddb.com/en.png",
+        width=600,
+        height=900,
+        style="alternate",
+        mime="image/png",
+        game_id=35033,
+        is_locked=False,
+        language="en",
+    )
+
+    # Default English preference picks English even when Japanese appears first or is locked.
+    best_en = pick_best([ja_first, en_second], preferred_language="en")
+    assert best_en is not None
+    assert best_en.url == "https://cdn.steamgriddb.com/en.png"
+
+    # Switching to Japanese prefers Japanese.
+    best_ja = pick_best([en_second, ja_first], preferred_language="ja")
+    assert best_ja is not None
+    assert best_ja.url == "https://cdn.steamgriddb.com/ja.png"
+
+    # Fallback: if no asset matches the preferred language, still returns best available.
+    best_fallback = pick_best([ja_first], preferred_language="en")
+    assert best_fallback is not None
+    assert best_fallback.url == "https://cdn.steamgriddb.com/ja.png"
+
+    # "any" preserves original non-language ranking (locked first).
+    ranked_any = rank_assets([en_second, ja_first], preferred_language="any")
+    assert ranked_any[0].url == "https://cdn.steamgriddb.com/ja.png"
+
+
+@pytest.mark.asyncio
+async def test_get_shortcut_icons_returns_resolved_png_and_jpg_only(tmp_path: Path) -> None:
+    cfg = _config(tmp_path)
+    cache = _FakeCache()
+    host = _FakeUIHost(cfg, cache)
+    host.services.artwork.grid_dir = str(tmp_path)
+
+    (tmp_path / "4048050587_icon.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (tmp_path / "4048050587_icon.jpg").write_bytes(b"\xff\xd8\xff")
+    (tmp_path / "4061663864_icon.jpg").write_bytes(b"\xff\xd8\xff")
+    (tmp_path / "4099999999_icon.ico").write_bytes(b"\x00\x00\x01\x00")
+    (tmp_path / "notanumber_icon.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    icons = await host.get_shortcut_icons()
+    assert icons["4048050587"].endswith("4048050587_icon.png")
+    assert icons["4061663864"].endswith("4061663864_icon.jpg")
+    assert "4099999999" not in icons
+    assert "notanumber" not in icons

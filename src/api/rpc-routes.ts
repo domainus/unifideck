@@ -114,6 +114,7 @@ export const rpcRoutes = {
   getSteamGridDbConfig: "get_steamgriddb_config",
   setSteamGridDbConfig: "set_steamgriddb_config",
   validateSteamGridDbKey: "validate_steamgriddb_key",
+  getShortcutIcons: "get_shortcut_icons",
   // Playtime (PlaytimeRPCMixin)
   notifyGameLaunched: "notify_game_launched",
   notifyGameStopped: "notify_game_stopped",

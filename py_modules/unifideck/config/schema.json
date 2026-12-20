@@ -228,6 +228,9 @@
         "steamgriddb_enabled": {
           "type": "boolean"
         },
+        "steamgriddb_language": {
+          "type": "string"
+        },
         "steamgriddb_stores": {
           "type": "object",
           "additionalProperties": {

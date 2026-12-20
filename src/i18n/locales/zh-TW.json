@@ -1537,6 +1537,9 @@
     "fetchMissingNow": "立即擷取缺少的素材",
     "fetching": "正在擷取素材…",
     "backgroundNote": "將在背景繼續執行 — 可安全關閉此選單。",
-    "cancelFetch": "取消擷取素材"
+    "cancelFetch": "取消擷取素材",
+    "languageLabel": "偏好封面語言",
+    "languageDesc": "優先取得此語言的 SteamGridDB 封面與圖示（若無則改用其他語言）。",
+    "languageAny": "任何語言"
   }
 }

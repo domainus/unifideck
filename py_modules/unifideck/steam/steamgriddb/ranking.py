@@ -32,11 +32,35 @@ def _strip_nsfw_humor(assets: list[ArtworkAsset]) -> list[ArtworkAsset]:
     return clean if clean else assets
 
 
-def rank_assets(assets: list[ArtworkAsset]) -> list[ArtworkAsset]:
+def _language_tier(asset_language: str, preferred_language: str | None) -> int:
+    """Sort tier for language preference: 0=match, 1=unspecified, 2=other.
+
+    Returns ``0`` for every asset when ``preferred_language`` is unset or
+    ``"any"`` so ranking falls back purely to official/style/resolution.
+    """
+    pref = (preferred_language or "").strip().lower()
+    if not pref or pref == "any":
+        return 0
+    lang = (asset_language or "").strip().lower()
+    if not lang:
+        return 1
+    if lang == pref or lang.startswith((pref + "-", pref + "_")):
+        return 0
+    if "-" in pref and lang == pref.split("-", 1)[0]:
+        return 0
+    return 2
+
+
+def rank_assets(
+    assets: list[ArtworkAsset],
+    *,
+    preferred_language: str | None = None,
+) -> list[ArtworkAsset]:
     """Return assets sorted best-first.
 
     Sort key (lower = better for each component):
 
+    * language match tier (preferred language=0, unspecified=1, other=2)
     * ``not is_locked`` (False=0 before True=1)
     * ``STYLE_PRIORITY[style]`` (alternate=0 first)
     * ``-score`` (higher score first)
@@ -47,6 +71,7 @@ def rank_assets(assets: list[ArtworkAsset]) -> list[ArtworkAsset]:
     pairs = sorted(
         enumerate(filtered),
         key=lambda pair: (
+            _language_tier(pair[1].language, preferred_language),
             not pair[1].is_locked,
             STYLE_PRIORITY.get(pair[1].style, 1),
             -(pair[1].score or 0),
@@ -58,7 +83,10 @@ def rank_assets(assets: list[ArtworkAsset]) -> list[ArtworkAsset]:
 
 
 def pick_best(
-    assets: list[ArtworkAsset], rank: int = 0,
+    assets: list[ArtworkAsset],
+    rank: int = 0,
+    *,
+    preferred_language: str | None = None,
 ) -> ArtworkAsset | None:
     """Return the n-th-best asset (default 0 = best).
 
@@ -68,7 +96,7 @@ def pick_best(
     """
     if not assets:
         return None
-    ranked = rank_assets(assets)
+    ranked = rank_assets(assets, preferred_language=preferred_language)
     if not ranked:
         return None
     idx = min(max(rank, 0), len(ranked) - 1)

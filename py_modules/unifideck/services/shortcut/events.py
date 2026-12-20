@@ -93,15 +93,20 @@ def _heal_grid_ico_files(grid_dir: str) -> int:
 
 
 def _find_icon_for_appid(grid_dir: str, appid: int) -> str:
-    """Return the absolute icon path Steam's grid dir holds for ``appid``.
+    """Return the canonical absolute icon path Steam's grid dir holds for ``appid``.
 
-    Only returns formats Steam's CEF client can render (PNG, then JPG).
+    Only returns formats Steam's CEF client can render (PNG, then JPG),
+    resolving symlinks (e.g. ``~/.steam/steam``) so Steam always receives a
+    stable path that matches its runtime view.
     """
     unsigned = (appid & 0xFFFFFFFF) | 0x80000000
     for ext in (".png", ".jpg"):
         candidate = Path(grid_dir) / f"{unsigned}_icon{ext}"
         if candidate.exists():
-            return str(candidate)
+            try:
+                return str(candidate.resolve()).replace("\\", "/")
+            except OSError:
+                return str(candidate).replace("\\", "/")
     return ""
 
 
