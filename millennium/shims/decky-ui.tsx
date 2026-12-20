@@ -141,22 +141,127 @@ const FallbackField: React.FC<AnyRecord> = ({
   </div>
 );
 
-const FallbackToggleField: React.FC<AnyRecord> = ({
-  label,
-  description,
+const FallbackToggle: React.FC<AnyRecord> = ({
+  value,
   checked,
   disabled,
   onChange,
+}) => {
+  const isOn = Boolean(value ?? checked);
+  const isDisabled = Boolean(disabled);
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={isOn}
+      disabled={isDisabled}
+      onClick={() => {
+        if (!isDisabled) {
+          (onChange as ((v: boolean) => void) | undefined)?.(!isOn);
+        }
+      }}
+      style={{
+        position: "relative",
+        width: 40,
+        height: 22,
+        borderRadius: 11,
+        border: "none",
+        padding: 0,
+        flexShrink: 0,
+        cursor: isDisabled ? "default" : "pointer",
+        opacity: isDisabled ? 0.5 : 1,
+        background: isOn ? "#1a9fff" : "rgba(255,255,255,0.22)",
+        transition: "background 120ms ease",
+      }}
+    >
+      <span
+        style={{
+          position: "absolute",
+          top: 3,
+          insetInlineStart: isOn ? 21 : 3,
+          width: 16,
+          height: 16,
+          borderRadius: "50%",
+          background: "#ffffff",
+          transition: "inset-inline-start 120ms ease",
+        }}
+      />
+    </button>
+  );
+};
+
+interface DropdownOption {
+  data: unknown;
+  label?: React.ReactNode;
+}
+
+const FallbackDropdown: React.FC<AnyRecord> = ({
+  rgOptions,
+  selectedOption,
+  disabled,
+  onChange,
+}) => {
+  const opts = Array.isArray(rgOptions) ? (rgOptions as DropdownOption[]) : [];
+  const selectedIdx = Math.max(
+    0,
+    opts.findIndex((o) => o.data === selectedOption),
+  );
+  return (
+    <select
+      value={String(selectedIdx)}
+      disabled={Boolean(disabled)}
+      onChange={(e) => {
+        const picked = opts[Number(e.target.value)];
+        if (picked) {
+          (onChange as ((opt: DropdownOption) => void) | undefined)?.(picked);
+        }
+      }}
+      style={{
+        width: "100%",
+        padding: "6px 8px",
+        borderRadius: 4,
+        border: "1px solid rgba(255,255,255,0.18)",
+        background: "rgba(0,0,0,0.35)",
+        color: "#ffffff",
+        fontSize: 13,
+      }}
+    >
+      {opts.map((opt, idx) => (
+        <option key={idx} value={String(idx)}>
+          {String(opt.label ?? opt.data ?? "")}
+        </option>
+      ))}
+    </select>
+  );
+};
+
+const FallbackTextField: React.FC<AnyRecord> = ({
+  label,
+  description,
+  value,
+  disabled,
+  onChange,
+  bIsPassword,
+  placeholder,
 }) => (
   <FallbackField label={label} description={description}>
     <input
-      type="checkbox"
-      checked={Boolean(checked)}
+      type={bIsPassword ? "password" : "text"}
+      value={value == null ? "" : String(value)}
       disabled={Boolean(disabled)}
-      onChange={(e) =>
-        (onChange as ((v: boolean) => void) | undefined)?.(e.target.checked)
+      placeholder={placeholder as string | undefined}
+      onChange={
+        onChange as React.ChangeEventHandler<HTMLInputElement> | undefined
       }
-      style={{ cursor: disabled ? "default" : "pointer" }}
+      style={{
+        width: "100%",
+        padding: "6px 8px",
+        borderRadius: 4,
+        border: "1px solid rgba(255,255,255,0.18)",
+        background: "rgba(0,0,0,0.35)",
+        color: "#ffffff",
+        fontSize: 13,
+      }}
     />
   </FallbackField>
 );
@@ -201,7 +306,6 @@ export const Focusable = React.forwardRef<HTMLDivElement, AnyRecord>(
 export const ButtonItem = lazyComponent("ButtonItem", FallbackButton);
 export const ConfirmModal = lazyComponent("ConfirmModal");
 export const DialogButton = lazyComponent("DialogButton", FallbackButton);
-export const Dropdown = lazyComponent("Dropdown");
 export const ErrorBoundary = lazyComponent("ErrorBoundary");
 export const Field = lazyComponent("Field", FallbackField);
 export const Marquee = lazyComponent("Marquee");
@@ -213,9 +317,91 @@ export const PanelSectionRow = lazyComponent("PanelSectionRow");
 export const ProgressBarWithInfo = lazyComponent("ProgressBarWithInfo");
 export const SliderField = lazyComponent("SliderField");
 export const Spinner = lazyComponent("Spinner", FallbackSpinner);
-export const TextField = lazyComponent("TextField");
-export const Toggle = lazyComponent("Toggle");
-export const ToggleField = lazyComponent("ToggleField", FallbackToggleField);
+export const TextField = lazyComponent("TextField", FallbackTextField);
+export const Toggle = lazyComponent("Toggle", FallbackToggle);
+
+/**
+ * Controlled Dropdown wrapper for Desktop Steam.
+ *
+ * Steam's legacy Desktop `Dropdown` class ignores `props.selectedOption`
+ * updates unless `controlled={true}` is explicitly set. Defaulting
+ * `controlled` to `true` keeps LanguageSelector and update pickers in sync
+ * with React state.
+ */
+export const Dropdown = React.forwardRef<unknown, AnyRecord>((props, ref) => {
+  const Comp = api().Dropdown as React.ComponentType<AnyRecord> | undefined;
+  if (Comp) {
+    const merged = {
+      ...props,
+      controlled: props.controlled ?? true,
+      ...(ref != null ? { ref } : {}),
+    };
+    return React.createElement(Comp, merged);
+  }
+  return React.createElement(FallbackDropdown, props);
+}) as unknown as React.ComponentType<AnyRecord>;
+(Dropdown as { displayName?: string }).displayName = "Millennium(Dropdown)";
+
+/**
+ * Controlled ToggleField for Millennium Desktop Sidebar.
+ *
+ * Steam's legacy Desktop `ToggleField` (`DialogToggleField`) caches
+ * `props.checked` in internal `this.state.checked` at mount time and ignores
+ * subsequent prop updates unless `controlled={true}` is passed. Millennium's
+ * own Desktop settings instead compose `<Field>` + Steam's modern controlled
+ * `<Toggle value={...} onChange={...} />`, which always reflects `checked`
+ * immediately across sync/async updates and matches native Desktop styling.
+ */
+export const ToggleField = React.forwardRef<unknown, AnyRecord>(
+  (props, ref) => {
+    const {
+      checked,
+      onChange,
+      disabled,
+      label,
+      description,
+      icon,
+      bottomSeparator,
+      className,
+      indentLevel,
+      padding,
+      highlightOnFocus,
+      tooltip,
+      explainer,
+    } = props;
+    const isChecked = Boolean(checked);
+    const isDisabled = Boolean(disabled);
+    const handleChange = (next: boolean) => {
+      if (!isDisabled) {
+        (onChange as ((v: boolean) => void) | undefined)?.(Boolean(next));
+      }
+    };
+    return React.createElement(
+      Field,
+      {
+        label,
+        description,
+        icon,
+        disabled: isDisabled,
+        bottomSeparator,
+        className,
+        indentLevel,
+        padding,
+        highlightOnFocus,
+        tooltip,
+        explainer,
+      },
+      React.createElement(Toggle, {
+        ...(ref != null ? { ref } : {}),
+        value: isChecked,
+        disabled: isDisabled,
+        onChange: handleChange,
+      }),
+    );
+  },
+) as unknown as React.ComponentType<AnyRecord>;
+(ToggleField as { displayName?: string }).displayName =
+  "Millennium(ToggleField)";
 
 export const GamepadButton = new Proxy(
   {

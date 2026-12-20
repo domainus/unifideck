@@ -1,0 +1,147 @@
+/**
+ * Regression tests for the Millennium v3 `@decky/ui` compatibility shim.
+ *
+ * Pins three Desktop-Steam bugs that broke settings panels under Millennium:
+ *  1. Steam's legacy Desktop `ToggleField` (`DialogToggleField`) ignores
+ *     `props.checked` updates unless `controlled` is true; our shim composes
+ *     `<Field>` + Steam's modern controlled `<Toggle value={...} />` so every
+ *     settings toggle reflects prop changes immediately.
+ *  2. Steam's Desktop `Dropdown` ignores `props.selectedOption` updates unless
+ *     `controlled: true` is passed.
+ *  3. Steam's GamepadUI `Focusable` expects a Gamepad navigation context that
+ *     does not exist in Desktop Steam; our shim renders a plain `<div>` and
+ *     strips gamepad-only props.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Dropdown, Field, Focusable, Toggle, ToggleField } from "./decky-ui";
+
+type ForwardRefComponent = {
+  render: (props: Record<string, unknown>, ref: unknown) => NodeDesc;
+};
+type NodeDesc = {
+  type: unknown;
+  props: Record<string, unknown>;
+  children?: unknown[];
+};
+
+function renderForwardRef(
+  comp: unknown,
+  props: Record<string, unknown>,
+  ref: unknown = null,
+): NodeDesc {
+  return (comp as ForwardRefComponent).render(props, ref);
+}
+
+describe("Millennium @decky/ui shims", () => {
+  const g = globalThis as unknown as {
+    window?: { MILLENNIUM_API?: Record<string, unknown> };
+  };
+  let prevWindow: { MILLENNIUM_API?: Record<string, unknown> } | undefined;
+
+  beforeEach(() => {
+    prevWindow = g.window;
+    g.window = {};
+  });
+
+  afterEach(() => {
+    if (prevWindow === undefined) {
+      delete g.window;
+    } else {
+      g.window = prevWindow;
+    }
+  });
+
+  it("ToggleField renders a controlled Toggle inside Field and forwards checked transitions", () => {
+    const FakeField = vi.fn();
+    const FakeToggle = vi.fn();
+    g.window!.MILLENNIUM_API = { Field: FakeField, Toggle: FakeToggle };
+
+    const onChange = vi.fn();
+
+    const offTree = renderForwardRef(ToggleField, {
+      label: "Enable Peer Save Sync",
+      description: "Sync across devices",
+      checked: false,
+      disabled: false,
+      onChange,
+    });
+    expect(offTree.type).toBe(Field);
+    expect(offTree.props.label).toBe("Enable Peer Save Sync");
+    const offToggleNode = offTree.children?.[0] as NodeDesc;
+    expect(offToggleNode.type).toBe(Toggle);
+    expect(offToggleNode.props.value).toBe(false);
+
+    (offToggleNode.props.onChange as (v: boolean) => void)(true);
+    expect(onChange).toHaveBeenCalledWith(true);
+
+    const onTree = renderForwardRef(ToggleField, {
+      label: "Enable Peer Save Sync",
+      checked: true,
+      disabled: false,
+      onChange,
+    });
+    const onToggleNode = onTree.children?.[0] as NodeDesc;
+    expect(onToggleNode.props.value).toBe(true);
+
+    onChange.mockClear();
+    const disabledTree = renderForwardRef(ToggleField, {
+      label: "Enable Peer Save Sync",
+      checked: true,
+      disabled: true,
+      onChange,
+    });
+    const disabledToggle = disabledTree.children?.[0] as NodeDesc;
+    expect(disabledToggle.props.disabled).toBe(true);
+    (disabledToggle.props.onChange as (v: boolean) => void)(false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("Toggle fallback renders an accessible switch when MILLENNIUM_API.Toggle is absent", () => {
+    g.window!.MILLENNIUM_API = {};
+    const onChange = vi.fn();
+    const wrapped = renderForwardRef(Toggle, {
+      value: false,
+      disabled: false,
+      onChange,
+    });
+    const FallbackComp = wrapped.type as (p: Record<string, unknown>) => NodeDesc;
+    const btn = FallbackComp(wrapped.props);
+    expect(btn.type).toBe("button");
+    expect(btn.props.role).toBe("switch");
+    expect(btn.props["aria-checked"]).toBe(false);
+    (btn.props.onClick as () => void)();
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it("Dropdown forces controlled=true on Steam's Desktop Dropdown", () => {
+    const FakeDropdown = vi.fn();
+    g.window!.MILLENNIUM_API = { Dropdown: FakeDropdown };
+
+    const tree = renderForwardRef(Dropdown, {
+      rgOptions: [{ data: "en-US", label: "English" }],
+      selectedOption: "en-US",
+      onChange: vi.fn(),
+    });
+    expect(tree.type).toBe(FakeDropdown);
+    expect(tree.props.controlled).toBe(true);
+    expect(tree.props.selectedOption).toBe("en-US");
+  });
+
+  it("Focusable renders a plain div and strips Gamepad-only props", () => {
+    const onActivate = vi.fn();
+    const tree = renderForwardRef(Focusable, {
+      "flow-children": "grid",
+      noFocusRing: true,
+      focusWithinClassName: "focused",
+      className: "store-list",
+      onActivate,
+      children: "rows",
+    });
+    expect(tree.type).toBe("div");
+    expect(tree.props.className).toBe("store-list");
+    expect("flow-children" in tree.props).toBe(false);
+    expect("noFocusRing" in tree.props).toBe(false);
+    expect("focusWithinClassName" in tree.props).toBe(false);
+    expect(tree.props.onClick).toBe(onActivate);
+  });
+});
