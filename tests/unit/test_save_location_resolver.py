@@ -8,6 +8,8 @@ Covers:
 """
 import os
 
+import pytest
+
 from unifideck.services.cloud_save import save_location_resolver as slr
 from unifideck.services.cloud_save.path_resolver import WinePrefixResolver
 
@@ -109,6 +111,8 @@ def test_realize_case_insensitive_ambiguous_keeps_literal(tmp_path):
     parent = tmp_path / "p"
     parent.mkdir()
     (parent / "Save").mkdir()
+    if (parent / "save").exists():
+        pytest.skip("Case-insensitive filesystem cannot create colliding sibling dirs")
     (parent / "save").mkdir()
     asked = str(parent / "SAVE")
     assert WinePrefixResolver.realize_case_insensitive(asked) == asked

@@ -27,6 +27,7 @@ import os
 import shutil
 import signal
 import socket
+import sys
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
@@ -43,7 +44,7 @@ logger = logging.getLogger(__name__)
 SERVICE_READY_TIMEOUT_S = 90.0
 POLL_S = 0.25
 SOCKET_NAME = "xodus.sock"
-_SOCKET_PATH_MAX = 107  # sun_path is 108 bytes with its NUL
+_SOCKET_PATH_MAX = 103 if sys.platform == "darwin" else 107  # sun_path minus NUL
 _SESSIONS_SUBDIR = "unifideck-xbox-pc"
 
 

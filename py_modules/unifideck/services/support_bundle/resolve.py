@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from fnmatch import fnmatch
 from pathlib import Path
@@ -40,14 +41,19 @@ _GLOB_CHARS = ("*", "?", "[")
 
 
 def _as_dir(raw: str | None) -> Path | None:
-    """Expand ``raw`` and return it only if it is an existing dir."""
+    """Expand ``raw`` and return it only if it is an existing dir (exact case)."""
     if not raw:
         return None
     try:
         candidate = Path(raw).expanduser()
+        if not candidate.is_dir():
+            return None
+        if sys.platform == "darwin" and candidate.parent.is_dir():
+            if candidate.name not in os.listdir(candidate.parent):
+                return None
     except (OSError, RuntimeError):
         return None
-    return candidate if candidate.is_dir() else None
+    return candidate
 
 
 def resolve_decky_log_dir() -> tuple[Path | None, str, list[str]]:

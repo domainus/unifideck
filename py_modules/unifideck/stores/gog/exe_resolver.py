@@ -20,6 +20,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -374,7 +375,7 @@ def resolve_case_insensitive(root: Path, rel_path: str) -> str:
     current = root
     for segment in Path(rel_path.replace("\\", "/")).parts:
         candidate = current / segment
-        if candidate.exists():
+        if sys.platform != "darwin" and candidate.exists():
             current = candidate
             continue
         try:

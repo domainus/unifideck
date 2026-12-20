@@ -16,6 +16,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import pytest
+
 from unifideck.launcher.proton.infrastructure import wineserver_reap as wr
 
 
@@ -51,6 +53,7 @@ def _spawn_holding(server_dir: Path) -> subprocess.Popen:
     return subprocess.Popen(["python3", "-c", code], start_new_session=True)
 
 
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="Inspects Linux /proc/<pid>/fd")
 def test_reap_kills_process_holding_prefix_server_dir(tmp_path, monkeypatch):
     # Point the reaper's wine tmp at our fixture dir.
     wine_tmp = tmp_path / ".wine-test"
@@ -130,6 +133,7 @@ def test_sweep_reaps_and_cleans_stale_dirs(tmp_path, monkeypatch):
     assert not stale_dir.exists()
 
 
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="Inspects Linux /proc/<pid>/fd")
 def test_reap_kills_a_live_holder_on_the_same_prefix(tmp_path, monkeypatch):
     """Same prefix → it dies, live or orphaned, whoever started it.
 

@@ -281,13 +281,21 @@ async def _settle(proc: Any, grace_s: float) -> None:
 
 def _pid_alive(pid: int) -> bool:
     """True while ``pid`` still exists (zombies count as gone)."""
+    if Path("/proc").is_dir():
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text()
+        except OSError:
+            return False
+        # " (name) S rest" — state is the field after the closing paren.
+        fields = stat.rpartition(")")[2].split()
+        return bool(fields) and fields[0] != "Z"
     try:
-        stat = Path(f"/proc/{pid}/stat").read_text()
-    except OSError:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
         return False
-    # " (name) S rest" — state is the field after the closing paren.
-    fields = stat.rpartition(")")[2].split()
-    return bool(fields) and fields[0] != "Z"
+    except PermissionError:
+        return True
 
 
 async def wait_with_timeout(

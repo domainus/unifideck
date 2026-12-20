@@ -279,6 +279,7 @@ def test_lock_line_inode(line: str, inode: int | None) -> None:
     assert ss._lock_line_inode(line) == inode
 
 
+@pytest.mark.skipif(not Path("/proc/locks").exists(), reason="Reads Linux /proc/locks")
 def test_game_is_running_reads_a_real_flock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import fcntl
 

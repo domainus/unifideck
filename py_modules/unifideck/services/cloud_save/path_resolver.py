@@ -2,6 +2,7 @@ import configparser
 import logging
 import os
 import re
+import sys
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +52,7 @@ class WinePrefixResolver:
             if not seg:
                 continue
             exact = os.path.join(cur, seg)
-            if os.path.exists(exact):
+            if sys.platform != "darwin" and os.path.exists(exact):
                 cur = exact
             else:
                 cur = cls._ci_child(cur, seg) or exact

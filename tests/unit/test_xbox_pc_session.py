@@ -142,7 +142,7 @@ def _install_game(
 
 @pytest.fixture
 def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, Any]]:
-    run_dir = Path(tempfile.mkdtemp(prefix="xpcl"))
+    run_dir = Path(tempfile.mkdtemp(prefix="xpcl", dir="/tmp" if Path("/tmp").is_dir() else None))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(run_dir))
     monkeypatch.delenv("GAMESCOPE_WAYLAND_DISPLAY", raising=False)
     _install_components(FEATURES)

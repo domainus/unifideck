@@ -17,7 +17,17 @@ def _touch(path: Path, text: str = "x") -> None:
     path.write_text(text)
 
 
+def _require_case_sensitive(tmp_path: Path) -> None:
+    probe = tmp_path / ".cs_probe_A"
+    probe.write_text("")
+    if (tmp_path / ".cs_probe_a").exists():
+        probe.unlink()
+        pytest.skip("Case-insensitive filesystem cannot host colliding case spellings")
+    probe.unlink()
+
+
 def test_the_minority_spelling_merges_into_the_majority(tmp_path: Path) -> None:
+    _require_case_sensitive(tmp_path)
     for name in ("game.exe", "a.dll", "b.dll"):
         _touch(tmp_path / "bin" / "game.x64" / name)
     _touch(tmp_path / "bin" / "Game.x64" / "crash" / "report.exe")
@@ -30,6 +40,7 @@ def test_the_minority_spelling_merges_into_the_majority(tmp_path: Path) -> None:
 
 
 def test_nested_spellings_of_the_same_subfolder_merge_too(tmp_path: Path) -> None:
+    _require_case_sensitive(tmp_path)
     _touch(tmp_path / "Data" / "maps" / "one.bin")
     _touch(tmp_path / "Data" / "maps" / "two.bin")
     _touch(tmp_path / "data" / "Maps" / "three.bin")
@@ -47,6 +58,7 @@ def test_a_tree_without_collisions_is_untouched(tmp_path: Path) -> None:
 
 
 def test_one_file_name_in_both_spellings_is_a_conflict_and_nothing_moves(tmp_path: Path) -> None:
+    _require_case_sensitive(tmp_path)
     _touch(tmp_path / "bin" / "game.exe", "one")
     _touch(tmp_path / "bin" / "other.dll")
     _touch(tmp_path / "Bin" / "Game.exe", "two")
@@ -60,6 +72,7 @@ def test_one_file_name_in_both_spellings_is_a_conflict_and_nothing_moves(tmp_pat
 
 
 def test_a_link_is_never_followed_or_merged(tmp_path: Path) -> None:
+    _require_case_sensitive(tmp_path)
     outside = tmp_path / "outside"
     _touch(outside / "secret.txt")
     game = tmp_path / "game"

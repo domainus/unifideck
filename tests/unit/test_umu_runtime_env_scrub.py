@@ -27,6 +27,8 @@ of ``LD_LIBRARY_PATH_ORIG`` in the first place.
 """
 from __future__ import annotations
 
+import shutil
+
 from unifideck.launcher.proton.infrastructure import umu_runtime as ur
 
 
@@ -108,5 +110,5 @@ async def test_scrub_mutates_caller_dict_so_retry_is_also_clean(tmp_path):
 
 async def test_env_none_is_passed_through_untouched(tmp_path):
     """``env=None`` (inherit) must not crash the scrub."""
-    rc = await ur.run_umu_with_retry(["/bin/true"])
+    rc = await ur.run_umu_with_retry([shutil.which("true") or "/bin/true"])
     assert rc == 0
