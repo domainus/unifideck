@@ -1,6 +1,6 @@
 {
   "name": "Unifideck",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "main": "dist/index.js",
   "author": "numan",
   "flags": [],
@@ -14,10 +14,14 @@
       "amazon",
       "ubisoft",
       "battlenet",
+      "itch",
+      "dlsite",
+      "jastusa",
       "gamevault",
+      "iroh",
       "multi-store"
     ],
-    "description": "Unified game library for Steam Deck and Steam Machine — browse, install and launch games from Epic Games, GOG, Amazon, Ubisoft, Battle.net and GameVault directly inside Steam's interface.",
+    "description": "Unified game library for Steam Deck and Steam Machine — browse, install, launch, and P2P-sync saves across Steam, Epic Games, GOG, Amazon, Ubisoft, Battle.net, itch.io, DLsite, JAST USA, GameVault, and Microsoft xCloud directly inside Steam's interface.",
     "image": "https://github.com/user-attachments/assets/58aafad6-5c54-475d-a309-c44f77895b72"
   }
 }

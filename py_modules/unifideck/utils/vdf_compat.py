@@ -41,6 +41,7 @@ STEAM_ROOT_CANDIDATES: tuple[str, ...] = (
     "~/.steam/root",
     "~/.local/share/Steam",
     "~/.var/app/com.valvesoftware.Steam/.steam/steam",
+    "~/Library/Application Support/Steam",
 )
 
 # System-wide compat-tool dirs populated by distro packages (CachyOS

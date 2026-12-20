@@ -54,6 +54,7 @@ import { useTranslation } from "react-i18next";
 import {
   StoreConnections,
   XboxPcSection,
+  IrohSyncSection,
   LibrarySync,
   LanguageSelector,
   GameDetailsViewModeToggle,
@@ -198,6 +199,7 @@ export const QuickAccessPanel: FC = () => {
                 <StoreConnections />
                 <LibrarySync />
                 <XboxPcSection />
+                <IrohSyncSection />
                 <LanguageSelector />
                 <GameDetailsViewModeToggle />
                 <CollectionsToggle />

@@ -4,11 +4,108 @@ import logging
 from pathlib import Path
 
 from unifideck.launcher.frontend_bridge import launcher_toast
+from unifideck.launcher.proton.handlers.jp_compat import (
+    apply_jp_locale_env,
+    find_newly_installed_exe,
+    installer_scan_roots,
+    is_windows_installer_exe,
+    maybe_toast_dlsite_serial,
+    promote_installed_exe,
+    snapshot_prefix_exes,
+)
 from unifideck.launcher.proton.infrastructure.core import ProtonLaunchPlan
 from unifideck.launcher.proton.infrastructure.game_exit import finish_game_run
 from unifideck.launcher.proton.infrastructure.umu_runtime import run_umu_with_retry
+from unifideck.launcher.proton.infrastructure.wineserver_reap import prefix_wine_pids
+from unifideck.launcher.wine_registry import (
+    merge_sections,
+    read_sections,
+    registry_is_writable,
+)
 
 logger = logging.getLogger(__name__)
+
+_RGSS_ARCHIVE_SUFFIXES = (".rgss3a", ".rgss2a", ".rgssad")
+_WINE_D3D_SECTION = r"Software\\Wine\\Direct3D"
+_DISABLE_XALIA_STORES = frozenset({"dlsite", "jastusa"})
+
+
+def _raw_exe_env(plan: ProtonLaunchPlan) -> dict[str, str]:
+    """Build the launch env for raw-exe titles, disabling Xalia when needed.
+
+    Proton 11 enables ``xalia.exe`` (the Win32 accessibility/gamepad helper) by
+    default. On RPG Maker (RGSS) and Japanese Win32 indie/VN titles (DLsite /
+    JAST USA), pressing Back/Select on Steam Deck activates Xalia's overlay
+    window, which ``gamescope_window_tagger`` tags with ``STEAM_GAME`` so
+    Gamescope switches focus to a solid gray overlay over the game. Setting
+    ``PROTON_USE_XALIA=0`` (via ``setdefault`` so explicit user overrides win)
+    prevents ``xalia.exe`` from starting.
+    """
+    env = dict(plan.env)
+    if (
+        plan.context.store in _DISABLE_XALIA_STORES
+        or _is_rgss_game(plan.context.exe_path)
+    ):
+        env.setdefault("PROTON_USE_XALIA", "0")
+    apply_jp_locale_env(env, plan)
+    return env
+
+
+def _dir_has_rgss_files(directory: Path) -> bool:
+    """Return True if ``directory`` contains an RGSS archive or RGSS runtime DLL."""
+    try:
+        entries = list(directory.iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        low = entry.name.lower()
+        if low.endswith(_RGSS_ARCHIVE_SUFFIXES):
+            return True
+        if low.startswith("rgss") and low.endswith(".dll"):
+            return True
+    return False
+
+
+def _is_rgss_game(exe_path: Path) -> bool:
+    """Detect RPG Maker XP/VX/VX Ace (RGSS1/2/3) titles next to ``exe_path``."""
+    game_dir = exe_path.parent
+    if not game_dir.is_dir():
+        return False
+    if _dir_has_rgss_files(game_dir):
+        return True
+    system_dir = game_dir / "System"
+    return system_dir.is_dir() and _dir_has_rgss_files(system_dir)
+
+
+def _ensure_rgss_gdi_renderer(plan: ProtonLaunchPlan) -> None:
+    """Set Wine's Direct3D renderer to ``no3d`` for RGSS (RPG Maker) games.
+
+    RGSS1/2/3 titles use windowed DirectDraw primary-surface blits. Under
+    Wine's default OpenGL ``wined3d`` backend, those blits target ``GL_FRONT``
+    without ``glXSwapBuffers``, which Gamescope/XWayland does not composite —
+    producing a solid gray 640x480 window even though the game is running.
+    ``renderer=no3d`` routes DirectDraw through GDI/XPutImage so every frame
+    commits cleanly to Gamescope. Respects any explicit ``renderer`` already
+    present in the prefix's ``user.reg``.
+    """
+    if not _is_rgss_game(plan.context.exe_path):
+        return
+    live_pids = len(prefix_wine_pids(plan.prefix_path))
+    if not registry_is_writable(plan.prefix_path, live_pids):
+        return
+    existing = read_sections(plan.prefix_path, (_WINE_D3D_SECTION,)).get(_WINE_D3D_SECTION)
+    if existing and '"renderer"=' in existing.lower():
+        return
+    if existing:
+        section_text = existing.rstrip("\n") + '\n"renderer"="no3d"\n'
+    else:
+        section_text = f'\n[{_WINE_D3D_SECTION}]\n"renderer"="no3d"\n'
+    if merge_sections(plan.prefix_path, {_WINE_D3D_SECTION: section_text}):
+        logger.info(
+            "[launcher.proton.generic] RGSS game detected (%s); set "
+            "Direct3D renderer=no3d in prefix=%s",
+            plan.context.exe_path.name, plan.prefix_path,
+        )
 def _read_amazon_fuel_args(work_dir: Path) -> list[str]:
     """Parse ``Main.Args`` from an Amazon ``fuel.json`` (launch params).
 
@@ -85,17 +182,34 @@ async def _raw_exe_launch(plan: ProtonLaunchPlan) -> int:
     logger.info(
         "[launcher.proton.generic] raw exe launch: %s", plan.context.exe_path,
     )
+    _ensure_rgss_gdi_renderer(plan)
+    maybe_toast_dlsite_serial(plan)
+    is_installer = is_windows_installer_exe(
+        plan.context.exe_path, plan.context.store,
+    )
+    before_exes = (
+        snapshot_prefix_exes(installer_scan_roots(plan))
+        if is_installer
+        else set()
+    )
     cwd: Path | None = None
     if plan.context.exe_path.parent.is_dir():
         cwd = plan.context.exe_path.parent
-    argv: list[str] = []
-    argv.extend([
+    argv: list[str] = [
         str(plan.python_bin),
         str(plan.umu_wrapper),
         str(plan.context.exe_path),
-    ])
-    argv.extend(plan.state.game_args)
-    return await run_umu_with_retry(argv, env=plan.env, cwd=cwd, on_start=plan.on_process_start)
+        *plan.state.game_args,
+    ]
+    env = _raw_exe_env(plan)
+    rc = await run_umu_with_retry(
+        argv, env=env, cwd=cwd, on_start=plan.on_process_start,
+    )
+    if is_installer and rc == 0:
+        new_exe = find_newly_installed_exe(installer_scan_roots(plan), before_exes)
+        if new_exe is not None:
+            promote_installed_exe(plan, new_exe)
+    return rc
 async def generic_launch(plan: ProtonLaunchPlan) -> int:
     """Generic launch."""
     store = plan.context.store

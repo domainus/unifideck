@@ -41,6 +41,10 @@ def test_uploads_butler_cannot_install_are_never_chosen() -> None:
         _up(4, "setup.msi", {"windows": "all"}),
         _up(5, "game.deb", {"linux": "all"}),
         _up(6, "game-mac.zip", {"osx": "all"}),
+        _up(7, "game-android.apk", {"android": "all"}),
+        _up(8, "game-ios.ipa", {}),
+        _up(9, "game-android-pc-guide.zip", {}),
+        _up(10, "game.aab", {}),
     ]
     assert choose_upload(uploads) is None
 

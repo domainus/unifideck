@@ -148,6 +148,8 @@ A connector sub-package for each store (the set is `bootstrap/cache_registry._ST
 | `stores/gamevault/` | GameVault (self-hosted) | The user's own server over HTTP, or a local folder of archives |
 | `stores/itch/`      | itch.io                 | `bin/butler/butler`, run as the butlerd JSON-RPC daemon |
 | `stores/ea/`        | EA                      | `maxima-cli`, our build of Maxima (`unifideck-maxima` repo); `cli.py` is its only spawn site. Sign-in captures EA's `qrc:` redirect over CDP (`auth/redirect_intercept.py`) |
+| `stores/dlsite/`    | DLsite                  | Browser sign-in over CDP (`Network.getCookies`) → DLsite Play v4 library API & v3 archive downloads (direct, split-part, serial) |
+| `stores/jastusa/`   | JAST USA                | Email/password JWT + refresh token auth → JAST USA API v2 (`app.jaststore.com/api/v2/`) library & signed archive downloads |
 
 ### Layer 5 — `services/`
 
@@ -157,7 +159,7 @@ Infrastructure services that subscribe to the EventBus and own cross-cutting con
 | ---------------------------------- | --------------------------------------------- |
 | `services/download/`               | Download queue, progress tracking, worker     |
 | `services/playtime/`               | Session recording, DB persistence             |
-| `services/cloud_save/`             | Save sync — upload/download/conflict. `gog_native.py` maps GOG saves onto Linux-native builds (Unity, DOSBox) |
+| `services/cloud_save/`             | Save sync — upload/download/conflict. `gog_native.py` maps GOG saves onto Linux-native builds (Unity, DOSBox); `iroh_client.py` / `iroh_strategy.py` / `iroh_save_paths.py` provide peer-to-peer save sync across all stores via `unifideck-iroh` |
 | `services/shortcut/`               | Steam VDF shortcut create/delete/update       |
 | `services/artwork/`                | SteamGridDB artwork fetching                  |
 | `services/launcher/`               | Game launch orchestration, circuit breaker. `xbox_pc_game.py` runs an Xbox PC title through `launcher/xbox_pc/` |
@@ -197,7 +199,7 @@ The `Plugin` class in `main.py` is composed from the RPC mixin classes enumerate
 | `ActionRPCMixin`           | `dispatch_unifideck_action` (URI dispatch)                                      |
 | `AccountRPCMixin`          | `check_account_switch`, `migrate_account_data`                                  |
 | `AchievementsRPCMixin`     | `get_game_achievements`, `get_last_session_achievements` (stores in `ACHIEVEMENT_STORES`: gog, epic, microsoft) |
-| `CloudSaveRPCMixin`        | `get_cloud_save_status`, `cloud_save_pull`, `cloud_save_push`, `set_game_save_path` |
+| `CloudSaveRPCMixin`        | `get_cloud_save_status`, `cloud_save_pull`, `cloud_save_push`, `set_game_save_path`, `get_iroh_sync_status`, `set_iroh_sync_config`, `create_iroh_pairing`, `join_iroh_pairing`, `leave_iroh_pairing`, `discover_iroh_peers`, `open_iroh_pin_pairing`, `join_iroh_by_pin`, `open_iroh_web_pairing`, `list_iroh_steam_games`, `set_iroh_steam_game_tracked` |
 | `UIRPCMixin`               | `get_game_metadata_display`, `get_language_preference`, `set_language_preference`, `get_device_type` |
 | `UpdaterRPCMixin`          | `check_plugin_update`, `get_available_versions`, `log_update_event`              |
 | `XboxPcRPCMixin`           | `get_xbox_pc_status`, `set_xbox_pc_enabled`, `install_xbox_pc_runtime`, `refresh_xbox_pc_status`, `start_xbox_pc_sign_in`, `cancel_xbox_pc_sign_in`, `repair_xbox_pc_game`, `get_xbox_pc_save_status`, `get_uninstall_save_warning` (thin proxy to the `XboxPc` facade on the Microsoft store; the repair queues through `DownloadRPCMixin._queue_install`) |

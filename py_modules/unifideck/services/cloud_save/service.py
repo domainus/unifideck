@@ -7,6 +7,7 @@ Subscribes to lifecycle events so saves sync around launches:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -19,6 +20,8 @@ from unifideck.launcher.game_title import registered_title
 from .ea_strategy import EACloudSaveStrategy
 from .epic_strategy import EpicCloudSaveStrategy
 from .gog_strategy import GOGCloudSaveStrategy
+from .iroh_client import IrohClient
+from .iroh_strategy import IrohCloudSaveStrategy
 from .safety import SaveConflictError
 from .status import _StatusMixin
 from .sync import _SyncMixin
@@ -74,6 +77,10 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
             "gog": GOGCloudSaveStrategy(self._local_root, config, cache),
             "ea": EACloudSaveStrategy(self._local_root, config, cache),
         }
+        self._iroh = IrohClient(config=config)
+        self._iroh_strategies: dict[str, IrohCloudSaveStrategy] = {}
+        self._running_steam_apps: set[str] = set()
+        self._steam_bg_task: asyncio.Task[Any] | None = None
 
         auto_wire(self, self._bus)
 
@@ -82,9 +89,65 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
         else:
             logger.info("[CloudSaveService] starting with cloud_root=%s", self._cloud_root)
 
+    async def start(self) -> None:
+        """Start background Steam auto-pull poller when running in the plugin."""
+        if self._steam_bg_task is None or self._steam_bg_task.done():
+            self._steam_bg_task = asyncio.create_task(self._steam_bg_sync_loop())
+
+    async def _steam_bg_sync_loop(self) -> None:
+        """Proactively pull updated saves for tracked native Steam games while idle."""
+        while True:
+            try:
+                await asyncio.sleep(60.0)
+                await self.sync_idle_steam_games()
+            except asyncio.CancelledError:
+                return
+            except Exception as exc:
+                logger.debug("[CloudSaveService] steam bg sync pass error: %s", exc)
+
+    async def sync_idle_steam_games(self) -> int:
+        """Pull remote iroh updates for tracked native Steam games not running."""
+        if not self._iroh.is_active():
+            return 0
+        if not self._auto_enabled("auto_pull_on_launch", default=True):
+            return 0
+        from .iroh_steam_games import load_tracked_steam_games
+
+        tracked = await asyncio.to_thread(load_tracked_steam_games)
+        pulled = 0
+        for app_id in tracked:
+            if app_id in self._running_steam_apps or self.is_syncing("steam", app_id):
+                continue
+            if await self._maybe_pull_idle_steam_game(app_id):
+                pulled += 1
+        return pulled
+
+    async def _maybe_pull_idle_steam_game(self, app_id: str) -> bool:
+        strat = self._get_iroh_strategy("steam")
+        try:
+            info = await strat.get_cloud_save_info(app_id)
+        except Exception:
+            return False
+        if not info or not info.get("has_saves"):
+            return False
+        verdict_val = await strat.sync_verdict(app_id, info)
+        local_dir = strat.get_local_save_dir(app_id)
+        if verdict_val == "cloud_newer" or (verdict_val is None and local_dir):
+            res = await self.sync_down("steam", app_id, force=False)
+            return res.success
+        return False
+
+    async def _stop_steam_bg_task(self) -> None:
+        if self._steam_bg_task is not None and not self._steam_bg_task.done():
+            self._steam_bg_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._steam_bg_task
+            self._steam_bg_task = None
+
     async def stop(self) -> None:
         """Unsubscribe from EventBus events (shutdown/tests)."""
         self._bus.unsubscribe_all(self)
+        await self._stop_steam_bg_task()
 
         in_flight = [
             (key, lock) for key, lock in self._syncing.items()
@@ -114,6 +177,40 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
                 "[CloudSaveService] shut down with %d syncs incomplete: %s",
                 len(still_held), still_held,
             )
+        await self._iroh.stop_daemon()
+
+    def iroh_client(self) -> IrohClient:
+        """Return the shared iroh daemon client."""
+        return self._iroh
+
+    def iroh_active_for(self, store: str, game_id: str | None = None) -> bool:
+        """True when iroh peer sync should handle *(store, game_id)*."""
+        if not self._iroh.is_active():
+            return False
+        if self._iroh.scope() == "all":
+            return True
+        if store not in self._strategies:
+            return True
+        return game_id is not None and self._cloud_supported(store, game_id) is not True
+
+    def _get_iroh_strategy(self, store: str) -> IrohCloudSaveStrategy:
+        strat = self._iroh_strategies.get(store)
+        if strat is None:
+            strat = IrohCloudSaveStrategy(
+                store,
+                self._local_root,
+                self._iroh,
+                config=self._config,
+                cache=self._cache,
+                native_strategy=self._strategies.get(store),
+            )
+            self._iroh_strategies[store] = strat
+        return strat
+
+    def _strategy_for(self, store: str, game_id: str) -> Any:
+        if self.iroh_active_for(store, game_id):
+            return self._get_iroh_strategy(store)
+        return self._strategies.get(store)
 
     @subscribe(Events.GAME_LAUNCHED)
     async def _on_game_launched(self, **kwargs: Any) -> None:
@@ -131,6 +228,13 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
         if not store or not game_id:
             return
 
+        if store == "steam":
+            # Native Steam games start simultaneously with this notification;
+            # racing a pull here risks overwriting mid-read. Background sync
+            # pulls while idle instead.
+            self._running_steam_apps.add(str(game_id))
+            return
+
         # Fire and forget; background task
         _track(asyncio.create_task(self.sync_down(store, game_id)))
 
@@ -142,10 +246,13 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
         overwrites a cloud copy that changed since this device's last sync:
         the strategy raises a conflict instead (``sync_up(auto=True)``).
         """
-        if not self._auto_enabled("auto_push_on_stop", default=True):
-            return
         store = kwargs.get("store")
         game_id = kwargs.get("game_id")
+        if store == "steam" and game_id:
+            self._running_steam_apps.discard(str(game_id))
+
+        if not self._auto_enabled("auto_push_on_stop", default=True):
+            return
 
         if not store or not game_id:
             return
@@ -189,13 +296,14 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
 
         try:
             success = True
-            store_handled = store in self._strategies
+            strat = self._strategy_for(store, game_id)
 
-            # The store's own tool (gogdl/legendary) is the ONLY cloud restore
-            # source. We never pull from the local ~/Save Games Backup mirror.
-            if store_handled:
-                logger.info("[CloudSaveService] Executing %s sync_down strategy for %s (force=%s)", store, game_id, force)
-                success = await self._strategies[store].sync_down(game_id, force)
+            if strat is not None:
+                logger.info(
+                    "[CloudSaveService] Executing %s sync_down strategy for %s (force=%s)",
+                    store, game_id, force,
+                )
+                success = await strat.sync_down(game_id, force)
 
             # Write-only safety backup of the now-current local saves.
             await self._backup_to_mirror(store, game_id)
@@ -232,16 +340,16 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
 
         try:
             success = True
-            store_handled = store in self._strategies
+            strat = self._strategy_for(store, game_id)
             conflict_handled = False
 
-            # The store's own tool (gogdl/legendary) is the ONLY cloud upload
-            # path. The ~/Save Games Backup mirror is write-only (see
-            # _backup_to_mirror) — never a sync source.
-            if store_handled:
-                logger.info("[CloudSaveService] Executing %s sync_up strategy for %s", store, game_id)
+            if strat is not None:
+                logger.info(
+                    "[CloudSaveService] Executing %s sync_up strategy for %s",
+                    store, game_id,
+                )
                 try:
-                    success = await self._strategies[store].sync_up(game_id, auto)
+                    success = await strat.sync_up(game_id, auto)
                 except SaveConflictError as conflict:
                     conflict_handled = True
                     await self._handle_sync_up_conflict(store, game_id, key, conflict)

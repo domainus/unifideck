@@ -162,6 +162,12 @@
         },
         "ea": {
           "$ref": "#/$defs/eaStore"
+        },
+        "dlsite": {
+          "$ref": "#/$defs/dlsiteStore"
+        },
+        "jastusa": {
+          "$ref": "#/$defs/jastusaStore"
         }
       }
     },
@@ -306,6 +312,15 @@
         "auto_push_on_stop": {
           "type": "boolean",
           "description": "Automatically upload local saves when a game stops. Default true. An automatic upload never overwrites a cloud copy that changed since this device's last sync; it raises the save-conflict dialog instead."
+        },
+        "iroh_enabled": {
+          "type": "boolean",
+          "description": "Enable peer-to-peer save synchronization via unifideck-iroh."
+        },
+        "iroh_scope": {
+          "type": "string",
+          "enum": ["all", "fallback"],
+          "description": "Whether iroh sync handles all stores ('all') or only stores/games without vendor cloud saves ('fallback')."
         },
         "tolerance_seconds": {
           "$ref": "#/$defs/positiveInt"
@@ -1035,6 +1050,36 @@
           "$ref": "#/$defs/nonEmptyString"
         },
         "default_vault_dir": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      }
+    },
+    "dlsiteStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session_file": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "default_install_root": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "download_dir": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      }
+    },
+    "jastusaStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_file": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "default_install_root": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "download_dir": {
           "$ref": "#/$defs/nonEmptyString"
         }
       }

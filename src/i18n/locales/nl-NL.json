@@ -408,7 +408,8 @@
       "update": "Update",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox-bibliotheek",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "Speelklaar",
     "itchKeyRejectedMessage": "Meld je weer aan",
@@ -502,7 +503,8 @@
       "launchingGame": "Starten…",
       "eacRuntimeMissing": "EAC nodig",
       "antiCheatSteamOs": "Niet op SteamOS",
-      "antiCheatHostUnsupported": "PC ongeschikt"
+      "antiCheatHostUnsupported": "PC ongeschikt",
+      "installerPromoted": "Spel-exe bijgewerkt"
     },
     "library": {
       "syncStoreFailed": "Mislukt: {{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "Actie mislukt",
     "clearFailed": "Niet gewist",
     "migrateFailed": "Migratie mislukt",
-    "syncIncomplete": "Sync onvolledig"
+    "syncIncomplete": "Sync onvolledig",
+    "dlsite": {
+      "serialSaved": "Sleutel opgeslagen",
+      "serialReminder": "Sleutel: {{serial}}",
+      "sessionExpired": "Log opnieuw in"
+    }
   },
   "uninstallModal": {
     "title": "Deïnstallatie bevestigen",
@@ -757,7 +764,9 @@
     "battlenet": "Battle.net",
     "gamevault": "GameVault",
     "itch": "itch.io",
-    "ea": "EA"
+    "ea": "EA",
+    "dlsite": "DLsite",
+    "jastusa": "JAST USA"
   },
   "gameInfoPanel": {
     "loading": "Game-informatie laden...",
@@ -1420,5 +1429,77 @@
     "totalDownload": "Totale download: {{size}}",
     "breakdown": "Game {{game}} + DLC {{addons}}",
     "addonsOnly": "DLC {{addons}} (grootte van de game onbekend)"
+  },
+  "jastusa": {
+    "connectTitle": "Sign in to JAST USA",
+    "connect": "Sign in",
+    "connecting": "Signing in…",
+    "email": "Email",
+    "password": "Password",
+    "errorEmailRequired": "Please enter a valid email address",
+    "errorPasswordRequired": "Please enter your password",
+    "errorInvalidCredentials": "Invalid email or password",
+    "errorConnection": "Could not connect to JAST USA. Check your network and try again."
+  },
+  "irohSync": {
+    "sectionTitle": "Peer Save Sync (iroh)",
+    "enableLabel": "Enable Peer Save Sync",
+    "enableDesc": "Sync game saves across SteamOS, Linux, and headless seed servers via iroh",
+    "allStoresLabel": "Sync All Stores",
+    "allStoresDesc": "Use iroh for every store instead of only stores without cloud saves",
+    "nodeIdLabel": "Device Node ID",
+    "notPaired": "Enabled — create or join a sync group to start syncing",
+    "pairedStatus": "Paired ({{peers}} peer(s), {{games}} synced game(s))",
+    "createGroup": "Create Sync Group",
+    "joinGroup": "Join with Pairing Ticket",
+    "showTicket": "Show Pairing Ticket",
+    "leaveGroup": "Leave Sync Group",
+    "ticketModalTitle": "Pairing Ticket",
+    "ticketModalDescription": "Copy this ticket and paste it into another device's Peer Save Sync settings (or pass to unifideck-iroh seed --join).",
+    "joinTitle": "Join Peer Save Sync Group",
+    "joinDescription": "Paste the pairing ticket from your TrueNAS seed server or another Unifideck device.",
+    "ticketLabel": "Pairing Ticket",
+    "join": "Join",
+    "joining": "Joining…",
+    "errorTicketRequired": "Please enter a pairing ticket",
+    "errorJoinFailed": "Could not join sync group. Check the ticket and try again.",
+    "pairByPin": "Pair via Nearby Peer / 6-Digit PIN",
+    "pairByQr": "Pair via Phone / QR Code",
+    "addDevicePin": "Add Device (6-Digit PIN)",
+    "manageSteamGames": "Tracked Steam Games",
+    "pinJoinTitle": "Pair with 6-Digit PIN",
+    "pinJoinDesc": "Select a discovered peer on your LAN (like TrueNAS) or enter its IP, then type the 6-digit PIN.",
+    "scanning": "Scanning LAN…",
+    "rescanLan": "Rescan LAN",
+    "hostLabel": "Peer IP / Host",
+    "portLabel": "Pairing Port",
+    "pinLabel": "6-Digit PIN",
+    "errorPinRequired": "Enter a host IP and 6-digit PIN",
+    "showPinTitle": "6-Digit Pairing PIN",
+    "showPinDesc": "Enter this PIN on another device within 3 minutes to pair it automatically.",
+    "qrModalTitle": "Scan to Pair Device",
+    "qrModalDesc": "Scan this QR code on your phone (or open the URL on a PC) to paste a ticket or PIN. This window closes automatically once paired.",
+    "steamGamesTitle": "Tracked Native Steam Games",
+    "steamGamesDesc": "Toggle native Steam games without Steam Cloud to sync saves via iroh. Saves push automatically when a game closes and pull in the background while idle.",
+    "loadingSteamGames": "Scanning Steam libraries…",
+    "noSteamGames": "No installed Steam games found.",
+    "savePathUnresolved": "Save folder not detected — tap Set Folder",
+    "pickFolderTitle": "Save Folder: {{title}}",
+    "setFolder": "Set Folder",
+    "pullNow": "Pull",
+    "pushNow": "Push",
+    "menuItem": "P2P Save Sync…",
+    "menuItemActive": "P2P Save Sync (On)…",
+    "menuItemCloud": "Cloud / P2P Saves…",
+    "rowLabel": "P2P SAVES",
+    "gameModalTitle": "{{game}} — P2P Save Sync",
+    "trackThisGame": "Track for P2P Save Sync",
+    "trackThisGameDesc": "Sync this Steam game's saves across your paired devices via iroh (pushes on exit, pulls while idle).",
+    "syncStatusLabel": "Sync status",
+    "peerCopy": "P2P Peer",
+    "statusChecking": "Checking sync status…",
+    "statusConflict": "Conflict — choose Pull or Push",
+    "statusPeerNewer": "Newer save on peer",
+    "statusLocalNewer": "Local save is newer"
   }
 }

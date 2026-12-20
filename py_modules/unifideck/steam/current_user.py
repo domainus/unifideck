@@ -60,6 +60,7 @@ _REGISTRY_CANDIDATES = (
     "~/.steam/registry.vdf",
     "~/.steam/steam/registry.vdf",
     "~/.var/app/com.valvesoftware.Steam/.steam/registry.vdf",
+    "~/Library/Application Support/Steam/registry.vdf",
 )
 _AUTOLOGIN_RE = re.compile(r'"AutoLoginUser"\s+"([^"]+)"')
 # loginusers user block: id + flat body (no nested braces), matching vdf_compat.

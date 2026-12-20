@@ -162,3 +162,44 @@ def test_reap_kills_a_live_holder_on_the_same_prefix(tmp_path, monkeypatch):
     for holder in holders:
         holder.wait(timeout=3)
         assert holder.returncode in (-signal.SIGKILL, -9)
+
+
+def test_pids_with_prefix_env_matches_exact_prefix_only(tmp_path, monkeypatch):
+    """Detached srt-bwrap/umu/proton processes are found by exact WINEPREFIX match."""
+    prefix_a = tmp_path / "prefixes" / "RJ01554607"
+    prefix_b = tmp_path / "prefixes" / "RJ01554607_other"
+    prefix_a.mkdir(parents=True)
+    prefix_b.mkdir(parents=True)
+
+    fake_proc = tmp_path / "proc"
+    for pid, env_bytes in (
+        ("4001", f"PATH=/usr/bin\x00WINEPREFIX={prefix_a}\x00".encode()),
+        ("4002", f"STEAM_COMPAT_DATA_PATH={prefix_a}/pfx\x00".encode()),
+        ("4003", f"WINEPREFIX={prefix_b}\x00".encode()),
+        ("4004", b"HOME=/home/deck\x00"),
+    ):
+        d = fake_proc / pid
+        d.mkdir(parents=True)
+        (d / "environ").write_bytes(env_bytes)
+
+    monkeypatch.setattr(wr, "_PROC_ROOT", fake_proc)
+    monkeypatch.setattr(wr, "_ancestor_pids", lambda: {1})
+
+    matched = sorted(wr._pids_with_prefix_env(prefix_a))
+    assert matched == [4001, 4002]
+
+
+def test_reap_kills_prefix_env_pids_even_without_server_dir_fd(tmp_path, monkeypatch):
+    """Reap signals detached container/runner PIDs even when they hold no server fd."""
+    prefix = tmp_path / "prefixes" / "RJ01554607"
+    prefix.mkdir(parents=True)
+    monkeypatch.setattr(wr, "_WINE_TMP", tmp_path / ".wine-empty")
+    monkeypatch.setattr(wr, "_pids_holding_server_dir", lambda _s: [])
+    monkeypatch.setattr(wr, "_pids_with_prefix_env", lambda _p: [6589, 6752])
+
+    killed: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "kill", lambda pid, sig: killed.append((pid, sig)))
+
+    count = wr.reap_prefix_wineserver(prefix)
+    assert count == 2
+    assert killed == [(6589, signal.SIGKILL), (6752, signal.SIGKILL)]

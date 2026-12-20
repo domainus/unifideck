@@ -56,6 +56,8 @@ _AUTH_TOKEN_FRAGMENTS: dict[str, str] = {
     "ubisoft_session": ".local/share/unifideck/ubisoft_upc_session.txt",
     "microsoft": ".config/unifideck/microsoft_tokens.json",
     "ea": ".local/share/unifideck/ea/maxima/auth.toml",
+    "dlsite": ".local/share/unifideck/dlsite_session.json",
+    "jastusa": ".local/share/unifideck/jastusa_config.json",
     # Battle.net keeps no token file of ours — its credential lives inside
     # the auth prefix, which is also where installed games live, so the
     # prefix is deliberately NOT listed here (clearing it would delete the

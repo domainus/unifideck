@@ -36,13 +36,28 @@ import { reportSurface } from "./steam-modules/health";
 import i18n from "i18next";
 import { getUnifideckGame } from "../library-filters";
 import { storeHasCapability } from "../../hooks/useStoreCapability";
+import {
+  isIrohActive,
+  isSteamAppTrackedForIroh,
+} from "../../stores/iroh-state";
 import { ChangeExecutableModal } from "../../components/modals/ChangeExecutableModal";
+import {
+  CloudSaveMenuModal,
+  IrohSteamGameModal,
+} from "../../components/modals/IrohSteamGameModal";
 import { UninstallFlowModal } from "../../components/modals/UninstallFlowModal";
 
 /** Stable keys so re-renders can dedupe our injected items. */
 const MENU_ITEM_KEY = "unifideck-change-exe";
 const UNINSTALL_ITEM_KEY = "unifideck-uninstall";
-const OUR_KEYS = new Set([MENU_ITEM_KEY, UNINSTALL_ITEM_KEY]);
+const P2P_SAVE_ITEM_KEY = "unifideck-p2p-saves";
+const CLOUD_SAVE_ITEM_KEY = "unifideck-cloud-saves";
+const OUR_KEYS = new Set([
+  MENU_ITEM_KEY,
+  UNINSTALL_ITEM_KEY,
+  P2P_SAVE_ITEM_KEY,
+  CLOUD_SAVE_ITEM_KEY,
+]);
 
 export interface AppContextMenuPatchHandle {
   unpatch: () => void;
@@ -94,6 +109,84 @@ function canUninstall(appId: number): boolean {
   return !!getUnifideckGame(appId)?.isInstalled;
 }
 
+function appOverviewFor(appId: number): {
+  display_name?: string;
+  installed?: boolean;
+  app_type?: number;
+} | null {
+  return (
+    (
+      window as unknown as {
+        appStore?: {
+          GetAppOverviewByAppID?: (id: number) => {
+            display_name?: string;
+            installed?: boolean;
+            app_type?: number;
+          } | null;
+        };
+      }
+    ).appStore?.GetAppOverviewByAppID?.(appId) ?? null
+  );
+}
+
+/** An installed native Steam game eligible for opt-in P2P save sync. */
+function isInstalledNativeSteamGame(appId: number): boolean {
+  if (!isIrohActive() || appId <= 0 || appId >= 2_000_000_000) return false;
+  const ov = appOverviewFor(appId);
+  // Exclude uninstalled apps and non-game tools (app_type === 4 is Tool).
+  if (!ov || !ov.installed) return false;
+  if (typeof ov.app_type === "number" && ov.app_type !== 1) return false;
+  return true;
+}
+
+/** An installed Unifideck shortcut whose store supports cloud/P2P saves. */
+function cloudSaveTarget(appId: number): {
+  store: string;
+  gameId: string;
+  title: string;
+} | null {
+  const game = getUnifideckGame(appId);
+  if (
+    !game ||
+    !game.storeGameId ||
+    !game.isInstalled ||
+    !storeHasCapability(game.store, "supports_cloud_saves")
+  ) {
+    return null;
+  }
+  const ov = appOverviewFor(appId);
+  return {
+    store: game.store,
+    gameId: game.storeGameId,
+    title: String(ov?.display_name ?? game.storeGameId),
+  };
+}
+
+function openSteamP2pModal(appId: number): void {
+  const ov = appOverviewFor(appId);
+  const title = String(ov?.display_name ?? `Steam App ${appId}`);
+  const handle = showModal(
+    createElement(IrohSteamGameModal, {
+      appId,
+      gameTitle: title,
+      closeModal: () => handle?.Close(),
+    }),
+  );
+}
+
+function openCloudSaveMenuModal(appId: number): void {
+  const target = cloudSaveTarget(appId);
+  if (!target) return;
+  const handle = showModal(
+    createElement(CloudSaveMenuModal, {
+      store: target.store,
+      gameId: target.gameId,
+      gameTitle: target.title,
+      closeModal: () => handle?.Close(),
+    }),
+  );
+}
+
 /** Insert an item before "Properties…" (matched by its onSelected source). */
 function spliceItem(children: unknown[], node: unknown): void {
   const propsIdx = children.findIndex((item) =>
@@ -124,6 +217,28 @@ function uninstallItem(appId: number): unknown {
       onSelected: () => showModal(createElement(UninstallFlowModal, { appId })),
     },
     i18n.t("gameInfoPanel.buttons.uninstall"),
+  );
+}
+
+function steamP2pSaveItem(appId: number): unknown {
+  const tracked = isSteamAppTrackedForIroh(appId);
+  return createElement(
+    MenuItem,
+    { key: P2P_SAVE_ITEM_KEY, onSelected: () => openSteamP2pModal(appId) },
+    tracked
+      ? i18n.t("irohSync.menuItemActive")
+      : i18n.t("irohSync.menuItem"),
+  );
+}
+
+function cloudSaveItem(appId: number): unknown {
+  return createElement(
+    MenuItem,
+    {
+      key: CLOUD_SAVE_ITEM_KEY,
+      onSelected: () => openCloudSaveMenuModal(appId),
+    },
+    i18n.t("irohSync.menuItemCloud"),
   );
 }
 
@@ -173,6 +288,10 @@ function patchMenuItems(menuItems: unknown[], fallbackAppId: number): void {
   dedupe(menuItems);
   const appId = resolveItemsAppId(menuItems, fallbackAppId);
   if (eligible(appId)) spliceItem(menuItems, changeExeItem(appId));
+  if (cloudSaveTarget(appId)) spliceItem(menuItems, cloudSaveItem(appId));
+  if (isInstalledNativeSteamGame(appId)) {
+    spliceItem(menuItems, steamP2pSaveItem(appId));
+  }
   if (canUninstall(appId)) spliceItem(menuItems, uninstallItem(appId));
 }
 

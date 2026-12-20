@@ -408,7 +408,8 @@
       "update": "アップデート",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xboxライブラリ",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "プレイできます",
     "itchKeyRejectedMessage": "再ログインしてください",
@@ -502,7 +503,8 @@
       "launchingGame": "起動中…",
       "eacRuntimeMissing": "EACが必要です",
       "antiCheatSteamOs": "SteamOS非対応",
-      "antiCheatHostUnsupported": "このPCは非対応"
+      "antiCheatHostUnsupported": "このPCは非対応",
+      "installerPromoted": "実行ファイルを更新"
     },
     "library": {
       "syncStoreFailed": "失敗：{{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "操作に失敗",
     "clearFailed": "消去できません",
     "migrateFailed": "移行に失敗",
-    "syncIncomplete": "同期が不完全"
+    "syncIncomplete": "同期が不完全",
+    "dlsite": {
+      "serialSaved": "シリアル保存済み",
+      "serialReminder": "シリアル: {{serial}}",
+      "sessionExpired": "再ログインしてください"
+    }
   },
   "uninstallModal": {
     "title": "アンインストールの確認",
@@ -757,7 +764,9 @@
     "battlenet": "Battle.net",
     "gamevault": "GameVault",
     "itch": "itch.io",
-    "ea": "EA"
+    "ea": "EA",
+    "dlsite": "DLsite",
+    "jastusa": "JAST USA"
   },
   "gameInfoPanel": {
     "loading": "ゲーム情報を読み込み中...",
@@ -1420,5 +1429,77 @@
     "totalDownload": "合計ダウンロード: {{size}}",
     "breakdown": "ゲーム {{game}} + DLC {{addons}}",
     "addonsOnly": "DLC {{addons}}（ゲームのサイズ不明）"
+  },
+  "jastusa": {
+    "connectTitle": "JAST USA にサインイン",
+    "connect": "サインイン",
+    "connecting": "サインイン中…",
+    "email": "メールアドレス",
+    "password": "パスワード",
+    "errorEmailRequired": "有効なメールアドレスを入力してください",
+    "errorPasswordRequired": "パスワードを入力してください",
+    "errorInvalidCredentials": "メールアドレスまたはパスワードが正しくありません",
+    "errorConnection": "JAST USA に接続できませんでした。ネットワークを確認して再試行してください。"
+  },
+  "irohSync": {
+    "sectionTitle": "ピアセーブ同期 (iroh)",
+    "enableLabel": "ピアセーブ同期を有効化",
+    "enableDesc": "iroh経由でSteamOS・Linux・シードサーバー間でセーブを同期",
+    "allStoresLabel": "全ストアを同期",
+    "allStoresDesc": "クラウド非対応だけでなく全ストアでirohを使用",
+    "nodeIdLabel": "デバイスノードID",
+    "notPaired": "有効 — 同期グループを作成または参加してください",
+    "pairedStatus": "ペア済み (ピア {{peers}}台・{{games}}本同期)",
+    "createGroup": "同期グループを作成",
+    "joinGroup": "ペアリングチケットで参加",
+    "showTicket": "ペアリングチケットを表示",
+    "leaveGroup": "同期グループを離脱",
+    "ticketModalTitle": "ペアリングチケット",
+    "ticketModalDescription": "このチケットを別デバイスのピアセーブ同期設定に貼り付けてください。",
+    "joinTitle": "同期グループに参加",
+    "joinDescription": "TrueNASシードサーバーまたは別デバイスのチケットを貼り付けてください。",
+    "ticketLabel": "ペアリングチケット",
+    "join": "参加",
+    "joining": "参加中…",
+    "errorTicketRequired": "ペアリングチケットを入力してください",
+    "errorJoinFailed": "グループに参加できませんでした。チケットを確認してください。",
+    "pairByPin": "LAN機器 / 6桁PINでペアリング",
+    "pairByQr": "スマホ / QRコードでペアリング",
+    "addDevicePin": "端末を追加 (6桁PIN)",
+    "manageSteamGames": "同期対象のSteamゲーム",
+    "pinJoinTitle": "6桁PINでペアリング",
+    "pinJoinDesc": "LAN上のピアを選択するかIPを入力し、6桁のPINを入力してください。",
+    "scanning": "LAN検索中…",
+    "rescanLan": "LANを再検索",
+    "hostLabel": "ピアIP / ホスト",
+    "portLabel": "ポート",
+    "pinLabel": "6桁PIN",
+    "errorPinRequired": "ホストIPと6桁のPINを入力してください",
+    "showPinTitle": "6桁ペアリングPIN",
+    "showPinDesc": "3分以内にもう一方の端末でこのPINを入力してください。",
+    "qrModalTitle": "QRコードでペアリング",
+    "qrModalDesc": "スマホでQRコードを読み取るかPCでURLを開いてペアリングしてください。",
+    "steamGamesTitle": "同期対象のSteamゲーム",
+    "steamGamesDesc": "Steamクラウド非対応ゲームをオンにするとirohでセーブ同期します。",
+    "loadingSteamGames": "Steamライブラリを検索中…",
+    "noSteamGames": "インストール済みのSteamゲームがありません。",
+    "savePathUnresolved": "保存先未検出 — フォルダを選択してください",
+    "pickFolderTitle": "セーブフォルダ: {{title}}",
+    "setFolder": "フォルダ設定",
+    "pullNow": "取得",
+    "pushNow": "送信",
+    "menuItem": "P2P Save Sync…",
+    "menuItemActive": "P2P Save Sync (On)…",
+    "menuItemCloud": "Cloud / P2P Saves…",
+    "rowLabel": "P2P SAVES",
+    "gameModalTitle": "{{game}} — P2P Save Sync",
+    "trackThisGame": "Track for P2P Save Sync",
+    "trackThisGameDesc": "Sync this Steam game's saves across your paired devices via iroh (pushes on exit, pulls while idle).",
+    "syncStatusLabel": "Sync status",
+    "peerCopy": "P2P Peer",
+    "statusChecking": "Checking sync status…",
+    "statusConflict": "Conflict — choose Pull or Push",
+    "statusPeerNewer": "Newer save on peer",
+    "statusLocalNewer": "Local save is newer"
   }
 }

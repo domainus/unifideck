@@ -161,6 +161,31 @@ class StoreRPCMixin:
         )
         return result
 
+    async def connect_jastusa(
+        self,
+        email: str,
+        password: str,
+    ) -> Any:
+        """Sign in to JAST USA with email and password.
+
+        A dedicated typed route alongside ``connect_gamevault`` so credentials
+        do not pass through ``store_auth``. Password is never logged or
+        persisted — only the resulting JWT + refresh token are saved (0600).
+        """
+        logger.info("[StoreAuth:jastusa] connect email=%s", email)
+        result = await self.registry.auth_action(
+            "jastusa",
+            "start",
+            email=email,
+            password=password,
+        )
+        logger.info(
+            "[StoreAuth:jastusa] connect success=%s error=%s",
+            getattr(result, "success", None),
+            getattr(result, "error", None),
+        )
+        return result
+
     async def check_store_status(self) -> Any:
         """Probe every registered store for its current login state.
 
@@ -177,12 +202,22 @@ class StoreRPCMixin:
         """Return the static metadata (id, name, icon) for every store.
 
         Synchronous on the registry side — pulled from the
-        bundled store descriptors at registration time.
+        bundled store descriptors at registration time. When iroh peer
+        save sync is active, every store advertises cloud-save support.
 
         Returns:
             List of store-info dicts.
         """
-        return self.registry.get_store_infos()
+        infos = self.registry.get_store_infos()
+        cloudsave = getattr(getattr(self, "services", None), "cloudsave", None)
+        iroh_active = bool(
+            cloudsave is not None
+            and hasattr(cloudsave, "iroh_client")
+            and cloudsave.iroh_client().is_active()
+        )
+        if not iroh_active:
+            return infos
+        return [{**info, "supports_cloud_saves": True} for info in infos]
 
     async def prepare_store_web_session(self, store_id: str) -> Any:
         """Give the browser a signed-in session for ``store_id``, if it can.

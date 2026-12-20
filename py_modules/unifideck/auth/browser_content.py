@@ -71,6 +71,8 @@ async def cdp_eval_inner_text(
     url_snippet: str,
     first_attempt: bool,
     expression: str = INNER_TEXT_EXPRESSION,
+    *,
+    await_promise: bool = False,
 ) -> str | None:
     """Send ``Runtime.evaluate(expression)`` and parse; default = innerText.
 
@@ -88,14 +90,18 @@ async def cdp_eval_inner_text(
 
     import websockets as _websockets
 
+    params: dict[str, Any] = {
+        "expression": expression,
+        "returnByValue": True,
+    }
+    if await_promise:
+        params["awaitPromise"] = True
+
     async with _websockets.connect(ws_url, ping_interval=None) as ws:
         await ws.send(_json.dumps({
             "id": 1,
             "method": "Runtime.evaluate",
-            "params": {
-                "expression": expression,
-                "returnByValue": True,
-            },
+            "params": params,
         }))
         try:
             raw = await asyncio.wait_for(ws.recv(), timeout=5)
@@ -124,12 +130,53 @@ async def cdp_eval_inner_text(
     return str(value)
 
 
+async def cdp_get_cookies(
+    ws_url: str,
+    urls: tuple[str, ...],
+    url_snippet: str,
+    first_attempt: bool,
+) -> str | None:
+    """Read cookies (including HttpOnly) for ``urls`` via CDP ``Network.getCookies``."""
+    import json as _json
+
+    import websockets as _websockets
+
+    async with _websockets.connect(ws_url, ping_interval=None) as ws:
+        await ws.send(_json.dumps({
+            "id": 2,
+            "method": "Network.getCookies",
+            "params": {"urls": list(urls)},
+        }))
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            remaining = max(0.1, deadline - time.monotonic())
+            try:
+                raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
+            except TimeoutError:
+                log_extract(
+                    first_attempt,
+                    "cookie capture timeout for %s",
+                    url_snippet,
+                )
+                return None
+            data = _json.loads(raw)
+            if data.get("id") != 2:
+                continue
+            cookies = data.get("result", {}).get("cookies")
+            if isinstance(cookies, list) and cookies:
+                return _json.dumps(cookies)
+            return None
+    return None
+
+
 async def extract_code_from_page(
     target: dict[str, Any],
     pattern: str,
     *,
     first_attempt: bool = False,
     expression: str = INNER_TEXT_EXPRESSION,
+    await_promise: bool = False,
+    cookie_urls: tuple[str, ...] = (),
 ) -> str | None:
     """Connect to a CDP target and regex page body for an auth code.
 
@@ -139,7 +186,10 @@ async def extract_code_from_page(
 
     Connects via CDP websocket, sends ``Runtime.evaluate``
     with ``document.body.innerText``, and applies
-    ``pattern`` to the returned text.
+    ``pattern`` to the returned text. When ``cookie_urls`` is
+    provided, a successful regex match gates a CDP
+    ``Network.getCookies`` capture whose JSON payload is
+    returned instead of the regex group.
 
     Args:
         target: CDP target dict with ``webSocketDebuggerUrl``.
@@ -158,9 +208,18 @@ async def extract_code_from_page(
         )
         return None
     try:
-        text = await cdp_eval_inner_text(
-            ws_url, url_snippet, first_attempt, expression,
-        )
+        if await_promise:
+            text = await cdp_eval_inner_text(
+                ws_url,
+                url_snippet,
+                first_attempt,
+                expression,
+                await_promise=True,
+            )
+        else:
+            text = await cdp_eval_inner_text(
+                ws_url, url_snippet, first_attempt, expression,
+            )
     except Exception as exc:
         log_extract(
             first_attempt,
@@ -170,7 +229,20 @@ async def extract_code_from_page(
         return None
     if text is None:
         return None
-    return match_pattern_in_text(text, pattern, url_snippet, first_attempt)
+    matched = match_pattern_in_text(text, pattern, url_snippet, first_attempt)
+    if not matched:
+        return None
+    if not cookie_urls:
+        return matched
+    try:
+        return await cdp_get_cookies(ws_url, cookie_urls, url_snippet, first_attempt)
+    except Exception as exc:
+        log_extract(
+            first_attempt,
+            "cookie capture failed for %s: %s",
+            url_snippet, exc,
+        )
+        return None
 
 
 async def try_epic_content_capture(
@@ -231,7 +303,11 @@ async def try_content_fallback(
             continue
         try:
             code = await extract_code_from_page(
-                target, content.regex, expression=content.expression,
+                target,
+                content.regex,
+                expression=content.expression,
+                await_promise=content.await_promise,
+                cookie_urls=content.cookie_urls,
             )
         except Exception as e:
             logger.debug(

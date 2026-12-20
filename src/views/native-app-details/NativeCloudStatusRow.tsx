@@ -11,8 +11,8 @@
  * (`useXboxSaveStatus`). Its runtime syncs inside the game, and Unifideck never
  * pushes a save from outside it, so there is nothing to select.
  */
-import { FC, ReactNode, useEffect, useState } from "react";
-import { Focusable } from "@decky/ui";
+import { FC, ReactNode, useCallback, useEffect, useState } from "react";
+import { Focusable, showModal } from "@decky/ui";
 import { useTranslation } from "react-i18next";
 import type { IconType } from "react-icons";
 import { FaCloud, FaSyncAlt } from "react-icons/fa";
@@ -21,6 +21,7 @@ import {
   cloudSaveViewLine,
   useCloudSaveView,
 } from "../../hooks/useCloudSaveView";
+import { useCloudSaveStatus } from "../../hooks/useCloudSaveStatus";
 import type { CloudLine } from "../../lib/cloud-save-line";
 import {
   cx,
@@ -32,6 +33,8 @@ import {
   useXboxSaveStatus,
   xboxSaveLine,
 } from "../../hooks/useXboxSaveStatus";
+import { useIrohStore } from "../../stores/iroh-store";
+import { IrohSteamGameModal } from "../../components/modals/IrohSteamGameModal";
 import type { Game } from "../../types/api";
 
 /** First class of a CSS-module name, for a selector. */
@@ -116,7 +119,8 @@ const CloudStatusLine: FC<{
   line: CloudLine;
   open?: () => void;
   disabled?: boolean;
-}> = ({ line, open, disabled }) => {
+  labelOverride?: string;
+}> = ({ line, open, disabled, labelOverride }) => {
   const { t } = useTranslation();
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const c = getNativeClasses().playBar;
@@ -133,7 +137,7 @@ const CloudStatusLine: FC<{
     <CloudLineBody
       Icon={line.busy ? FaSyncAlt : FaCloud}
       spin={line.busy}
-      label={t("play.cloudSave.label")}
+      label={labelOverride ?? t("play.cloudSave.label")}
       text={text}
     />
   );
@@ -197,5 +201,73 @@ export const NativeCloudStatusRow: FC<{ appId: number }> = ({ appId }) => {
     <RuntimeRow game={game} />
   ) : (
     <SyncedRow game={game} />
+  );
+};
+
+/** Status row rendered under Steam's PlaySection for tracked native Steam games. */
+export const NativeSteamP2pStatusRow: FC<{
+  appId: number;
+  title?: string;
+}> = ({ appId, title }) => {
+  const { t } = useTranslation();
+  const iroh = useIrohStore();
+  const tracked = iroh.active && iroh.trackedSteamIds.has(appId);
+  const gameId = String(appId);
+  const { data } = useCloudSaveStatus("steam", gameId, {
+    forceEnabled: tracked,
+  });
+
+  const open = useCallback(() => {
+    const resolvedTitle = title || `Steam App ${appId}`;
+    const handle = showModal(
+      <IrohSteamGameModal
+        appId={appId}
+        gameTitle={resolvedTitle}
+        closeModal={() => handle?.Close()}
+      />,
+    );
+  }, [appId, title]);
+
+  if (!tracked) return null;
+
+  const syncing = !!data?.in_progress;
+  const unresolved = !!data && !data.save_path_resolved;
+  const cloudAvailable = data?.has_cloud_saves === true;
+  const remote = data?.remote_snapshot;
+  const hasLocal = !!data?.has_local_saves;
+  const hasCloud = cloudAvailable || !!remote;
+  const verdict = data?.sync_verdict ?? null;
+  const oneSided = hasCloud !== hasLocal;
+  const diverged =
+    hasCloud &&
+    hasLocal &&
+    !!data?.local_snapshot?.timestamp &&
+    !!remote?.timestamp &&
+    Math.abs(data.local_snapshot.timestamp - remote.timestamp) > 2;
+  const outOfSync = verdict ? verdict !== "in_sync" : diverged || oneSided;
+
+  const state = !data
+    ? "checking"
+    : syncing
+    ? "syncing"
+    : unresolved
+    ? "unresolved"
+    : data.cloud_check_failed
+    ? "check-connection"
+    : outOfSync
+    ? "out-of-sync"
+    : verdict === "in_sync" || (hasCloud && hasLocal)
+    ? "in-sync"
+    : "empty";
+
+  const line = cloudSaveViewLine({ state, verdict, cloudAvailable });
+  if (!line) return null;
+
+  return (
+    <CloudStatusLine
+      line={line}
+      open={open}
+      labelOverride={t("irohSync.rowLabel")}
+    />
   );
 };

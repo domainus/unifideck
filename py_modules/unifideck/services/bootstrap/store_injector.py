@@ -70,6 +70,12 @@ _STORE_INJECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
         ("_browser_monitor", "browser_monitor"),
         ("_edge", "edge_browser"),
     ),
+    # DLsite signs in through the standard Edge window (Cloudflare/2FA);
+    # CDP captures the resulting Play session cookies.
+    "dlsite": (
+        ("_browser_monitor", "browser_monitor"),
+        ("_edge", "edge_browser"),
+    ),
     "ubisoft": (
         ("_shortcut_service", "shortcut"),
     ),

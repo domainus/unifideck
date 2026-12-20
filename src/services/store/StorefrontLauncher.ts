@@ -42,6 +42,7 @@ import { watchAppStopped } from "../../lib/steam-bridge/shortcut-types";
 import { authStore } from "../../stores/auth-store";
 import {
   launchAmazonStorefrontViaShortcut,
+  launchDlsiteStorefrontViaShortcut,
   launchEaStorefrontViaShortcut,
   launchEpicStorefrontViaShortcut,
   launchGogStorefrontViaShortcut,
@@ -65,6 +66,7 @@ const BROWSER_STOREFRONTS: Partial<
   microsoft: launchMicrosoftStorefrontViaShortcut,
   itch: launchItchStorefrontViaShortcut,
   ea: launchEaStorefrontViaShortcut,
+  dlsite: launchDlsiteStorefrontViaShortcut,
 };
 
 /**

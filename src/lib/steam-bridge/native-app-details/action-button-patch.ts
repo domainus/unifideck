@@ -27,7 +27,9 @@
  */
 import { isValidElement, type ReactElement } from "react";
 import { isUnifideckAppId } from "./gate";
+import { isPlaySectionPatched } from "./action-row-patch";
 import { actionSpecFor, isOverviewLive, streamMenuFor } from "./overview-proxy";
+import { isIrohActive } from "../../../stores/iroh-state";
 import { patchGetter, patchSlot } from "./slot-patch";
 import {
   findExportInModule,
@@ -174,6 +176,7 @@ function patchStreamingMenu(cls: unknown): () => void {
  */
 export function patchActionButton(
   renderHost: ActionHostRenderer,
+  renderSteamProbe?: ActionHostRenderer,
 ): (() => void) | null {
   const button = findActionButton();
   if (!button) return null;
@@ -190,7 +193,19 @@ export function patchActionButton(
         try {
           const appId = (props?.overview as { appid?: unknown } | undefined)
             ?.appid;
-          if (!isUnifideckAppId(appId)) return el;
+          if (!isUnifideckAppId(appId)) {
+            if (
+              renderSteamProbe &&
+              typeof appId === "number" &&
+              appId > 0 &&
+              appId < 2_000_000_000 &&
+              isIrohActive() &&
+              !isPlaySectionPatched()
+            ) {
+              return renderSteamProbe(el, appId);
+            }
+            return el;
+          }
           if (!unpatchClick) {
             unpatchClick = patchClick(el.type);
             unpatchMenu = patchStreamingMenu(el.type);

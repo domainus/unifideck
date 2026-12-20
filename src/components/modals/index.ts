@@ -29,6 +29,7 @@ export { DlcSelectModal } from "./DlcSelectModal";
 export { GameVaultConnectModal } from "./GameVaultConnectModal";
 export { GameVaultCredentialsModal } from "./GameVaultCredentialsModal";
 export { GameVaultLocalVaultModal } from "./GameVaultLocalVaultModal";
+export { JastUsaCredentialsModal } from "./JastUsaCredentialsModal";
 export { ForceSyncModal } from "./ForceSyncModal";
 export { ChromiumInstallModal } from "./ChromiumInstallModal";
 export { StoreOptionsModal } from "./StoreOptionsModal";

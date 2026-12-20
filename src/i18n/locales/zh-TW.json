@@ -408,7 +408,8 @@
       "update": "更新",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox 遊戲庫",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "可以開始遊戲",
     "itchKeyRejectedMessage": "請重新登入",
@@ -502,7 +503,8 @@
       "launchingGame": "啟動中…",
       "eacRuntimeMissing": "需要 EAC",
       "antiCheatSteamOs": "不支援 SteamOS",
-      "antiCheatHostUnsupported": "此電腦不支援"
+      "antiCheatHostUnsupported": "此電腦不支援",
+      "installerPromoted": "已更新啟動程式"
     },
     "library": {
       "syncStoreFailed": "失敗：{{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "操作失敗",
     "clearFailed": "無法清除",
     "migrateFailed": "移轉失敗",
-    "syncIncomplete": "同步未完成"
+    "syncIncomplete": "同步未完成",
+    "dlsite": {
+      "serialSaved": "序號已儲存",
+      "serialReminder": "序號: {{serial}}",
+      "sessionExpired": "請重新登入"
+    }
   },
   "uninstallModal": {
     "title": "確認解除安裝",
@@ -757,7 +764,9 @@
     "battlenet": "Battle.net",
     "gamevault": "GameVault",
     "itch": "itch.io",
-    "ea": "EA"
+    "ea": "EA",
+    "dlsite": "DLsite",
+    "jastusa": "JAST USA"
   },
   "gameInfoPanel": {
     "loading": "載入遊戲資訊中…",
@@ -1420,5 +1429,77 @@
     "totalDownload": "總下載量：{{size}}",
     "breakdown": "遊戲 {{game}} + DLC {{addons}}",
     "addonsOnly": "DLC {{addons}}（遊戲大小未知）"
+  },
+  "jastusa": {
+    "connectTitle": "Sign in to JAST USA",
+    "connect": "Sign in",
+    "connecting": "Signing in…",
+    "email": "Email",
+    "password": "Password",
+    "errorEmailRequired": "Please enter a valid email address",
+    "errorPasswordRequired": "Please enter your password",
+    "errorInvalidCredentials": "Invalid email or password",
+    "errorConnection": "Could not connect to JAST USA. Check your network and try again."
+  },
+  "irohSync": {
+    "sectionTitle": "點對點存檔同步 (iroh)",
+    "enableLabel": "啟用點對點存檔同步",
+    "enableDesc": "透過 iroh 在 SteamOS、Linux 與無頭節點間同步遊戲存檔",
+    "allStoresLabel": "同步所有商店",
+    "allStoresDesc": "對所有商店使用 iroh，而非僅限無雲端存檔商店",
+    "nodeIdLabel": "裝置節點 ID",
+    "notPaired": "已啟用 — 建立或加入同步群組即可開始",
+    "pairedStatus": "已配對（{{peers}} 個節點，{{games}} 款遊戲）",
+    "createGroup": "建立同步群組",
+    "joinGroup": "使用配對票券加入",
+    "showTicket": "顯示配對票券",
+    "leaveGroup": "離開同步群組",
+    "ticketModalTitle": "配對票券",
+    "ticketModalDescription": "複製此票券並貼到另一台裝置的點對點存檔同步設定中。",
+    "joinTitle": "加入存檔同步群組",
+    "joinDescription": "貼上來自 TrueNAS 節點或其他 Unifideck 裝置的配對票券。",
+    "ticketLabel": "配對票券",
+    "join": "加入",
+    "joining": "加入中…",
+    "errorTicketRequired": "請輸入配對票券",
+    "errorJoinFailed": "無法加入同步群組，請檢查票券後重試。",
+    "pairByPin": "區網 / 6位PIN碼配對",
+    "pairByQr": "手機 / QR碼配對",
+    "addDevicePin": "新增裝置 (6位PIN碼)",
+    "manageSteamGames": "已追蹤的 Steam 遊戲",
+    "pinJoinTitle": "使用 6 位 PIN 碼配對",
+    "pinJoinDesc": "選擇區網中發現的節點或輸入其 IP，再輸入 6 位 PIN 碼。",
+    "scanning": "正在掃描區網…",
+    "rescanLan": "重新掃描區網",
+    "hostLabel": "節點 IP / 主機",
+    "portLabel": "配對連接埠",
+    "pinLabel": "6 位 PIN 碼",
+    "errorPinRequired": "請輸入主機 IP 與 6 位 PIN 碼",
+    "showPinTitle": "6 位配對 PIN 碼",
+    "showPinDesc": "請於 3 分鐘內在另一台裝置輸入此 PIN 碼。",
+    "qrModalTitle": "掃碼配對裝置",
+    "qrModalDesc": "用手機掃描 QR 碼或在電腦開啟連結完成配對，成功後自動關閉。",
+    "steamGamesTitle": "已追蹤的原生 Steam 遊戲",
+    "steamGamesDesc": "為不支援 Steam 雲端存檔的遊戲開啟 iroh 存檔同步。",
+    "loadingSteamGames": "正在掃描 Steam 收藏庫…",
+    "noSteamGames": "找不到已安裝的 Steam 遊戲。",
+    "savePathUnresolved": "未偵測到存檔資料夾 — 請點擊設定資料夾",
+    "pickFolderTitle": "存檔資料夾: {{title}}",
+    "setFolder": "設定資料夾",
+    "pullNow": "拉取",
+    "pushNow": "上傳",
+    "menuItem": "P2P Save Sync…",
+    "menuItemActive": "P2P Save Sync (On)…",
+    "menuItemCloud": "Cloud / P2P Saves…",
+    "rowLabel": "P2P SAVES",
+    "gameModalTitle": "{{game}} — P2P Save Sync",
+    "trackThisGame": "Track for P2P Save Sync",
+    "trackThisGameDesc": "Sync this Steam game's saves across your paired devices via iroh (pushes on exit, pulls while idle).",
+    "syncStatusLabel": "Sync status",
+    "peerCopy": "P2P Peer",
+    "statusChecking": "Checking sync status…",
+    "statusConflict": "Conflict — choose Pull or Push",
+    "statusPeerNewer": "Newer save on peer",
+    "statusLocalNewer": "Local save is newer"
   }
 }

@@ -196,6 +196,19 @@ const EA_AUTH_CONFIG: AuthShortcutConfig = {
   storefrontStoreIdPrefix: "ea:ea-store",
 };
 
+/** DLsite signs in on dlsite.com in Edge (handles Cloudflare + 2FA); the
+ *  backend captures Play session cookies via CDP once authorized. */
+const DLSITE_AUTH_CONFIG: AuthShortcutConfig = {
+  store: "dlsite",
+  storeId: "dlsite:dlsite-auth",
+  tempStoreIdPrefix: "dlsite:dlsite-auth-temp",
+  appName: "DLsite Sign-In",
+  actionEnvVar: "UNIFIDECK_DLSITE_ACTION",
+  contextRpcMethod: rpcRoutes.getDlsiteAuthShortcutContext,
+  storeAppName: "DLsite",
+  storefrontStoreIdPrefix: "dlsite:dlsite-store",
+};
+
 /** Log tag. */
 function logTag(config: AuthShortcutConfig): string {
   return `[AuthShortcutLaunch:${config.store}]`;
@@ -367,6 +380,14 @@ export const launchItchAuthViaShortcut =
 export const launchEaAuthViaShortcut = (): Promise<AuthShortcutLaunchResult> =>
   launchAuthViaShortcut(EA_AUTH_CONFIG);
 
+/**
+ * DLsite specialisation of {@link launchAuthViaShortcut}: opens DLsite's
+ * login page in Edge; the backend captures Play session cookies over CDP.
+ */
+export const launchDlsiteAuthViaShortcut =
+  (): Promise<AuthShortcutLaunchResult> =>
+    launchAuthViaShortcut(DLSITE_AUTH_CONFIG);
+
 // ─── Storefront launchers ────────────────────────────────────
 /**
  * Shop-window counterparts of the four sign-in launchers above.
@@ -400,6 +421,11 @@ export const launchItchStorefrontViaShortcut =
 export const launchEaStorefrontViaShortcut =
   (): Promise<AuthShortcutLaunchResult> =>
     launchAuthViaShortcut(EA_AUTH_CONFIG, "storefront");
+
+/** DLsite storefront. See {@link launchEpicStorefrontViaShortcut}. */
+export const launchDlsiteStorefrontViaShortcut =
+  (): Promise<AuthShortcutLaunchResult> =>
+    launchAuthViaShortcut(DLSITE_AUTH_CONFIG, "storefront");
 
 /** Xbox / Game Pass. See {@link launchEpicStorefrontViaShortcut}. */
 export const launchMicrosoftStorefrontViaShortcut =

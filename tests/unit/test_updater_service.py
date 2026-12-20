@@ -221,3 +221,10 @@ async def test_check_for_update_prefers_stable_over_per_build_dev(
 
     assert result["latest"]["tag"] == "Release-0.7.2"
     assert result["available"] is True
+
+
+def test_updater_points_to_fork_releases_api() -> None:
+    assert (
+        UpdaterService.GITHUB_API_URL
+        == "https://api.github.com/repos/domainus/unifideck/releases"
+    )

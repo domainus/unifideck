@@ -468,6 +468,29 @@ def itch_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
     return {"grid": cover, "grid_l": cover}
 
 
+def dlsite_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
+    """DLsite's main/thumb artwork for games with no SteamGridDB/Steam match."""
+    cover = extras.get("cover_url") or extras.get("thumb_url")
+    if not isinstance(cover, str) or not cover:
+        return {}
+    return {"grid": cover, "grid_l": cover, "hero": cover}
+
+
+def jastusa_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
+    """JAST USA's product artwork (portrait cover, wide grid, hero background)."""
+    out: dict[str, str] = {}
+    cover = extras.get("cover_url")
+    wide = extras.get("grid_wide_url") or cover
+    banner = extras.get("banner_url") or wide
+    if isinstance(cover, str) and cover:
+        out["grid"] = cover
+    if isinstance(wide, str) and wide:
+        out["grid_l"] = wide
+    if isinstance(banner, str) and banner:
+        out["hero"] = banner
+    return out
+
+
 def fetch_store_fallback_urls(store: str, extras: dict[str, Any] | None) -> dict[str, str]:
     """Last-resort ``{kind: url}`` from the store, used after SGDB and the Steam CDN.
 
@@ -478,6 +501,10 @@ def fetch_store_fallback_urls(store: str, extras: dict[str, Any] | None) -> dict
     """
     if store == "itch":
         return itch_fallback_urls(extras or {})
+    if store == "dlsite":
+        return dlsite_fallback_urls(extras or {})
+    if store == "jastusa":
+        return jastusa_fallback_urls(extras or {})
     return {}
 
 

@@ -29,6 +29,7 @@ _ASYNC_START_SERVICES: tuple[str, ...] = (
     # caches fill and every background loop is armed.
     "memory_sampler",
     "download",
+    "cloudsave",
     "account",
     "playtime",
     "playtime_sync",

@@ -408,7 +408,8 @@
       "update": "更新",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox 游戏库",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "可以开始游戏",
     "itchKeyRejectedMessage": "请重新登录",
@@ -502,7 +503,8 @@
       "launchingGame": "正在启动…",
       "eacRuntimeMissing": "需要 EAC",
       "antiCheatSteamOs": "不支持 SteamOS",
-      "antiCheatHostUnsupported": "此电脑不支持"
+      "antiCheatHostUnsupported": "此电脑不支持",
+      "installerPromoted": "已更新启动程序"
     },
     "library": {
       "syncStoreFailed": "失败：{{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "操作失败",
     "clearFailed": "无法清除",
     "migrateFailed": "迁移失败",
-    "syncIncomplete": "同步未完成"
+    "syncIncomplete": "同步未完成",
+    "dlsite": {
+      "serialSaved": "序列号已保存",
+      "serialReminder": "序列号: {{serial}}",
+      "sessionExpired": "请重新登录"
+    }
   },
   "uninstallModal": {
     "title": "确认卸载",
@@ -757,7 +764,9 @@
     "battlenet": "Battle.net",
     "gamevault": "GameVault",
     "itch": "itch.io",
-    "ea": "EA"
+    "ea": "EA",
+    "dlsite": "DLsite",
+    "jastusa": "JAST USA"
   },
   "gameInfoPanel": {
     "loading": "正在加载游戏信息...",
@@ -1420,5 +1429,77 @@
     "totalDownload": "总下载量：{{size}}",
     "breakdown": "游戏 {{game}} + DLC {{addons}}",
     "addonsOnly": "DLC {{addons}}（游戏大小未知）"
+  },
+  "jastusa": {
+    "connectTitle": "Sign in to JAST USA",
+    "connect": "Sign in",
+    "connecting": "Signing in…",
+    "email": "Email",
+    "password": "Password",
+    "errorEmailRequired": "Please enter a valid email address",
+    "errorPasswordRequired": "Please enter your password",
+    "errorInvalidCredentials": "Invalid email or password",
+    "errorConnection": "Could not connect to JAST USA. Check your network and try again."
+  },
+  "irohSync": {
+    "sectionTitle": "点对点存档同步 (iroh)",
+    "enableLabel": "启用点对点存档同步",
+    "enableDesc": "通过 iroh 在 SteamOS、Linux 和无头节点之间同步游戏存档",
+    "allStoresLabel": "同步所有商店",
+    "allStoresDesc": "对所有商店使用 iroh，而不仅限无云存档商店",
+    "nodeIdLabel": "设备节点 ID",
+    "notPaired": "已启用 — 创建或加入同步组即可开始",
+    "pairedStatus": "已配对（{{peers}} 个节点，{{games}} 个游戏）",
+    "createGroup": "创建同步组",
+    "joinGroup": "使用配对票据加入",
+    "showTicket": "查看配对票据",
+    "leaveGroup": "退出同步组",
+    "ticketModalTitle": "配对票据",
+    "ticketModalDescription": "复制此票据并粘贴到另一台设备的点对点存档同步设置中。",
+    "joinTitle": "加入存档同步组",
+    "joinDescription": "粘贴来自 TrueNAS 节点或其他 Unifideck 设备的配对票据。",
+    "ticketLabel": "配对票据",
+    "join": "加入",
+    "joining": "加入中…",
+    "errorTicketRequired": "请输入配对票据",
+    "errorJoinFailed": "无法加入同步组，请检查票据后重试。",
+    "pairByPin": "局域网 / 6位PIN码配对",
+    "pairByQr": "手机 / 二维码配对",
+    "addDevicePin": "添加设备 (6位PIN码)",
+    "manageSteamGames": "已跟踪的 Steam 游戏",
+    "pinJoinTitle": "使用 6 位 PIN 码配对",
+    "pinJoinDesc": "选择局域网中发现的节点或输入其 IP，然后输入 6 位 PIN 码。",
+    "scanning": "正在扫描局域网…",
+    "rescanLan": "重新扫描局域网",
+    "hostLabel": "节点 IP / 主机",
+    "portLabel": "配对端口",
+    "pinLabel": "6 位 PIN 码",
+    "errorPinRequired": "请输入主机 IP 和 6 位 PIN 码",
+    "showPinTitle": "6 位配对 PIN 码",
+    "showPinDesc": "请在 3 分钟内在另一台设备上输入此 PIN 码。",
+    "qrModalTitle": "扫码配对设备",
+    "qrModalDesc": "用手机扫描二维码或在电脑浏览器打开链接完成配对，成功后自动关闭。",
+    "steamGamesTitle": "已跟踪的原生 Steam 游戏",
+    "steamGamesDesc": "为不支持 Steam 云存档的游戏开启 iroh 存档同步：退出自动上传，空闲自动拉取。",
+    "loadingSteamGames": "正在扫描 Steam 库…",
+    "noSteamGames": "未找到已安装的 Steam 游戏。",
+    "savePathUnresolved": "未检测到存档目录 — 请点击设置目录",
+    "pickFolderTitle": "存档目录: {{title}}",
+    "setFolder": "设置目录",
+    "pullNow": "拉取",
+    "pushNow": "上传",
+    "menuItem": "P2P Save Sync…",
+    "menuItemActive": "P2P Save Sync (On)…",
+    "menuItemCloud": "Cloud / P2P Saves…",
+    "rowLabel": "P2P SAVES",
+    "gameModalTitle": "{{game}} — P2P Save Sync",
+    "trackThisGame": "Track for P2P Save Sync",
+    "trackThisGameDesc": "Sync this Steam game's saves across your paired devices via iroh (pushes on exit, pulls while idle).",
+    "syncStatusLabel": "Sync status",
+    "peerCopy": "P2P Peer",
+    "statusChecking": "Checking sync status…",
+    "statusConflict": "Conflict — choose Pull or Push",
+    "statusPeerNewer": "Newer save on peer",
+    "statusLocalNewer": "Local save is newer"
   }
 }

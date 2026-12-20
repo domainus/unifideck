@@ -1,7 +1,7 @@
 """services/updater/service.py — GitHub Releases version checker.
 
 Fetches release metadata from the GitHub API for
-``mubaraknumann/unifideck``, parses each release into a typed
+``domainus/unifideck``, parses each release into a typed
 dataclass, filters to only installable ``.zip`` assets, and
 provides version-comparison helpers for the update UI.
 
@@ -112,7 +112,7 @@ class UpdaterService:
     """
 
     GITHUB_API_URL = (
-        "https://api.github.com/repos/mubaraknumann/unifideck/releases"
+        "https://api.github.com/repos/domainus/unifideck/releases"
     )
     CACHE_TTL_SECONDS = 3600        # 1 hour
     POLL_INTERVAL_SECONDS = 21600   # 6 hours

@@ -138,7 +138,7 @@ class LaunchRPCMixin:
         except Exception:
             return None, None, None
         if not isinstance(info, dict):
-            return None, None, None
+            return self._resolve_tracked_steam_app(app_id)
         # The sync layer returns ``asdict(Game)``, whose store-native
         # id field is ``store_game_id`` (there is no ``id``/``game_id``
         # key). Keep the legacy fallbacks for any non-Game dict callers.
@@ -148,6 +148,22 @@ class LaunchRPCMixin:
             or info.get("game_id")
         )
         return info.get("store"), resolved_game, info.get("title")
+
+    @staticmethod
+    def _resolve_tracked_steam_app(
+        app_id: int | None,
+    ) -> tuple[str | None, str | None, str | None]:
+        """Resolve an opted-in native Steam AppID for iroh save syncing."""
+        if app_id is None:
+            return None, None, None
+        from unifideck.services.cloud_save.iroh_steam_games import (
+            is_tracked_steam_game,
+        )
+
+        record = is_tracked_steam_game(app_id)
+        if record is None:
+            return None, None, None
+        return "steam", str(app_id), str(record.get("title") or "")
 
     async def get_battlenet_launch_choices(self, game_id: str) -> Any:
         """Installed versions of a Battle.net tile, for the launch popup.
