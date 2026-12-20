@@ -37,6 +37,7 @@ import { navigateToApp } from "./navigate-to-app";
 const STYLE_ID = "unifideck-steam-enhanced-compat";
 const CHIP_SELECTOR = ".se-cover-chip";
 const SPOTLIGHT_PLAY_SELECTOR = ".se-hs-play";
+const DOWNLOADS_PLAY_SELECTOR = '[data-se-dl-action="play"]';
 const PLAY_BTN_SELECTOR = '[data-se-pb-tone="install"]';
 
 export const STEAM_ENHANCED_COMPAT_CSS = `
@@ -169,16 +170,59 @@ export function syncPlayButtonInstallIcon(btnContainer: Element): void {
   }
 }
 
+/** Find the inner clickable element inside a Steam-Enhanced Completed-row
+ *  Play action (`[data-se-dl-action="play"]`). Steam's `<AppActionButton>`
+ *  places `onClick` on its inner child rather than the outer `.PlayButton`
+ *  wrapper, and Steam-Enhanced's `display: contents` rule collapses that
+ *  child's box so clicks on the icon or button padding miss it. */
+function findInnerClickable(container: Element): HTMLElement | null {
+  const candidates = Array.from(container.querySelectorAll<HTMLElement>("*"));
+  for (const el of candidates) {
+    if (el.tagName === "SVG" || el.closest("svg")) continue;
+    const propsKey = Object.keys(el).find((k) => k.startsWith("__reactProps$"));
+    if (propsKey) {
+      const props = (el as unknown as Record<string, Record<string, unknown>>)[
+        propsKey
+      ];
+      if (
+        typeof props?.onClick === "function" ||
+        typeof props?.onMouseUp === "function"
+      ) {
+        return el;
+      }
+    }
+  }
+  return container.querySelector<HTMLElement>(
+    'button, [role="button"], .KdVXoRuMVqo-',
+  );
+}
+
 /**
  * Capture-phase click handler for Steam-Enhanced quick-action controls.
  *
- * Prevents Steam-Enhanced's native `runGame` / `installGame` from firing on
- * an uninstalled Unifideck shortcut (which would fail or open Steam's native
- * install wizard) and navigates to the game's page instead.
+ * 1. Prevents Steam-Enhanced's native `runGame` / `installGame` from firing on
+ *    an uninstalled Unifideck shortcut (which would fail or open Steam's native
+ *    install wizard) and navigates to the game's page instead.
+ * 2. Forwards clicks on Steam-Enhanced's Downloads-page Completed Play button
+ *    (`[data-se-dl-action="play"]`) when the click lands on the outer wrapper
+ *    or prepended `.se-dl-icon` instead of Steam's inner clickable button.
  */
 export function handleSteamEnhancedClick(event: Event): boolean {
   const target = event.target as Element | null;
   if (!target?.closest) return false;
+
+  const dlPlay = target.closest(DOWNLOADS_PLAY_SELECTOR);
+  if (dlPlay) {
+    const inner = findInnerClickable(dlPlay);
+    if (inner && inner !== target && !inner.contains(target)) {
+      event.stopImmediatePropagation?.();
+      event.stopPropagation();
+      event.preventDefault();
+      inner.click();
+      return true;
+    }
+    return false;
+  }
 
   const chip = target.closest(CHIP_SELECTOR);
   if (chip) {

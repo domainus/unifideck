@@ -132,4 +132,90 @@ describe("startSteamDownloads", () => {
       nativePause,
     );
   });
+
+  it("keeps a Steam download below Unifideck queued downloads after drag and subsequent Steam ticks", () => {
+    const store = makeStore();
+    fakeStore = store;
+    const nativeSetQueue = vi.fn();
+    w.SteamClient = { Downloads: { SetQueueIndex: nativeSetQueue } };
+    const running = ours("1", { status: "running", progress_percent: 10, total_bytes: 100 });
+    snapshot.queue = queue({
+      current: running,
+      active: [running],
+      queued: [ours("2"), ours("3")],
+    });
+
+    const dispose = startSteamDownloads()!;
+    // Initially: 0=A (hero), 1=570 (Steam), 2=B, 3=C
+    const initial = (
+      store.m_DownloadItems.get("0") as Array<{ appid: number; queue_index: number }>
+    )
+      .slice()
+      .sort((a, b) => a.queue_index - b.queue_index)
+      .map((i) => [i.appid, i.queue_index]);
+    expect(initial).toEqual([
+      [3_000_000_001, 0],
+      [570, 1],
+      [3_000_000_002, 2],
+      [3_000_000_003, 3],
+    ]);
+
+    // Drag Steam 570 below Unifideck C (target queue_index 3)
+    (
+      w.SteamClient as { Downloads: Record<string, (...a: unknown[]) => unknown> }
+    ).Downloads.SetQueueIndex(570, 3, "0");
+
+    // Steam sends another OnDownloadItems tick with 570 still at native index 0
+    store.m_DownloadItems.set("0", [steamItem(570, { queue_index: 0 })]);
+
+    const afterTick = (
+      store.m_DownloadItems.get("0") as Array<{ appid: number; queue_index: number }>
+    )
+      .slice()
+      .sort((a, b) => a.queue_index - b.queue_index)
+      .map((i) => [i.appid, i.queue_index]);
+    expect(afterTick).toEqual([
+      [3_000_000_001, 0],
+      [3_000_000_002, 1],
+      [3_000_000_003, 2],
+      [570, 3],
+    ]);
+
+    dispose();
+  });
+
+  it("bridges merged items and hero overview into Steam-Enhanced SE.downloadFeed", () => {
+    const store = makeStore();
+    fakeStore = store;
+    w.SteamClient = { Downloads: { SetQueueIndex: vi.fn() } };
+    const feed = { items: null as unknown, overview: null as unknown };
+    const schedule = vi.fn();
+    w.__se = { downloadFeed: feed };
+    w.__seDownloadsParts = { live: { liveOverview: null }, schedule };
+    const running = ours("1", { status: "running", progress_percent: 25, total_bytes: 200 });
+    snapshot.queue = queue({ current: running, active: [running], queued: [ours("2")] });
+
+    const dispose = startSteamDownloads()!;
+    try {
+      // Simulate Steam-Enhanced's own native callback overwriting feed.items/overview
+      feed.items = [{ remote_client_id: "0", item_data: [steamItem(570, { queue_index: 0 })] }];
+      feed.overview = steamOverview({ update_appid: 0, paused: true });
+
+      const buckets = feed.items as Array<{
+        remote_client_id: string;
+        item_data: Array<{ appid: number; queue_index: number }>;
+      }>;
+      expect(buckets[0].item_data.map((i) => i.appid)).toContain(3_000_000_001);
+      expect(buckets[0].item_data.map((i) => i.appid)).toContain(3_000_000_002);
+      expect((feed.overview as { update_appid: number; paused: boolean }).update_appid).toBe(
+        3_000_000_001,
+      );
+      expect((feed.overview as { paused: boolean }).paused).toBe(false);
+      expect(schedule).toHaveBeenCalled();
+    } finally {
+      dispose();
+      delete w.__se;
+      delete w.__seDownloadsParts;
+    }
+  });
 });
