@@ -63,7 +63,7 @@ export const STEAM_ENHANCED_COMPAT_CSS = `
 }
 [data-se-lib-menu] .unifideck-se-menu-exe,
 [data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-exe) {
-  --se-gm-icon: var(--se-icon-console);
+  --se-gm-icon: var(--se-icon-console, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4.5' width='18' height='15' rx='2.5'/%3E%3Cpath d='M7.5 10l3 2.5-3 2.5M12.5 15h4'/%3E%3C/svg%3E"));
 }
 [data-se-lib-menu] .unifideck-se-menu-cloud,
 [data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-cloud) {
@@ -75,7 +75,11 @@ export const STEAM_ENHANCED_COMPAT_CSS = `
 }
 [data-se-lib-menu] .unifideck-se-menu-uninstall,
 [data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-uninstall) {
-  --se-gm-icon: var(--se-icon-trash);
+  --se-gm-icon: var(--se-icon-trash, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5'/%3E%3C/svg%3E"));
+}
+/* Fallback photo glyph for Easy SteamGrid if SE's popup stylesheet hasn't resolved --se-icon-photo */
+[data-se-lib-menu] [data-se-gm='easygrid'] {
+  --se-gm-icon: var(--se-icon-photo, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg fill='%23000' fill-opacity='.32' stroke='none'%3E%3Crect x='3.5' y='4.5' width='17' height='15' rx='2.5'/%3E%3C/g%3E%3Crect x='3.5' y='4.5' width='17' height='15' rx='2.5'/%3E%3Cpath d='M3.5 16l4.5-4.5 4 4 2.5-2.5 6 6'/%3E%3Ccircle cx='15.5' cy='9.5' r='1.5'/%3E%3C/svg%3E"));
 }
 :root [data-se-lib-menu] .unifideck-se-menu-uninstall:not(#se-none),
 :root [data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-uninstall):not(#se-none) {

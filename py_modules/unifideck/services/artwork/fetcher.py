@@ -340,14 +340,18 @@ async def _fetch_url_bytes(
 def _normalize_artwork_payload(
     kind: str, url: str, data: bytes,
 ) -> tuple[bytes, str] | None:
-    """Convert ``.ico`` icons to PNG and match file suffix to actual magic bytes."""
-    from .ico_convert import ICO_MAGIC, PNG_SIGNATURE, ico_to_png
+    """Convert ``.ico``/WebP icons to compact RGBA PNG and match suffix to magic bytes."""
+    from .ico_convert import PNG_SIGNATURE, normalize_icon_bytes
 
-    if kind == "icon" and (data.startswith(ICO_MAGIC) or _url_extension(url) == "ico"):
-        converted = ico_to_png(data)
-        if converted is None:
+    if kind == "icon":
+        normalized = normalize_icon_bytes(data)
+        if normalized is None:
             return None
-        return converted, "_icon.png"
+        if normalized.startswith(PNG_SIGNATURE):
+            return normalized, "_icon.png"
+        if normalized.startswith(b"\xff\xd8\xff"):
+            return normalized, "_icon.jpg"
+        return None
 
     suffix = _suffix_for(kind, url)
     if kind in _FORMAT_FLEXIBLE_KINDS:

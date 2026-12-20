@@ -28,6 +28,7 @@ interface IconSyncOverview {
   appid: number;
   app_type: number;
   icon_data?: string | null;
+  icon_data_format?: string | null;
 }
 
 interface IconSyncAppStore {
@@ -95,10 +96,16 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
     return { applied: 0, attempted: 0, supported: true };
   }
 
-  const pending: Array<{ appId: number; unsignedId: number; path: string }> =
-    [];
+  const pending: Array<{
+    appId: number;
+    unsignedId: number;
+    path: string;
+    ov: IconSyncOverview;
+  }> = [];
+  let shortcutCount = 0;
   for (const ov of appMap.values()) {
     if (!ov || ov.app_type !== NON_STEAM_APP_TYPE) continue;
+    shortcutCount++;
     const unsignedId = toUnsignedAppId(ov.appid);
     const iconPath = icons[String(unsignedId)];
     if (!iconPath) continue;
@@ -109,7 +116,7 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
         continue;
       }
     }
-    pending.push({ appId: ov.appid, unsignedId, path: iconPath });
+    pending.push({ appId: ov.appid, unsignedId, path: iconPath, ov });
   }
 
   let applied = 0;
@@ -118,6 +125,10 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
     for (const item of chunk) {
       try {
         await Promise.resolve(appsApi.SetShortcutIcon(item.appId, item.path));
+        // Clear any stale cached empty icon_data so Steam's GetIconURLForApp /
+        // RequestIconDataForApp reloads the new PNG instead of staying stuck on "".
+        item.ov.icon_data = undefined;
+        item.ov.icon_data_format = undefined;
         appliedIconByAppId.set(item.unsignedId, item.path);
         appsApi.RequestIconDataForApp?.(item.appId);
         applied++;
@@ -130,9 +141,29 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
     }
   }
 
-  if (applied > 0) {
+  if (applied > 0 && typeof appsApi.RequestIconDataForApp === "function") {
+    // Steam's SetShortcutIcon IPC persists asynchronously on C++ worker thread;
+    // follow up briefly for any shortcut whose icon_data is still empty.
+    setTimeout(() => {
+      for (const item of pending) {
+        if (!item.ov.icon_data) {
+          try {
+            appsApi.RequestIconDataForApp?.(item.appId);
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    }, 400);
+  }
+
+  if (applied > 0 || shortcutCount > 0) {
     console.log(
-      `[Unifideck] Applied live shortcut icons for ${applied} shortcuts`,
+      `[Unifideck] syncShortcutIcons: applied ${applied}/${
+        pending.length
+      } (shortcuts=${shortcutCount}, iconsOnDisk=${
+        Object.keys(icons).length
+      }, force=${force})`,
     );
   }
   return { applied, attempted: pending.length, supported: true };

@@ -334,6 +334,8 @@ class UIRPCMixin:
 
 def _scan_grid_icons(grid_dir: str) -> dict[str, str]:
     """Scan ``grid_dir`` for ``<unsigned>_icon.{png,jpg}``; prefer PNG over JPG."""
+    from unifideck.services.shortcut.events import _canonical_steam_icon_path
+
     base = Path(grid_dir)
     if not base.is_dir():
         return {}
@@ -346,9 +348,5 @@ def _scan_grid_icons(grid_dir: str) -> dict[str, str]:
             stem_id = path.name[: -len(suffix)]
             if not stem_id.isdigit():
                 continue
-            try:
-                resolved = str(path.resolve())
-            except OSError:
-                resolved = str(path)
-            icons[stem_id] = resolved.replace("\\", "/")
+            icons[stem_id] = _canonical_steam_icon_path(path)
     return icons
