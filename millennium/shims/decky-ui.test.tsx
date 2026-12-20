@@ -114,9 +114,7 @@ describe("Millennium @decky/ui shims", () => {
     expect(btn.type).toBe("button");
     expect(btn.props.role).toBe("switch");
     expect(btn.props["aria-checked"]).toBe(false);
-    expect((btn.props.style as Record<string, string>).background).toContain(
-      "--se-selected",
-    );
+    expect((btn.props.style as Record<string, string>).background).toContain("--se-selected");
     (btn.props.onClick as () => void)();
     expect(onChange).toHaveBeenCalledWith(true);
 
@@ -125,17 +123,11 @@ describe("Millennium @decky/ui shims", () => {
       disabled: false,
       onChange,
     });
-    const btnOn = (wrappedOn.type as (p: Record<string, unknown>) => NodeDesc)(
-      wrappedOn.props,
-    );
+    const btnOn = (wrappedOn.type as (p: Record<string, unknown>) => NodeDesc)(wrappedOn.props);
     expect(btnOn.props["aria-checked"]).toBe(true);
-    expect((btnOn.props.style as Record<string, string>).background).toContain(
-      "--se-accent",
-    );
+    expect((btnOn.props.style as Record<string, string>).background).toContain("--se-accent");
     const knobOn = (btnOn.children?.[0] ?? btnOn.props.children) as NodeDesc;
-    expect((knobOn.props.style as Record<string, string>).transform).toContain(
-      "translateX(",
-    );
+    expect((knobOn.props.style as Record<string, string>).transform).toContain("translateX(");
   });
 
   it("definePlugin wraps content with Steam Enhanced compatibility root and CSS", async () => {
