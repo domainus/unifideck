@@ -9,8 +9,9 @@
  * Rules (docs/feasibility/steam-downloads-page.md):
  *  - Steam keeps the hero (the big "now downloading" header) whenever it is
  *    downloading something itself. Ours take it only while Steam is idle.
- *  - Queue order: [our hero] + Steam's queue + our queue. Our rows never sit
- *    between two of Steam's.
+ *  - Queue order: [hero] + interleaved Up Next (defaults to Steam's queue
+ *    followed by ours, and preserves any drag-and-drop interleaving across
+ *    Steam and Unifideck rows).
  *  - A paused item of ours is "Unscheduled" (`queue_index` -1).
  *  - Finished installs are "Completed" with `buildid` 0, which keeps them out
  *    of the list Steam saves to its own storage (`UpdateRecentlyCompleted`
@@ -42,6 +43,9 @@ export interface FeedInput {
   /** Speed samples of our hero, oldest first (`rate-history.ts`). */
   samples: SteamHistorySample[];
   peakBps: number;
+  /** User-chosen interleaved Up Next order (appids of non-hero queued Steam
+   *  and Unifideck rows). Absent/empty defaults to Steam's queue then ours. */
+  interleavedOrder?: readonly number[];
 }
 
 /** What a row on Steam's page is, when it is one of ours. */
@@ -60,6 +64,14 @@ export interface Layout {
   nativeShift: number;
   /** Steam's own queued items, in order (their appids). */
   nativeQueue: number[];
+  /** True when Steam is actively transferring one of its own apps in slot 0. */
+  steamBusy: boolean;
+  /** Starting `queue_index` of Up Next (1 when a hero occupies slot 0, else 0). */
+  upNextStart: number;
+  /** Merged Up Next order across Steam and Unifideck (appids, excluding hero). */
+  upNextOrder: number[];
+  /** Exact merged `queue_index` for each queued Steam appid. */
+  nativeQueueIndices: Record<number, number>;
   suspended: boolean;
 }
 
@@ -116,22 +128,69 @@ export function layout(input: FeedInput): Layout {
   const heroIsOurs = !steamBusy && heroPick != null;
 
   const rows: OurRow[] = [];
-  let next = 0;
   let hero: OurRow | null = null;
+  const nativeQueueIndices: Record<number, number> = {};
+  let nativeUpNext: number[];
+  let upNextStart: number;
+
   if (heroIsOurs && heroPick) {
     hero = { ...heroPick, kind: "hero", queueIndex: 0 };
     rows.push(hero);
-    next = 1;
+    nativeUpNext = nativeQueue;
+    upNextStart = 1;
+  } else if (nativeQueue.length > 0) {
+    nativeQueueIndices[nativeQueue[0]] = 0;
+    nativeUpNext = nativeQueue.slice(1);
+    upNextStart = 1;
+  } else {
+    nativeUpNext = [];
+    upNextStart = 0;
   }
-  next += nativeQueue.length;
-  for (const r of running) {
-    if (hero && r.appid === hero.appid) continue;
-    rows.push({ ...r, kind: "running", queueIndex: next++ });
+
+  const ourUpNext = [
+    ...running
+      .filter((r) => !hero || r.appid !== hero.appid)
+      .map((r) => ({ ...r, kind: "running" as const })),
+    ...queued
+      .filter((q) => !hero || q.appid !== hero.appid)
+      .map((q) => ({ ...q, kind: "queued" as const })),
+  ];
+  const ourUpNextById = new Map(ourUpNext.map((r) => [r.appid, r]));
+  const validUpNext = new Set<number>([
+    ...nativeUpNext,
+    ...ourUpNext.map((r) => r.appid),
+  ]);
+
+  const upNextOrder: number[] = [];
+  const seen = new Set<number>();
+  for (const id of input.interleavedOrder ?? []) {
+    if (validUpNext.has(id) && !seen.has(id)) {
+      seen.add(id);
+      upNextOrder.push(id);
+    }
   }
-  for (const q of queued) {
-    if (hero && q.appid === hero.appid) continue;
-    rows.push({ ...q, kind: "queued", queueIndex: next++ });
+  for (const id of nativeUpNext) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      upNextOrder.push(id);
+    }
   }
+  for (const r of ourUpNext) {
+    if (!seen.has(r.appid)) {
+      seen.add(r.appid);
+      upNextOrder.push(r.appid);
+    }
+  }
+
+  upNextOrder.forEach((id, pos) => {
+    const queueIndex = upNextStart + pos;
+    const oursRow = ourUpNextById.get(id);
+    if (oursRow) {
+      rows.push({ ...oursRow, queueIndex });
+    } else {
+      nativeQueueIndices[id] = queueIndex;
+    }
+  });
   for (const p of paused) rows.push({ ...p, kind: "paused", queueIndex: -1 });
   for (const c of completed) {
     rows.push({ ...c, kind: "completed", queueIndex: -1 });
@@ -141,8 +200,50 @@ export function layout(input: FeedInput): Layout {
     hero,
     nativeShift: hero ? 1 : 0,
     nativeQueue,
+    steamBusy,
+    upNextStart,
+    upNextOrder,
+    nativeQueueIndices,
     suspended,
   };
+}
+
+/**
+ * Compute the new interleaved Up Next order after moving `appid` (Steam or
+ * Unifideck, including an Unscheduled item entering Up Next) to `targetIdx`.
+ */
+export function reorderInterleaved(
+  lay: Layout,
+  appid: number,
+  targetIdx: number,
+): number[] {
+  const rest = lay.upNextOrder.filter((id) => id !== appid);
+  if (targetIdx < lay.upNextStart) return rest;
+  const pos = Math.max(0, Math.min(targetIdx - lay.upNextStart, rest.length));
+  rest.splice(pos, 0, appid);
+  return rest;
+}
+
+/**
+ * Re-fill the slots occupied by `subsetOrder`'s items in `interleaved` with
+ * `subsetOrder` in its new relative order, leaving every other item in place.
+ * Used when Steam or our QAM reorders its own queue outside `SetQueueIndex`.
+ */
+export function applySlotOrder(
+  interleaved: readonly number[],
+  subsetOrder: readonly number[],
+): number[] {
+  if (interleaved.length === 0 || subsetOrder.length <= 1) {
+    return [...interleaved];
+  }
+  const subsetSet = new Set(subsetOrder);
+  const inInterleaved = subsetOrder.filter((id) => interleaved.includes(id));
+  let cursor = 0;
+  return interleaved.map((id) =>
+    subsetSet.has(id) && cursor < inInterleaved.length
+      ? inInterleaved[cursor++]
+      : id,
+  );
 }
 
 // ── rows ──────────────────────────────────────────────────
@@ -304,14 +405,14 @@ export function mergeItems(
 ): SteamDownloadItem[] {
   const ourIds = new Set(lay.rows.map((r) => r.appid));
   const native = (nativeItems ?? []).filter((i) => !ourIds.has(i.appid));
-  const shifted = lay.nativeShift
-    ? native.map((i) =>
-        i.queue_index >= 0
-          ? { ...i, queue_index: i.queue_index + lay.nativeShift }
-          : i,
-      )
-    : native;
-  return [...shifted, ...lay.rows.map((r) => steamItemOf(r, lay.suspended))];
+  const mapped = native.map((i) => {
+    if (i.queue_index < 0) return i;
+    const assigned = lay.nativeQueueIndices[i.appid];
+    const queue_index =
+      assigned !== undefined ? assigned : i.queue_index + lay.nativeShift;
+    return queue_index === i.queue_index ? i : { ...i, queue_index };
+  });
+  return [...mapped, ...lay.rows.map((r) => steamItemOf(r, lay.suspended))];
 }
 
 // ── hero ──────────────────────────────────────────────────

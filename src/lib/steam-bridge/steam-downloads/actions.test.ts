@@ -209,3 +209,50 @@ describe("pause all", () => {
     expect(routeDownloadsCall("EnableAllDownloads", [false, "7656"], ctx()).kind).toBe("native");
   });
 });
+
+describe("interleaved drag-and-drop and hero preemption", () => {
+  it("dragging a Steam row below Unifideck rows records the interleaved order", () => {
+    const onReorder = vi.fn();
+    const c = { ...ctx(), onReorder };
+    // Layout: 0=A (hero), 1=STEAM1, 2=STEAM2, 3=B, 4=C
+    const route = routeDownloadsCall("SetQueueIndex", [STEAM1, 4, "0"], c);
+    expect(route).toEqual({ kind: "native", args: [STEAM1, 1, "0"] });
+    expect(onReorder).toHaveBeenCalledWith([STEAM2, B, C, STEAM1]);
+  });
+
+  it("dragging a Steam row to Unscheduled (-1) does not clamp to 0", () => {
+    const onReorder = vi.fn();
+    const c = { ...ctx(), onReorder };
+    const route = routeDownloadsCall("SetQueueIndex", [STEAM1, -1, "0"], c);
+    expect(route).toEqual({ kind: "native", args: [STEAM1, -1, "0"] });
+    expect(onReorder).toHaveBeenCalledWith([STEAM2, B, C]);
+  });
+
+  it("dragging a Unifideck row above a Steam row updates interleaved order and backend index", async () => {
+    const onReorder = vi.fn();
+    const c = { ...ctx(), onReorder };
+    const r = await runOurs("SetQueueIndex", [C, 1, "0"], c);
+    expect(onReorder).toHaveBeenCalledWith([C, STEAM1, STEAM2, B]);
+    expect(r.move).toHaveBeenCalledWith(expect.objectContaining({ game_id: "3" }), 0);
+  });
+
+  it("starting a Unifideck row now while Steam owns the hero pauses Steam first", async () => {
+    const pauseNativeForHero = vi.fn();
+    const busyNative = {
+      items: [steamItem(STEAM1, { queue_index: 0, active: true })],
+      overview: steamOverview({ update_appid: STEAM1, paused: false }),
+    };
+    const busyQueue = queue({ queued: [ours("2")] });
+    const c: RouteContext = {
+      layout: layout(input(busyQueue, busyNative)),
+      queue: busyQueue,
+      rpc: rpc(),
+      pauseNativeForHero,
+    };
+    const route = routeDownloadsCall("ResumeAppUpdate", [B, "0"], c);
+    expect(route.kind).toBe("ours");
+    if (route.kind === "ours") await route.run();
+    expect(pauseNativeForHero).toHaveBeenCalledWith("0");
+    expect(c.rpc.resume).toHaveBeenCalledWith(expect.objectContaining({ game_id: "2" }), true);
+  });
+});

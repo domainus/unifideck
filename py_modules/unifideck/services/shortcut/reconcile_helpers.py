@@ -118,6 +118,28 @@ def build_appid_index(
     return appid_to_key
 
 
+def local_icon_path(candidate: Any) -> str:
+    """Return ``candidate`` only when it is a local PNG/JPG icon path.
+
+    Steam's ``shortcuts.vdf`` ``icon`` field only accepts local filesystem
+    paths (and Linux/macOS Steam CEF cannot render ``.ico`` files). Store
+    adapters often populate ``Game.icon_url`` with ``https://...`` URLs;
+    writing those into ``shortcuts.vdf`` breaks shortcut icons and clobbers
+    local grid icons on every sync.
+    """
+    if not isinstance(candidate, str):
+        return ""
+    cleaned = candidate.strip()
+    if not cleaned:
+        return ""
+    lower = cleaned.lower()
+    if lower.startswith(("http://", "https://", "data:", "file://")):
+        return ""
+    if lower.endswith(".ico"):
+        return ""
+    return cleaned
+
+
 def build_shortcut_entry(
     game: Any, app_id: int, launcher: str,
 ) -> dict[str, Any]:
@@ -133,7 +155,7 @@ def build_shortcut_entry(
         "AppName": game.title,
         "Exe": exe_quoted,
         "StartDir": start_dir,
-        "icon": game.icon_url or "",
+        "icon": local_icon_path(game.icon_url),
         "ShortcutPath": "",
         "LaunchOptions": with_store_defaults(full_id, full_id),
         "IsHidden": 0,

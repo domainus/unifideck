@@ -176,11 +176,14 @@ const NativeActionBinding: FC<Props> = ({ element, appId }) => {
     if (cloudUrl) bindStreamMenu(proxied, menu);
   }
 
+  const showProbe = onGamePage || "bShowingPlayBar" in element.props;
   return (
     <>
-      <ProbeForRow
-        syncInstallIcon={onDesktopPlayBar && action.intent.kind === "install"}
-      />
+      {showProbe && (
+        <ProbeForRow
+          syncInstallIcon={onDesktopPlayBar && action.intent.kind === "install"}
+        />
+      )}
       {cloudUrl && <style>{remotePlayTipCss()}</style>}
       {proxied
         ? cloneElement(element, {

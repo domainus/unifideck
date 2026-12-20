@@ -25,6 +25,7 @@ import { storeInfoStore } from "../../stores/store-info-store";
 import type { StoreId } from "../../types/api";
 import { STORE_VISUALS } from "../../types/store";
 import { TEXT_MIN, UI } from "../../lib/ui-colors";
+import { ReplaceImagesConfirmModal } from "../modals/ReplaceImagesConfirmModal";
 import { SteamGridDBKeyModal } from "../modals/SteamGridDBKeyModal";
 import { PanelSection, PanelSectionRow } from "../shared/QamSection";
 
@@ -259,6 +260,26 @@ export const SteamGridDBSection: FC = () => {
               {sync.isSyncing
                 ? t("steamGridDB.fetching")
                 : t("steamGridDB.fetchMissingNow")}
+            </ButtonItem>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              disabled={busy || sync.isSyncing || enabledStoreIds.length === 0}
+              onClick={() => {
+                const handle = showModal(
+                  <ReplaceImagesConfirmModal
+                    store={t("steamGridDB.sectionTitle")}
+                    onConfirm={() => {
+                      setFetchDone(false);
+                      void sync.syncImages(enabledStoreIds, { replace: true });
+                    }}
+                    closeModal={() => handle?.Close()}
+                  />,
+                );
+              }}
+            >
+              {t("storeConnections.replaceImages")}
             </ButtonItem>
           </PanelSectionRow>
           {showProgress && (

@@ -5,12 +5,14 @@
 import { describe, expect, it } from "vitest";
 import {
   STEAM_UPDATE_STATES,
+  applySlotOrder,
   installPercentOf,
   layout,
   mergeHistory,
   mergeItems,
   mergeOverview,
   ratesOf,
+  reorderInterleaved,
   stagesOf,
   stateOf,
   steamItemOf,
@@ -409,5 +411,73 @@ describe("installing files vs downloading data", () => {
     expect(installPercentOf({ ...running, disk_percent: null })).toBe(45);
     expect(installPercentOf({ ...running, disk_percent: undefined })).toBe(45);
     expect(installPercentOf({ ...running, disk_percent: 250 })).toBe(100);
+  });
+});
+
+describe("interleaved queue ordering", () => {
+  it("keeps Steam downloads below Unifideck downloads when interleavedOrder puts them there", () => {
+    const q = queue({
+      current: running,
+      active: [running],
+      queued: [ours("2"), ours("3")],
+    });
+    const nat = {
+      items: [steamItem(STEAM1, { queue_index: 0 }), steamItem(STEAM2, { queue_index: 1 })],
+      overview: steamOverview(),
+    };
+    const lay = layout({
+      ...input(q, nat),
+      interleavedOrder: [B, STEAM1, C, STEAM2],
+    });
+    expect(lay.upNextOrder).toEqual([B, STEAM1, C, STEAM2]);
+    expect(lay.nativeQueueIndices).toEqual({ [STEAM1]: 2, [STEAM2]: 4 });
+    expect(lay.rows.map((r) => [r.appid, r.kind, r.queueIndex])).toEqual([
+      [A, "hero", 0],
+      [B, "queued", 1],
+      [C, "queued", 3],
+    ]);
+    const merged = mergeItems(nat.items, lay);
+    const byIndex = [...merged]
+      .filter((i) => i.queue_index >= 0)
+      .sort((a, b) => a.queue_index - b.queue_index)
+      .map((i) => [i.appid, i.queue_index]);
+    expect(byIndex).toEqual([
+      [A, 0],
+      [B, 1],
+      [STEAM1, 2],
+      [C, 3],
+      [STEAM2, 4],
+    ]);
+  });
+
+  it("reorderInterleaved moves Steam or Unifideck rows cleanly across queues", () => {
+    const q = queue({
+      current: running,
+      active: [running],
+      queued: [ours("2"), ours("3")],
+    });
+    const nat = {
+      items: [steamItem(STEAM1, { queue_index: 0 })],
+      overview: steamOverview(),
+    };
+    const lay = layout(input(q, nat));
+    // Default Up Next: [STEAM1 (1), B (2), C (3)]
+    expect(lay.upNextOrder).toEqual([STEAM1, B, C]);
+    // Drag STEAM1 below C (index 3)
+    expect(reorderInterleaved(lay, STEAM1, 3)).toEqual([B, C, STEAM1]);
+    // Drag C above STEAM1 (index 1)
+    expect(reorderInterleaved(lay, C, 1)).toEqual([C, STEAM1, B]);
+    // Drag STEAM1 to Unscheduled (-1) removes it from Up Next
+    expect(reorderInterleaved(lay, STEAM1, -1)).toEqual([B, C]);
+  });
+
+  it("applySlotOrder preserves cross-queue interleaving when one side reorders", () => {
+    expect(applySlotOrder([B, STEAM1, C, STEAM2], [C, B])).toEqual([C, STEAM1, B, STEAM2]);
+    expect(applySlotOrder([B, STEAM1, C, STEAM2], [STEAM2, STEAM1])).toEqual([
+      B,
+      STEAM2,
+      C,
+      STEAM1,
+    ]);
   });
 });

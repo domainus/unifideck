@@ -151,4 +151,55 @@ describe("steam-enhanced-compat", () => {
     expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-trash");
     expect(STEAM_ENHANCED_COMPAT_CSS).toContain("var(--se-danger)");
   });
+
+  it("forwards clicks on Steam-Enhanced Downloads Completed Play icon/wrapper to the inner clickable button", () => {
+    const outer = document.createElement("div");
+    outer.className = "jikz7sYbM-k-";
+    outer.setAttribute("data-se-dl-action", "play");
+
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "se-dl-icon");
+    outer.appendChild(svg);
+
+    const inner = document.createElement("div");
+    const onClick = vi.fn();
+    (inner as unknown as Record<string, unknown>).__reactProps$test = {
+      onClick,
+    };
+    const clickSpy = vi.spyOn(inner, "click");
+    const label = document.createElement("span");
+    label.textContent = "Play";
+    inner.appendChild(label);
+    outer.appendChild(inner);
+    document.body.appendChild(outer);
+
+    // Clicking the prepended Play SVG icon forwards to inner.click()
+    const iconClick = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(iconClick, "target", { value: svg });
+    expect(handleSteamEnhancedClick(iconClick)).toBe(true);
+    expect(iconClick.defaultPrevented).toBe(true);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+
+    // Clicking the outer wrapper padding forwards to inner.click()
+    const padClick = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(padClick, "target", { value: outer });
+    expect(handleSteamEnhancedClick(padClick)).toBe(true);
+    expect(clickSpy).toHaveBeenCalledTimes(2);
+
+    // Clicking the inner text directly passes straight through (no double click)
+    const textClick = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(textClick, "target", { value: label });
+    expect(handleSteamEnhancedClick(textClick)).toBe(false);
+    expect(textClick.defaultPrevented).toBe(false);
+    expect(clickSpy).toHaveBeenCalledTimes(2);
+  });
 });

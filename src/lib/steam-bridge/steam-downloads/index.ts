@@ -26,6 +26,7 @@ import { installActionShim } from "./actions-shim";
 import { createHeroStoreChip } from "./hero-store-chip";
 import { confirmCancelDownload } from "../../../components/modals/cancel-download-confirm";
 import {
+  applySlotOrder,
   layout,
   mergeHistory,
   mergeItems,
@@ -35,6 +36,7 @@ import {
   type Layout,
 } from "./feed";
 import { RateHistory } from "./rate-history";
+import { createSteamEnhancedFeedBridge } from "./se-feed-bridge";
 import {
   findDownloadsStore,
   installStoreShim,
@@ -102,18 +104,71 @@ export function startSteamDownloads(): (() => void) | null {
   }
 
   const rates = new RateHistory();
+  const seBridge = createSteamEnhancedFeedBridge();
   let shim: StoreShim | null = null;
   let current: Layout | null = null;
+  let interleavedOrder: number[] = [];
+  let prevRawOurIds: number[] = [];
+  let prevRawNativeIds: number[] = [];
 
-  const input = (): FeedInput => ({
-    ours: downloadStore.getSnapshot().queue,
-    appIdOf,
-    native: shim?.native() ?? {},
-    samples: rates.samples,
-    peakBps: rates.peak,
-  });
+  const sameIds = (a: readonly number[], b: readonly number[]) =>
+    a.length === b.length && a.every((v, i) => v === b[i]);
+
+  const syncExternalSubOrders = (native: FeedInput["native"]) => {
+    const q = downloadStore.getSnapshot().queue;
+    const rawOurs = (q?.queued ?? [])
+      .filter((item) => item.status !== "paused")
+      .map(appIdOf)
+      .filter((id): id is number => id != null);
+    if (!sameIds(rawOurs, prevRawOurIds)) {
+      if (prevRawOurIds.length > 0 && interleavedOrder.length > 0) {
+        interleavedOrder = applySlotOrder(interleavedOrder, rawOurs);
+      }
+      prevRawOurIds = rawOurs;
+    }
+    const ourSet = new Set(rawOurs);
+    const rawNative = (native.items ?? [])
+      .filter(
+        (i) => !ourSet.has(i.appid) && i.queue_index >= 0 && !i.deferred_time,
+      )
+      .sort((a, b) => a.queue_index - b.queue_index)
+      .map((i) => i.appid);
+    if (!sameIds(rawNative, prevRawNativeIds)) {
+      if (prevRawNativeIds.length > 0 && interleavedOrder.length > 0) {
+        interleavedOrder = applySlotOrder(interleavedOrder, rawNative);
+      }
+      prevRawNativeIds = rawNative;
+    }
+  };
+
+  // Capture Steam's raw EnableAllDownloads before wrapping so we can pause
+  // Steam alone when a user clicks "Download Now" on one of our rows while
+  // Steam owns the hero.
+  const nativeEnableAll =
+    typeof downloads.EnableAllDownloads === "function"
+      ? (
+          downloads.EnableAllDownloads as (
+            enable: boolean,
+            client?: unknown,
+          ) => unknown
+        ).bind(downloads)
+      : null;
+
+  const input = (nativeOverride?: FeedInput["native"]): FeedInput => {
+    const native = nativeOverride ?? shim?.native() ?? {};
+    syncExternalSubOrders(native);
+    return {
+      ours: downloadStore.getSnapshot().queue,
+      appIdOf,
+      native,
+      samples: rates.samples,
+      peakBps: rates.peak,
+      interleavedOrder,
+    };
+  };
   const layoutNow = (): Layout => {
     current = layout(input());
+    interleavedOrder = current.upNextOrder;
     return current;
   };
 
@@ -123,12 +178,14 @@ export function startSteamDownloads(): (() => void) | null {
       mergeOverview(native, layoutFor({ overview: native }), rates.peak),
     history: (native) =>
       mergeHistory(native, layoutFor({ history: native }), rates.samples),
+    onMerged: (items, overview) => seBridge.sync(items, overview),
   });
 
   /** Layout as if Steam had just written `fresh`. */
   function layoutFor(fresh: FeedInput["native"]): Layout {
-    const base = input();
-    current = layout({ ...base, native: { ...base.native, ...fresh } });
+    const mergedNative = { ...(shim?.native() ?? {}), ...fresh };
+    current = layout(input(mergedNative));
+    interleavedOrder = current.upNextOrder;
     return current;
   }
 
@@ -163,6 +220,17 @@ export function startSteamDownloads(): (() => void) | null {
     queue: downloadStore.getSnapshot().queue,
     rpc: downloadRpc,
     confirmCancel: confirmCancelDownload,
+    onReorder: (nextOrder) => {
+      interleavedOrder = nextOrder;
+      shim?.refresh();
+    },
+    pauseNativeForHero: (client) => {
+      try {
+        nativeEnableAll?.(false, client);
+      } catch (e) {
+        console.warn("[Unifideck SteamDownloads] pause native hero failed:", e);
+      }
+    },
   }));
 
   active = true;
@@ -187,6 +255,7 @@ export function startSteamDownloads(): (() => void) | null {
     if (timer) clearTimeout(timer);
     unsubscribe();
     unwrapActions();
+    seBridge.dispose();
     shim?.dispose();
     shim = null;
   };

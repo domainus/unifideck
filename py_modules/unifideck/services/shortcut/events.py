@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -48,22 +49,56 @@ def _is_stale_run(kwargs: dict[str, Any], current: int | None) -> bool:
     return incoming != current
 
 
+def _heal_one_grid_icon(path: Path, grid_dir: str) -> bool:
+    """Convert one ``*_icon.ico`` or misnamed ``*_icon.jpg`` to ``*_icon.png``."""
+    from unifideck.services.artwork.fetcher import _mirror_icon_to_librarycache
+    from unifideck.services.artwork.ico_convert import (
+        ICO_MAGIC,
+        PNG_SIGNATURE,
+        ico_to_png,
+    )
+
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return False
+    is_ico = path.suffix.lower() == ".ico" or raw.startswith(ICO_MAGIC)
+    is_png_as_jpg = path.suffix.lower() == ".jpg" and raw.startswith(PNG_SIGNATURE)
+    if not is_ico and not is_png_as_jpg:
+        return False
+    png_bytes = ico_to_png(raw) if is_ico else raw
+    if png_bytes is None:
+        return False
+    target = path.with_suffix(".png")
+    try:
+        target.write_bytes(png_bytes)
+        if path != target:
+            path.unlink(missing_ok=True)
+        stem_id = target.name.removesuffix("_icon.png")
+        if stem_id.isdigit():
+            _mirror_icon_to_librarycache(grid_dir, int(stem_id), "_icon.png", png_bytes)
+        return True
+    except OSError:
+        logger.debug("[ShortcutService] icon heal failed for %s", path)
+        return False
+
+
+def _heal_grid_ico_files(grid_dir: str) -> int:
+    """Convert any ``*_icon.ico`` or misnamed ICO/PNG ``*_icon.jpg`` to ``*_icon.png``."""
+    base = Path(grid_dir)
+    if not base.is_dir():
+        return 0
+    candidates = list(base.glob("*_icon.ico")) + list(base.glob("*_icon.jpg"))
+    return sum(1 for p in candidates if _heal_one_grid_icon(p, grid_dir))
+
+
 def _find_icon_for_appid(grid_dir: str, appid: int) -> str:
     """Return the absolute icon path Steam's grid dir holds for ``appid``.
 
-    Tries the two extensions SteamGridDB exports use, in order.
-    Returns ``""`` when no file is found — caller treats empty
-    as "no update needed".
+    Only returns formats Steam's CEF client can render (PNG, then JPG).
     """
-    # NOT the same conversion as ``core.compat_bridge.to_unsigned``, despite
-    # looking like it — do not fold the two together. That one is a pure
-    # signed→unsigned reinterpretation; this one additionally *forces* the
-    # high bit, which is the invariant ``games_map.py`` establishes when it
-    # generates an appid (``crc32(key) | 0x80000000``). Steam names grid
-    # files with that form, so the OR is what makes the filename right even
-    # if a caller ever hands us an id from another source.
     unsigned = (appid & 0xFFFFFFFF) | 0x80000000
-    for ext in (".png", ".ico", ".jpg"):
+    for ext in (".png", ".jpg"):
         candidate = Path(grid_dir) / f"{unsigned}_icon{ext}"
         if candidate.exists():
             return str(candidate)
@@ -75,14 +110,10 @@ def _apply_icon_updates(
 ) -> int:
     """Walk *our* shortcuts and update each entry's ``icon`` field in place.
 
-    Returns the count of entries actually mutated (skips entries
-    whose ``icon`` field already points at the on-disk file).
-
-    Foreign entries are skipped. ``grid/`` is shared with every other
-    non-Steam tool on the device, so a file named for a foreign
-    shortcut's appid is *their* artwork — pointing that entry's ``icon``
-    at our resolved path rewrites a tile we do not own.
+    Replaces stale ``http(s)://`` URLs or ``.ico`` paths with the on-disk
+    PNG/JPG grid icon (or ``""`` when no valid local icon exists).
     """
+    from .reconcile_helpers import local_icon_path
     from .write_guard import is_ours
 
     updated = 0
@@ -93,10 +124,14 @@ def _apply_icon_updates(
         if not isinstance(appid, int):
             continue
         icon_path = _find_icon_for_appid(grid_dir, appid)
-        if not icon_path or entry.get("icon", "") == icon_path:
-            continue
-        entry["icon"] = icon_path
-        updated += 1
+        current = entry.get("icon", "")
+        if icon_path:
+            if current != icon_path:
+                entry["icon"] = icon_path
+                updated += 1
+        elif current and not local_icon_path(current):
+            entry["icon"] = ""
+            updated += 1
     return updated
 
 
@@ -125,6 +160,9 @@ async def _update_icons_from_grid(svc: Any) -> int:
         return 0
 
     grid_dir = str(Path(shortcuts_path).parent / "grid")
+    healed = await asyncio.to_thread(_heal_grid_ico_files, grid_dir)
+    if healed > 0:
+        logger.info("[ShortcutService] converted %d .ico/misnamed grid icons to PNG", healed)
     try:
         from unifideck.services.shortcut.persistence import (
             read_vdf,

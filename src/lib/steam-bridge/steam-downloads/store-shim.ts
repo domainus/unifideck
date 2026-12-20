@@ -82,6 +82,11 @@ export interface Merger {
   history(
     native: SteamHistorySample[] | undefined,
   ): SteamHistorySample[] | undefined;
+  /** Called after local merged items/overview are written to Steam's store. */
+  onMerged?(
+    items: SteamDownloadItem[] | undefined,
+    overview: SteamDownloadOverview | undefined,
+  ): void;
 }
 
 export interface StoreShim {
@@ -113,6 +118,19 @@ export function installStoreShim(
   const merge = (field: keyof Merger, value: unknown): unknown =>
     (merger[field] as (v: unknown) => unknown)(value);
 
+  const mergedCache: {
+    items?: SteamDownloadItem[];
+    overview?: SteamDownloadOverview;
+  } = {};
+
+  const notifyMerged = () => {
+    try {
+      merger.onMerged?.(mergedCache.items, mergedCache.overview);
+    } catch (e) {
+      console.warn("[Unifideck SteamDownloads] onMerged failed:", e);
+    }
+  };
+
   for (const [mapKey, field, nativeKey] of MAPS) {
     const map = store[mapKey] as unknown as Record<string, unknown>;
     (native as Record<string, unknown>)[nativeKey] = (
@@ -131,6 +149,13 @@ export function installStoreShim(
           } catch (e) {
             console.error("[Unifideck SteamDownloads] merge failed:", e);
           }
+          if (field === "items") {
+            mergedCache.items = merged as SteamDownloadItem[] | undefined;
+            notifyMerged();
+          } else if (field === "overview") {
+            mergedCache.overview = merged as SteamDownloadOverview | undefined;
+            notifyMerged();
+          }
           return original.call(this, key, merged);
         };
       }),
@@ -144,8 +169,15 @@ export function installStoreShim(
       const set = originals[mapKey];
       const value = (native as Record<string, unknown>)[nativeKey];
       if (!set || value === undefined) continue;
-      set.call(store[mapKey], LOCAL_CLIENT, pick(field, value));
+      const next = pick(field, value);
+      if (field === "items") {
+        mergedCache.items = next as SteamDownloadItem[] | undefined;
+      } else if (field === "overview") {
+        mergedCache.overview = next as SteamDownloadOverview | undefined;
+      }
+      set.call(store[mapKey], LOCAL_CLIENT, next);
     }
+    notifyMerged();
     try {
       store.m_fnCallbackDownloadItemsChanged?.Dispatch(true);
     } catch (e) {
