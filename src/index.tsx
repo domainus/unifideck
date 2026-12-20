@@ -35,6 +35,7 @@ import { startCollectionManager } from "./lib/steam-bridge/collection-manager";
 import { startOverviewEnrichment } from "./lib/steam-bridge/overview-enrichment";
 import { startTileStoreBadgePatch } from "./lib/steam-bridge/tile-store-badge-patch";
 import { startSteamEnhancedCompat } from "./lib/steam-bridge/steam-enhanced-compat";
+import { startBackgroundSyncHud } from "./lib/steam-bridge/background-sync-hud";
 import { applyAppContextMenuPatch } from "./lib/steam-bridge/app-context-menu-patch";
 import { applyBattlenetLaunchPicker } from "./lib/steam-bridge/battlenet-launch-picker";
 import { startStoreOwnershipRibbon } from "./lib/steam-bridge/store-ownership-ribbon";
@@ -186,6 +187,11 @@ export default definePlugin(() => {
     console.error("[Unifideck] Steam downloads integration start failed:", e);
   }
   syncStore.start();
+  try {
+    handles.backgroundSyncHud = startBackgroundSyncHud();
+  } catch (e) {
+    console.error("[Unifideck] background sync HUD start failed:", e);
+  }
   // Boot-time event listener — handles STORE_ERROR, LAUNCHER_STAGE,
   // and STORE_AUTH_COMPLETE events independently of QAM mount.
   try {

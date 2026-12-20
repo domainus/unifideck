@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const callMock = vi.fn().mockResolvedValue({ ok: true });
+const notifyCancelRequestedMock = vi.fn();
+const listeners = new Set<() => void>();
+let snapshot = {
+  progress: null as Record<string, unknown> | null,
+  isSyncing: false,
+  isCancelling: false,
+  failedStores: [] as string[],
+};
+
+vi.mock("@decky/api", () => ({
+  call: (...args: unknown[]) => callMock(...args),
+}));
+
+vi.mock("i18next", () => ({
+  default: {
+    t: (key: string, opts?: Record<string, unknown> | string) => {
+      if (key === "librarySync.artworkDownloaded" && typeof opts === "object") {
+        return `Artwork: ${opts.synced}/${opts.total}`;
+      }
+      if (key === "sync.downloadingArtwork" && typeof opts === "object") {
+        return `Downloading artwork: ${opts.game}`;
+      }
+      if (key === "steamGridDB.fetching") return "Fetching missing artwork…";
+      if (key === "sync.completed") return "Sync complete";
+      if (key === "steamGridDB.cancelFetch") return "Cancel Artwork Fetch";
+      return typeof opts === "string" ? opts : key;
+    },
+  },
+}));
+
+vi.mock("../../stores/sync-store", () => ({
+  syncStore: {
+    getSnapshot: () => snapshot,
+    subscribe: (fn: () => void) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    notifyCancelRequested: () => notifyCancelRequestedMock(),
+  },
+}));
+
+import { buildHudViewModel, startBackgroundSyncHud } from "./background-sync-hud";
+
+function emitSnapshot(next: typeof snapshot) {
+  snapshot = next;
+  for (const fn of listeners) fn();
+}
+
+describe("background-sync-hud", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    callMock.mockClear();
+    notifyCancelRequestedMock.mockClear();
+    listeners.clear();
+    document.body.innerHTML = "";
+    document.head.innerHTML = "";
+    snapshot = {
+      progress: null,
+      isSyncing: false,
+      isCancelling: false,
+      failedStores: [],
+    };
+    (window as unknown as Record<string, unknown>).MILLENNIUM_API = {};
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (window as unknown as Record<string, unknown>).MILLENNIUM_API;
+  });
+
+  it("shows live artwork progress on the desktop window and hides after completion", () => {
+    const stop = startBackgroundSyncHud();
+    expect(document.getElementById("unifideck-bg-sync-hud")).toBeNull();
+
+    emitSnapshot({
+      isSyncing: true,
+      isCancelling: false,
+      failedStores: [],
+      progress: {
+        status: "artwork",
+        artwork_synced: 12,
+        artwork_total: 40,
+        progress_percent: 30,
+        current_game: {
+          label: "sync.downloadingArtwork",
+          values: { game: "Shenmue 3" },
+        },
+      },
+    });
+
+    const hud = document.getElementById("unifideck-bg-sync-hud");
+    expect(hud).not.toBeNull();
+    expect(hud?.getAttribute("data-state")).toBe("active");
+    expect(hud?.querySelector(".ud-hud-label")?.textContent).toBe("Downloading artwork: Shenmue 3");
+    expect(hud?.querySelector(".ud-hud-counter")?.textContent).toBe("Artwork: 12/40");
+    expect(hud?.querySelector(".ud-hud-pct")?.textContent).toBe("30%");
+
+    emitSnapshot({
+      isSyncing: false,
+      isCancelling: false,
+      failedStores: [],
+      progress: {
+        status: "complete",
+        artwork_synced: 40,
+        artwork_total: 40,
+        progress_percent: 100,
+      },
+    });
+    expect(document.getElementById("unifideck-bg-sync-hud")?.getAttribute("data-state")).toBe(
+      "done",
+    );
+
+    vi.advanceTimersByTime(4500);
+    expect(document.getElementById("unifideck-bg-sync-hud")).toBeNull();
+    stop();
+  });
+
+  it("cancels an active background sync when the × button is clicked", () => {
+    const stop = startBackgroundSyncHud();
+    emitSnapshot({
+      isSyncing: true,
+      isCancelling: false,
+      failedStores: [],
+      progress: { status: "artwork", artwork_synced: 5, artwork_total: 20 },
+    });
+
+    const btn = document.querySelector<HTMLButtonElement>("#unifideck-bg-sync-hud .ud-hud-cancel");
+    btn?.click();
+    expect(notifyCancelRequestedMock).toHaveBeenCalledTimes(1);
+    expect(callMock).toHaveBeenCalledWith("cancel_sync");
+    stop();
+  });
+
+  it("shows an immediate starting indicator even before progress leaves terminal status", () => {
+    const vm = buildHudViewModel(
+      {
+        isSyncing: true,
+        isCancelling: false,
+        failedStores: [],
+        progress: { status: "complete" } as never,
+      },
+      false,
+    );
+    expect(vm.visible).toBe(true);
+    expect(vm.label).toBe("Fetching missing artwork…");
+    expect(vm.barWidthPct).toBe(14);
+  });
+});
