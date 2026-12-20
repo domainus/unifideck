@@ -237,6 +237,12 @@ class AuthOrchestrator:
             url=url,
         )
 
+    @property
+    def is_running(self) -> bool:
+        """True while a background auth task is still active."""
+        task = self._bg_task
+        return task is not None and not task.done()
+
     def cancel_background(self) -> bool:
         """Cancel the in-flight background auth task if any.
         Used by logout() to stop a stale monitor when the user

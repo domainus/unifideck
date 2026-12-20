@@ -35,7 +35,6 @@ until the user revokes it there.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -46,6 +45,7 @@ from unifideck.auth.orchestrator import AuthOrchestrator
 from unifideck.core.types import AuthResult, Events, Result
 from unifideck.event_bus.event_bus import EventBus
 from unifideck.security import audit_auth_flow
+from unifideck.stores.shared.browser_auth_rebuild import steer_auth_tab
 
 from .butlerd import ButlerDaemon, ButlerdError
 
@@ -213,19 +213,13 @@ class ItchAuthFlow:
 
     async def _steer(self) -> None:
         """Send a signed-in tab that is not on the key page to the key page."""
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + _STEER_DEADLINE_S
-        steered = 0
-        while steered < _STEER_MAX and loop.time() < deadline:
-            await asyncio.sleep(_STEER_POLL_S)
-            edge = self._edge()
-            if edge is None:
-                return
-            with contextlib.suppress(Exception):
-                # list_targets is a blocking urllib probe (1 s timeout).
-                targets = await asyncio.to_thread(edge.list_targets)
-                pages = [t for t in targets if t.get("type") == "page"]
-                if pages and should_steer(str(pages[0].get("url") or "")):
-                    steered += 1
-                    logger.info("[itch] signed in; opening the API-keys page")
-                    await edge.navigate_tab(API_KEYS_URL)
+        await steer_auth_tab(
+            self._edge,
+            should_steer,
+            API_KEYS_URL,
+            log_prefix="[itch]",
+            poll_seconds=_STEER_POLL_S,
+            max_steers=_STEER_MAX,
+            deadline_seconds=_STEER_DEADLINE_S,
+            is_active=lambda: bool(getattr(self._orch, "is_running", True)),
+        )

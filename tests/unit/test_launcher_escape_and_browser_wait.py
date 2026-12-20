@@ -58,6 +58,34 @@ def test_the_container_escape_carries_the_app_identity(
     assert "--alongside-steam" in options
 
 
+def test_millennium_venv_reexec_prefers_sibling_venv_python(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """Millennium layout ``<runtime>/app/bin/unifideck-launcher`` re-execs on ``../venv/bin/python``."""
+    launcher = _load_launcher(monkeypatch)
+    fake_script = tmp_path / "app" / "bin" / "unifideck-launcher"
+    fake_script.parent.mkdir(parents=True)
+    fake_script.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+    venv_py = tmp_path / "venv" / "bin" / "python"
+    venv_py.parent.mkdir(parents=True)
+    venv_py.write_text("#!/bin/sh\n", encoding="utf-8")
+    venv_py.chmod(0o755)
+
+    calls: list[tuple[str, list[str]]] = []
+    monkeypatch.setattr(launcher, "__file__", str(fake_script))
+    monkeypatch.delenv(launcher._REEXEC_GUARD_ENV, raising=False)
+    monkeypatch.setattr(
+        os, "execve", lambda path, argv, env: calls.append((path, argv)),
+    )
+
+    launcher._reexec_on_millennium_venv()
+
+    assert len(calls) == 1
+    assert calls[0][0] == str(venv_py)
+    assert calls[0][1][0] == str(venv_py)
+    assert calls[0][1][1] == str(fake_script)
+
+
 class _Browser:
     def __init__(self, proc: Any) -> None:
         self.process = proc

@@ -226,3 +226,56 @@ def test_launch_desktop_auth_browser_uses_shared_browser(
         "success": False,
         "error": "edge_not_installed",
     }
+
+
+def test_read_desktop_launch_url_storefront_fallback_and_override(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """Storefront desktop launch uses ``storefront_url`` and honors one-time targets."""
+    import unifideck.core.store_urls as store_urls
+
+    override_file = tmp_path / "storefront_target_itch.url"
+    monkeypatch.setattr(
+        store_urls,
+        "storefront_target_path",
+        lambda store: tmp_path / f"storefront_target_{store}.url",
+    )
+
+    assert daemon._read_desktop_launch_url("dlsite", "storefront") == (
+        "https://www.dlsite.com/home/"
+    )
+    assert daemon._read_desktop_launch_url("gog", "storefront") == (
+        "https://www.gog.com/"
+    )
+
+    override_file.write_text("https://itch.io/my-purchases/bundles\n", encoding="utf-8")
+    assert daemon._read_desktop_launch_url("itch", "storefront") == (
+        "https://itch.io/my-purchases/bundles"
+    )
+    # One-time target is consumed; next call falls back to the landing URL.
+    assert not override_file.exists()
+    assert daemon._read_desktop_launch_url("itch", "storefront") == "https://itch.io/"
+
+    with pytest.raises(ValueError, match="Storefront URL not found"):
+        daemon._read_desktop_launch_url("unknown_store", "storefront")
+
+
+def test_resolve_desktop_browser_handles_missing_microsoft_store() -> None:
+    """``_resolve_desktop_browser`` never raises KeyError if microsoft is absent."""
+
+    class _RaisingRegistry:
+        def get(self, name: str) -> object:
+            raise KeyError(name)
+
+    class _NoneStoreRegistry:
+        def get_store(self, _name: str) -> object | None:
+            return None
+
+    class _PluginRaising:
+        registry = _RaisingRegistry()
+
+    class _PluginNone:
+        registry = _NoneStoreRegistry()
+
+    assert daemon._resolve_desktop_browser(_PluginRaising()) is not None
+    assert daemon._resolve_desktop_browser(_PluginNone()) is not None

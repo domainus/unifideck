@@ -159,3 +159,32 @@ def test_launch_auth_windowed_on_macos(
     assert "--start-fullscreen" not in captured["args"]
     assert "--window-size=1100,820" in captured["args"]
     assert not any(a.startswith("--ozone-platform=") for a in captured["args"])
+
+
+def test_launch_browser_game_strips_ozone_flag_on_macos(
+    captured: dict[str, Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """macOS browser-game launches must not pass Linux ``--ozone-platform=x11``."""
+    monkeypatch.setattr(launch_mod.sys, "platform", "darwin")
+    monkeypatch.setattr(launch_mod, "clean_env", dict)
+    assert launch_mod.launch_browser_game(_FakeBrowser(), _URL, kind="stream") is True
+    assert not any(a.startswith("--ozone-platform=") for a in captured["args"])
+
+
+def test_clean_env_skips_linux_session_probing_on_macos(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``clean_env`` on macOS must not inject Linux ``DISPLAY=:0`` or ``/run/user``."""
+    from unifideck.auth.edge_browser import env as env_mod
+
+    monkeypatch.setattr(env_mod.sys, "platform", "darwin")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    monkeypatch.setattr(
+        env_mod,
+        "_detect_session_env",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("Linux probe ran on darwin")),
+    )
+    cleaned = env_mod.clean_env()
+    assert "DISPLAY" not in cleaned
+    assert "XDG_RUNTIME_DIR" not in cleaned
