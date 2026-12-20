@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import shlex
+import sys
 from pathlib import Path
 
 #: The build's own manifest; its ``<runtime><launcher>`` entries name the game exe.
@@ -40,7 +41,7 @@ def resolve_case_insensitive(root: Path, relative: str) -> Path | None:
         if not part:
             continue
         exact = current / part
-        if exact.exists():
+        if sys.platform != "darwin" and exact.exists():
             current = exact
             continue
         try:

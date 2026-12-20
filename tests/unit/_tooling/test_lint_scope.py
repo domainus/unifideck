@@ -128,7 +128,7 @@ def _known_flake8_options() -> set[str]:
     (snake). On normalise tout en kebab pour la comparaison.
     """
     res = subprocess.run(
-        ["flake8", "--help"],
+        [sys.executable, "-m", "flake8", "--help"],
         capture_output=True,
         text=True,
         check=True,

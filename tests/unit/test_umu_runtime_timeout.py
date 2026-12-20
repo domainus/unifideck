@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import os
 
+import shutil
 import pytest
 
 from unifideck.launcher.proton.infrastructure import umu_runtime as ur
@@ -67,7 +68,7 @@ async def test_run_umu_timeout_rc_is_not_recoverable(tmp_path):
 
 async def test_run_umu_completes_normally_within_timeout():
     """A fast, clean process returns its real rc, not the sentinel."""
-    rc = await ur.run_umu_with_retry(["/bin/true"], timeout=30)
+    rc = await ur.run_umu_with_retry([shutil.which("true") or "/bin/true"], timeout=30)
     assert rc == 0
 
 

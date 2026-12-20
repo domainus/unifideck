@@ -228,6 +228,7 @@ def _gone(pid: int) -> bool:
     return False
 
 
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="Inspects Linux /proc/<pid>/environ")
 async def test_standin_runs_while_the_game_plays_and_stops_without_a_session_teardown(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -255,6 +256,7 @@ async def test_standin_runs_while_the_game_plays_and_stops_without_a_session_tea
     assert not term_file.exists(), "the stand-in's umu was sent SIGTERM"
 
 
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="Inspects Linux /proc/<pid>/environ")
 async def test_a_umu_run_that_never_returns_is_ended_as_a_last_resort(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -348,6 +350,7 @@ def test_an_origin_sdk_shipped_as_a_library_gets_the_standin_too(home: Path) -> 
     assert standin.wants_standin("Origin.OFR.50.2", exe) is False
 
 
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="Inspects Linux /proc/<pid>/environ")
 async def test_a_standin_the_game_started_itself_is_ended_when_the_game_quits(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

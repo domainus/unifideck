@@ -117,6 +117,8 @@ def wants_standin(game_id: str, exe: Path) -> bool:
 
 def prefix_pids(exe_name: str, prefix: Path) -> list[int]:
     """Processes of this prefix running ``exe_name`` (Wine shows a Windows path)."""
+    if not os.path.isdir("/proc"):
+        return []
     wanted = exe_name.lower()
     exact = f"WINEPREFIX={prefix}".encode()
     found = []

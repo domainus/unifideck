@@ -26,9 +26,12 @@ import contextlib
 import ctypes
 import ctypes.util
 import errno
+import fcntl
 import json
 import logging
 import os
+import platform
+import struct
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -42,10 +45,25 @@ MIN_RESERVE_BYTES = 256 * 1024 * 1024
 PREFIX = ".unifideck-reserved-"
 
 
+_MACOS_F_PREALLOCATE = 42
+_MACOS_F_ALLOCATEALL = 0x00000004
+_MACOS_F_PEOFPOSMODE = 3
+
+
 def _fallocate(fd: int, length: int) -> None:
-    """``fallocate(fd, 0, 0, length)``; raises OSError, never writes zeros."""
+    """Reserve ``length`` bytes without writing zeros; raises OSError."""
+    if platform.system() == "Darwin":
+        # macOS APFS/HFS+ zero-write preallocation via fcntl(F_PREALLOCATE).
+        # struct fstore { uint32_t fst_flags; int32_t fst_posmode;
+        #                 off_t fst_offset; off_t fst_length; off_t fst_bytesalloc; }
+        fstore = struct.pack("Iiqqq", _MACOS_F_ALLOCATEALL, _MACOS_F_PEOFPOSMODE, 0, length, 0)
+        fcntl.fcntl(fd, _MACOS_F_PREALLOCATE, fstore)
+        os.ftruncate(fd, length)
+        return
     libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6", use_errno=True)
-    fn = libc.fallocate
+    fn = getattr(libc, "fallocate", None)
+    if fn is None:
+        raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS))
     fn.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_longlong, ctypes.c_longlong]
     fn.restype = ctypes.c_int
     if fn(fd, 0, 0, length) != 0:

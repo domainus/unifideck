@@ -29,6 +29,7 @@ import json
 import logging
 import os
 import re
+import sys
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -107,10 +108,12 @@ def match_ledger_case(install: Path) -> int:
     renamed = 0
     for relative in files:
         wanted = install / relative
-        if wanted.exists() or not wanted.parent.is_dir():
+        if not wanted.parent.is_dir():
+            continue
+        if sys.platform != "darwin" and wanted.exists():
             continue
         found = next((c for c in wanted.parent.iterdir() if c.name.lower() == wanted.name.lower()), None)
-        if found is None or not found.is_file():
+        if found is None or found.name == wanted.name or not found.is_file():
             continue
         try:
             found.rename(wanted)

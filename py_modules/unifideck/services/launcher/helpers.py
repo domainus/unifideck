@@ -20,6 +20,7 @@ import contextlib
 import functools
 import logging
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -120,9 +121,14 @@ def _running_interpreter() -> str:
     ``sys.executable`` was observed empty in a real Steam launch (the
     launcher had been re-exec'd as a bare ``python3``), and exec'ing ``""``
     crashed every GOG DOSBox launch. ``/proc/self/exe`` is the same
-    interpreter and needs no PATH.
+    interpreter on Linux; fall back to ``shutil.which("python3")`` on OSes
+    without ``/proc``.
     """
-    return sys.executable or os.path.realpath("/proc/self/exe")
+    if sys.executable:
+        return sys.executable
+    if os.path.exists("/proc/self/exe"):
+        return os.path.realpath("/proc/self/exe")
+    return shutil.which("python3") or "/usr/bin/python3"
 
 
 def build_native_argv(

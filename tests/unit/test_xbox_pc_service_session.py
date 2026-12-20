@@ -41,7 +41,7 @@ _HANGS = "import time\nwhile True: time.sleep(0.1)\n"
 
 @pytest.fixture
 def runtime_dir(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
-    path = Path(tempfile.mkdtemp(prefix="xpcs"))
+    path = Path(tempfile.mkdtemp(prefix="xpcs", dir="/tmp" if Path("/tmp").is_dir() else None))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(path))
     yield path
     shutil.rmtree(path, ignore_errors=True)
