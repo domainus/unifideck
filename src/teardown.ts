@@ -36,6 +36,7 @@ export interface TeardownHandles {
   overviewEnrichment?: (() => void) | null;
   tileStoreBadgePatch?: (() => void) | null;
   steamEnhancedCompat?: (() => void) | null;
+  backgroundSyncHud?: (() => void) | null;
   appContextMenuPatch?: { unpatch: () => void } | null;
   battlenetLaunchPicker?: { unpatch: () => void } | null;
   storeOwnershipRibbon?: (() => void) | null;
@@ -80,6 +81,7 @@ const DISPOSERS: Record<keyof TeardownHandles, (h: TeardownHandles) => void> = {
   // Unregisters from Steam's store-browser callback list and the router
   // history; a leak here would keep drawing ribbons after unload.
   storeOwnershipRibbon: (h) => h.storeOwnershipRibbon?.(),
+  backgroundSyncHud: (h) => h.backgroundSyncHud?.(),
   steamEnhancedCompat: (h) => h.steamEnhancedCompat?.(),
   tileStoreBadgePatch: (h) => h.tileStoreBadgePatch?.(),
   appContextMenuPatch: (h) => h.appContextMenuPatch?.unpatch(),
