@@ -96,3 +96,58 @@ def build_launch_index(
         if full_id:
             launch_to_key[full_id] = vdf_key
     return launch_to_key
+
+
+def build_appid_index(
+    shortcuts_dict: dict[str, Any], launcher_path: str = "",
+) -> dict[int, str]:
+    """Map Steam ``appid`` → VDF ordinal key for *our* shortcuts in O(N)."""
+    from .write_guard import is_ours
+
+    appid_to_key: dict[int, str] = {}
+    for vdf_key, entry in shortcuts_dict.items():
+        if not isinstance(entry, dict):
+            continue
+        aid = entry.get("appid")
+        if (
+            isinstance(aid, int)
+            and aid not in appid_to_key
+            and is_ours(entry, launcher_path)
+        ):
+            appid_to_key[aid] = vdf_key
+    return appid_to_key
+
+
+def build_shortcut_entry(
+    game: Any, app_id: int, launcher: str,
+) -> dict[str, Any]:
+    """Construct a shortcuts.vdf entry dict for ``game``."""
+    from .games_map import UNIFIDECK_TAG
+    from .launch_options import with_store_defaults
+
+    exe_quoted = f'"{launcher}"' if launcher else '""'
+    start_dir = f'"{game.install_path}"' if game.install_path else '""'
+    full_id = f"{game.store}:{game.store_game_id}"
+    return {
+        "appid": app_id,
+        "AppName": game.title,
+        "Exe": exe_quoted,
+        "StartDir": start_dir,
+        "icon": game.icon_url or "",
+        "ShortcutPath": "",
+        "LaunchOptions": with_store_defaults(full_id, full_id),
+        "IsHidden": 0,
+        "AllowDesktopConfig": 1,
+        "AllowOverlay": 1,
+        "OpenVR": 0,
+        "Devkit": 0,
+        "DevkitGameID": "",
+        "DevkitOverrideAppID": 0,
+        "LastPlayTime": 0,
+        "FlatpakAppID": "",
+        "tags": {
+            "0": UNIFIDECK_TAG,
+            "1": game.store,
+            "2": "" if game.installed else "Not Installed",
+        },
+    }

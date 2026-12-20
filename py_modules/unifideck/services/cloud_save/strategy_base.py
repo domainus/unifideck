@@ -173,7 +173,9 @@ class CloudSaveStrategy(ABC):
         # Snapshot whatever's there before we pull — a bad/destructive
         # download must always be recoverable from a local backup.
         from unifideck.services.cloud_save import safety
-        safety.snapshot_backup(local_dir, self.store_id, game_id)
+        await asyncio.to_thread(
+            safety.snapshot_backup, local_dir, self.store_id, game_id,
+        )
         before = await asyncio.to_thread(fingerprint, local_dir)
         ok = await self._do_sync_down(game_id, local_dir, force)
         if ok:
@@ -207,10 +209,14 @@ class CloudSaveStrategy(ABC):
         # NOTE: run OUTSIDE any try/except so SaveConflictError propagates to
         # the service (which turns it into a user-facing conflict, never a wipe).
         from unifideck.services.cloud_save import safety
-        safety.guard_before_upload(local_dir, self.store_id, game_id)
+        await asyncio.to_thread(
+            safety.guard_before_upload, local_dir, self.store_id, game_id,
+        )
         # Final hard gate: NEVER push an empty / settings-only dir — uploading
         # nothing wipes the cloud, so that must be impossible.
-        safety.assert_has_saves(local_dir, self.store_id, game_id)
+        await asyncio.to_thread(
+            safety.assert_has_saves, local_dir, self.store_id, game_id,
+        )
         if auto:
             await self._refuse_if_cloud_changed(game_id, local_dir)
         ok = await self._do_sync_up(game_id, local_dir, force=not auto)

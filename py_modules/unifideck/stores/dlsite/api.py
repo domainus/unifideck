@@ -10,6 +10,7 @@ Uses the Play web API endpoints verified against live DLsite accounts:
 
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import logging
@@ -369,34 +370,54 @@ class DlsiteApiClient:
                     raise TypeError("Unexpected DLsite content/sales payload")
                 return [item for item in data if isinstance(item, dict)]
 
+    async def _fetch_works_chunk(
+        self, session: aiohttp.ClientSession, chunk: list[str],
+    ) -> tuple[bool, list[dict[str, Any]]]:
+        async with session.post(CONTENT_WORKS_URL, json={"worknos": chunk}) as resp:
+            if resp.status == 401:
+                raise DlsiteAuthError("DLsite session unauthorized")
+            if resp.status in (400, 413, 422) and len(chunk) > 50:
+                return False, []
+            if resp.status >= 400:
+                raise RuntimeError(
+                    f"DLsite content/works returned HTTP {resp.status}",
+                )
+            payload = await resp.json(content_type=None)
+        batch = payload.get("works", []) if isinstance(payload, dict) else []
+        return True, [item for item in batch if isinstance(item, dict)]
+
     async def get_works(self, worknos: list[str]) -> list[dict[str, Any]]:
-        """Fetch work details in sequential batches sized by ``page_limit``."""
+        """Fetch work details using bounded concurrency over one pooled session."""
         if not worknos:
             return []
-        works: list[dict[str, Any]] = []
         limit = max(1, self._batch_limit)
         async with self._make_session(total_timeout=60.0) as session:
-            idx = 0
-            while idx < len(worknos):
-                chunk = worknos[idx : idx + limit]
-                async with session.post(
-                    CONTENT_WORKS_URL, json={"worknos": chunk},
-                ) as resp:
-                    if resp.status == 401:
-                        raise DlsiteAuthError("DLsite session unauthorized")
-                    if resp.status in (400, 413, 422) and len(chunk) > 50:
-                        limit = 50
-                        self._batch_limit = limit
-                        continue
-                    if resp.status >= 400:
-                        raise RuntimeError(
-                            f"DLsite content/works returned HTTP {resp.status}",
-                        )
-                    payload = await resp.json(content_type=None)
-                batch = payload.get("works", []) if isinstance(payload, dict) else []
-                works.extend(item for item in batch if isinstance(item, dict))
-                idx += len(chunk)
-        return works
+            # Probe first batch to handle server-side chunk size fallback cleanly.
+            first_chunk = worknos[:limit]
+            ok, first_works = await self._fetch_works_chunk(session, first_chunk)
+            if not ok:
+                limit = 50
+                self._batch_limit = limit
+                first_chunk = worknos[:limit]
+                _, first_works = await self._fetch_works_chunk(session, first_chunk)
+            rest = [
+                worknos[i : i + limit]
+                for i in range(len(first_chunk), len(worknos), limit)
+            ]
+            if not rest:
+                return first_works
+            sem = asyncio.Semaphore(4)
+
+            async def _run(chunk: list[str]) -> list[dict[str, Any]]:
+                async with sem:
+                    _, items = await self._fetch_works_chunk(session, chunk)
+                    return items
+
+            batches = await asyncio.gather(*(_run(c) for c in rest))
+            works = list(first_works)
+            for batch in batches:
+                works.extend(batch)
+            return works
 
     async def resolve_download_plan(self, work_id: str) -> DlsiteDownloadPlan:
         """Resolve a work ID into authenticated download URLs + optional serials."""

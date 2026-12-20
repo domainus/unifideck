@@ -774,7 +774,11 @@ const filterFunctions: { [K in FilterType]: FilterFn<K> } = {
   },
 };
 
-function getHiddenAppIds(): Set<number> {
+let lastHiddenAppsRef: Array<{ appid: number }> | null = null;
+let lastHiddenAppsLen = -1;
+let lastHiddenSet: Set<number> = new Set();
+
+export function getHiddenAppIds(): Set<number> {
   try {
     const cs = (
       window as unknown as {
@@ -785,8 +789,24 @@ function getHiddenAppIds(): Set<number> {
         };
       }
     ).collectionStore;
-    const hidden = cs?.GetCollection?.("hidden");
-    if (hidden?.allApps) return new Set(hidden.allApps.map((a) => a.appid));
+    const apps = cs?.GetCollection?.("hidden")?.allApps;
+    if (!apps) {
+      lastHiddenAppsRef = null;
+      lastHiddenAppsLen = -1;
+      lastHiddenSet = new Set();
+      return lastHiddenSet;
+    }
+    if (apps === lastHiddenAppsRef && apps.length === lastHiddenAppsLen) {
+      return lastHiddenSet;
+    }
+    const ids = new Set<number>();
+    for (let i = 0; i < apps.length; i++) {
+      ids.add(apps[i].appid);
+    }
+    lastHiddenAppsRef = apps;
+    lastHiddenAppsLen = apps.length;
+    lastHiddenSet = ids;
+    return ids;
   } catch (e) {
     console.error("[Unifideck] hidden collection lookup failed", e);
   }
@@ -809,9 +829,15 @@ export function runFilter<T extends FilterType>(
 export function runFilters(
   filters: TabFilter[],
   app: SteamAppOverview,
+  hiddenIds?: ReadonlySet<number>,
 ): boolean {
-  if (isGameHidden(app.appid)) return false;
-  return filters.every((f) => runFilter(f, app));
+  if (hiddenIds ? hiddenIds.has(app.appid) : isGameHidden(app.appid)) {
+    return false;
+  }
+  for (let i = 0; i < filters.length; i++) {
+    if (!runFilter(filters[i], app)) return false;
+  }
+  return true;
 }
 
 // Shape of one row from the ``get_all_unifideck_games`` RPC —

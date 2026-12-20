@@ -336,6 +336,9 @@ def _group_cloud_objects(
     return groups
 
 
+_MAX_HEAD_PROBES = 5
+
+
 def _resolve_active_timestamps(
     items: list[tuple[str, float | None]],
     mtime_resolver: Callable[[str], float | None] | None,
@@ -345,10 +348,18 @@ def _resolve_active_timestamps(
     Prefers each object's preserved LOCAL mtime (so the cloud time reflects
     when the save was actually written, matching the local snapshot) and falls
     back per-object to the server ``last_modified``.
+
+    Caps live HEAD probes to the ``_MAX_HEAD_PROBES`` most recently uploaded
+    objects (sorted by descending ``server_ts``) so games with 100+ save slots
+    don't burn 20+ seconds on sequential HTTP HEAD handshakes when only
+    ``max(timestamps)`` is used.
     """
+    if mtime_resolver is None:
+        return [ts for _, ts in items if ts is not None]
+    ranked = sorted(items, key=lambda pair: pair[1] or 0.0, reverse=True)
     timestamps: list[float] = []
-    for name, server_ts in items:
-        ts = mtime_resolver(name) if mtime_resolver is not None else None
+    for idx, (name, server_ts) in enumerate(ranked):
+        ts = mtime_resolver(name) if idx < _MAX_HEAD_PROBES else None
         if ts is None:
             ts = server_ts
         if ts is not None:

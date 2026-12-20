@@ -224,6 +224,28 @@ def find_owned_copies(
     return copies
 
 
+_IDENTITY_CACHE_MAX = 16
+_IDENTITY_CACHE: dict[Any, Any] = {}
+
+
+def _cached_identity(
+    titles: tuple[str, ...],
+    appids: tuple[int | None, ...],
+    owned_key: tuple[tuple[int, str], ...],
+    owned: Sequence[SteamApp],
+) -> Any:
+    """Return a cached :class:`Identity` for repeated store-page lookups."""
+    key = (titles, appids, owned_key)
+    cached = _IDENTITY_CACHE.get(key)
+    if cached is not None:
+        return cached
+    identity = build_identity(titles, appids, owned)
+    if len(_IDENTITY_CACHE) >= _IDENTITY_CACHE_MAX:
+        _IDENTITY_CACHE.pop(next(iter(_IDENTITY_CACHE)))
+    _IDENTITY_CACHE[key] = identity
+    return identity
+
+
 def _same_game_rows(
     games: list[Game], cache: Any, steam_app_id: int,
     owned_steam: Sequence[SteamApp], steam_name: str,
@@ -232,11 +254,10 @@ def _same_game_rows(
     owned = list(owned_steam)
     if steam_name and all(app.appid != steam_app_id for app in owned):
         owned.append(SteamApp(steam_app_id, steam_name))
-    identity = build_identity(
-        [game.title or "" for game in games],
-        [read_positive_steam_appid(cache, game.app_id) or None for game in games],
-        owned,
-    )
+    titles = tuple(game.title or "" for game in games)
+    appids = tuple(read_positive_steam_appid(cache, game.app_id) or None for game in games)
+    owned_key = tuple((app.appid, app.title) for app in owned)
+    identity = _cached_identity(titles, appids, owned_key, owned)
     return {id(games[i]) for i in identity.rows_for_steam_app(steam_app_id)}
 
 

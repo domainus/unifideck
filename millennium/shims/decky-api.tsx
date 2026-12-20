@@ -63,6 +63,7 @@ function parseJsonMaybe<T>(raw: unknown): T {
 }
 
 let cachedDaemon: DaemonInfo | null = null;
+let daemonInfoInFlight: Promise<DaemonInfo> | null = null;
 let directFetchBlocked = false;
 
 async function callLua(method: string, args: unknown[] = []): Promise<unknown> {
@@ -78,9 +79,21 @@ async function resolveDaemonInfo(forceRefresh = false): Promise<DaemonInfo> {
   if (cachedDaemon?.ok && !forceRefresh) {
     return cachedDaemon;
   }
-  const info = (await callLua("get_daemon_info", [])) as DaemonInfo;
-  cachedDaemon = info?.ok ? info : null;
-  return info;
+  if (daemonInfoInFlight && !forceRefresh) {
+    return daemonInfoInFlight;
+  }
+  const req = (callLua("get_daemon_info", []) as Promise<DaemonInfo>)
+    .then((info) => {
+      cachedDaemon = info?.ok ? info : null;
+      return info;
+    })
+    .finally(() => {
+      if (daemonInfoInFlight === req) {
+        daemonInfoInFlight = null;
+      }
+    });
+  daemonInfoInFlight = req;
+  return req;
 }
 
 async function postDaemon(

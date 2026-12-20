@@ -305,38 +305,46 @@ export function enrichAllShortcuts(): void {
  * Steam tracks the real value separately. Cache it (for the set-patch)
  * and write it onto the live overview.
  */
+let playtimeInFlight: Promise<void> | null = null;
+
 export async function enrichPlaytime(): Promise<void> {
+  if (playtimeInFlight) return playtimeInFlight;
   const apps = getAppsApi();
   if (!apps?.GetPlaytime) return;
-  const overviews: EnrichableOverview[] = [];
-  forEachShortcutOverview((ov) => overviews.push(ov));
-  let count = 0;
-  const CHUNK = 25;
-  for (let i = 0; i < overviews.length; i += CHUNK) {
-    await Promise.all(
-      overviews.slice(i, i + CHUNK).map(async (ov) => {
-        try {
-          const r = await apps.GetPlaytime!(ov.appid);
-          if (!r) return;
-          const mins =
-            typeof r.nPlaytimeForever === "number" ? r.nPlaytimeForever : 0;
-          const last =
-            typeof r.rtLastTimePlayed === "number" ? r.rtLastTimePlayed : 0;
-          if (mins > 0 || last > 0) {
-            playtimeByAppId.set(ov.appid, { mins, last });
-            if (mins > 0) ov.minutes_playtime_forever = mins;
-            if (last > 0) ov.rt_last_time_played = last;
-            count++;
+  playtimeInFlight = (async () => {
+    const overviews: EnrichableOverview[] = [];
+    forEachShortcutOverview((ov) => overviews.push(ov));
+    let count = 0;
+    const CHUNK = 25;
+    for (let i = 0; i < overviews.length; i += CHUNK) {
+      await Promise.all(
+        overviews.slice(i, i + CHUNK).map(async (ov) => {
+          try {
+            const r = await apps.GetPlaytime!(ov.appid);
+            if (!r) return;
+            const mins =
+              typeof r.nPlaytimeForever === "number" ? r.nPlaytimeForever : 0;
+            const last =
+              typeof r.rtLastTimePlayed === "number" ? r.rtLastTimePlayed : 0;
+            if (mins > 0 || last > 0) {
+              playtimeByAppId.set(ov.appid, { mins, last });
+              if (mins > 0) ov.minutes_playtime_forever = mins;
+              if (last > 0) ov.rt_last_time_played = last;
+              count++;
+            }
+          } catch {
+            /* skip this app */
           }
-        } catch {
-          /* skip this app */
-        }
-      }),
-    );
-  }
-  if (count > 0) {
-    console.log(`[Unifideck] Enriched playtime for ${count} shortcuts`);
-  }
+        }),
+      );
+    }
+    if (count > 0) {
+      console.log(`[Unifideck] Enriched playtime for ${count} shortcuts`);
+    }
+  })().finally(() => {
+    playtimeInFlight = null;
+  });
+  return playtimeInFlight;
 }
 
 /**
@@ -444,7 +452,12 @@ export function startOverviewEnrichment(): () => void {
       void loadFacets(true).then(run);
     }, 8000);
   };
-  const onState = (): void => run();
+  const onState = (): void => {
+    // A single game install/uninstall never changes other shortcuts' playtime;
+    // avoid firing ~1,300 SteamClient.Apps.GetPlaytime IPCs per state change.
+    enrichAllShortcuts();
+    void enrichSizes();
+  };
   window.addEventListener("unifideck-sync-completed", onSync);
   window.addEventListener("unifideck-game-state-changed", onState);
 

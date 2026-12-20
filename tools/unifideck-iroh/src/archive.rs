@@ -1,7 +1,7 @@
 //! Deterministic tar.gz save-folder packing and path-traversal-safe unpacking.
 
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
@@ -105,21 +105,41 @@ pub fn pack_save_dir(local_dir: &Path, include_globs: &[String]) -> Result<Packe
 
         for rel in &rel_files {
             let abs = local_dir.join(rel);
-            let data = fs::read(&abs).with_context(|| format!("read {}", abs.display()))?;
+            let meta = fs::metadata(&abs).with_context(|| format!("stat {}", abs.display()))?;
+            let size = meta.len();
             let rel_unix = rel.to_string_lossy().replace('\\', "/");
 
             hasher.update(rel_unix.as_bytes());
             hasher.update(b"\0");
-            hasher.update(&(data.len() as u64).to_le_bytes());
-            hasher.update(&data);
-            total_bytes += data.len() as u64;
+            hasher.update(&size.to_le_bytes());
+            total_bytes += size;
+
+            // Stream through a 64 KiB buffer for hashing without double-statting.
+            struct HashingReader<'a, R> {
+                inner: R,
+                hasher: &'a mut Sha256,
+            }
+            impl<R: Read> Read for HashingReader<'_, R> {
+                fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                    let n = self.inner.read(buf)?;
+                    if n > 0 {
+                        self.hasher.update(&buf[..n]);
+                    }
+                    Ok(n)
+                }
+            }
+
+            let file = File::open(&abs).with_context(|| format!("open {}", abs.display()))?;
+            let mut reader = HashingReader {
+                inner: BufReader::with_capacity(64 * 1024, file),
+                hasher: &mut hasher,
+            };
 
             let mut header = tar::Header::new_gnu();
-            header.set_size(data.len() as u64);
+            header.set_size(size);
             header.set_mode(0o644);
             header.set_mtime(
-                fs::metadata(&abs)
-                    .and_then(|m| m.modified())
+                meta.modified()
                     .ok()
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|d| d.as_secs())
@@ -127,7 +147,7 @@ pub fn pack_save_dir(local_dir: &Path, include_globs: &[String]) -> Result<Packe
             );
             header.set_cksum();
             tar_builder
-                .append_data(&mut header, &rel_unix, &data[..])
+                .append_data(&mut header, &rel_unix, &mut reader)
                 .with_context(|| format!("append tar entry {rel_unix}"))?;
         }
         let encoder = tar_builder.into_inner().context("finish tar")?;
@@ -190,13 +210,12 @@ pub fn unpack_save_archive(archive_bytes: &[u8], dest_dir: &Path) -> Result<usiz
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)?;
         }
-        let mut buf = Vec::new();
-        entry.read_to_end(&mut buf)?;
         let tmp = target.with_extension("iroh.tmp");
         {
-            let mut f = File::create(&tmp)?;
-            io::Write::write_all(&mut f, &buf)?;
-            f.sync_all()?;
+            let f = File::create(&tmp)?;
+            let mut writer = BufWriter::with_capacity(64 * 1024, f);
+            io::copy(&mut entry, &mut writer)?;
+            writer.flush()?;
         }
         fs::rename(&tmp, &target)?;
         extracted += 1;

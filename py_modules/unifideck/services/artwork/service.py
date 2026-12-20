@@ -20,7 +20,7 @@ from unifideck.event_bus.event_bus import EventBus
 from unifideck.event_bus.event_bus_devex import auto_wire
 
 from .event_handlers import _EventHandlersMixin
-from .fetcher import download_and_save, get_missing_kinds
+from .fetcher import download_and_save, download_many_and_save, get_missing_kinds
 from .store_metadata import (
     fetch_store_fallback_urls,
     fetch_store_urls,
@@ -451,18 +451,9 @@ class ArtworkService(_EventHandlersMixin):
                 title, type(e).__name__, e,
             )
             return
-        for kind in _ARTWORK_KINDS:
-            if result.get(kind):
-                continue
-            url = urls.get(kind)
-            if not url:
-                continue
-            ok = await download_and_save(
-                self._grid_dir, app_id, kind, url, self._download_timeout,
-            )
-            if ok:
-                result[kind] = True
-                sources[kind] = "SGDB"
+        await self._download_kinds(
+            urls, app_id, result, sources, label="SGDB",
+        )
 
     async def _fill_from_steam_cdn(
         self,
@@ -508,7 +499,7 @@ class ArtworkService(_EventHandlersMixin):
 
     async def _download_kinds(
         self,
-        urls: dict[str, str],
+        urls: dict[str, str | None] | dict[str, str],
         app_id: int,
         result: dict[str, bool],
         sources: dict[str, str],
@@ -522,14 +513,15 @@ class ArtworkService(_EventHandlersMixin):
         CDN; the outer semaphore already caps cross-game
         parallelism.
         """
-        for kind, url in urls.items():
-            if kind not in _ARTWORK_KINDS or result.get(kind):
-                continue
-            if not url:
-                continue
-            ok = await download_and_save(
-                self._grid_dir, app_id, kind, url, self._download_timeout,
-            )
+        pending = [
+            (kind, url)
+            for kind, url in urls.items()
+            if kind in _ARTWORK_KINDS and not result.get(kind) and url
+        ]
+        for kind, ok in await download_many_and_save(
+            self._grid_dir, app_id, pending, self._download_timeout,
+            downloader=download_and_save,
+        ):
             if ok:
                 result[kind] = True
                 sources[kind] = label

@@ -21,6 +21,7 @@ from .ea_strategy import EACloudSaveStrategy
 from .epic_strategy import EpicCloudSaveStrategy
 from .gog_strategy import GOGCloudSaveStrategy
 from .iroh_client import IrohClient
+from .iroh_save_paths import mirror_glob_files as _mirror_glob_files
 from .iroh_strategy import IrohCloudSaveStrategy
 from .safety import SaveConflictError
 from .status import _StatusMixin
@@ -448,8 +449,23 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
         if not self._cloud_root:
             return
         try:
+            from .iroh_save_paths import SaveTarget
+            strat = self._strategy_for(store, game_id)
+            resolver = getattr(strat, "resolve_target", None)
+            target = resolver(game_id) if callable(resolver) else None
+            if isinstance(target, SaveTarget) and target.include_globs and target.save_dir:
+                mirror = Path(self._cloud_root) / store / game_id
+                copied = await asyncio.to_thread(
+                    _mirror_glob_files, target.save_dir, str(mirror), target.include_globs,
+                )
+                if copied:
+                    logger.info(
+                        "[CloudSaveService] Backed up %d glob-matched save(s) to mirror: %s",
+                        copied, mirror,
+                    )
+                return
             local_dir = self.get_local_save_dir(store, game_id)
-            if not local_dir or not self._has_real_local_saves(local_dir):
+            if not local_dir or not await asyncio.to_thread(self._has_real_local_saves, local_dir):
                 return
             mirror = Path(self._cloud_root) / store / game_id
             await self._copy_tree(local_dir, str(mirror))

@@ -85,8 +85,21 @@ def save_frontend_owned_titles(raw_titles: list[str]) -> int:
     return len(normalized)
 
 
+_FRONTEND_TITLES_CACHE: tuple[tuple[str, int, int], frozenset[str]] | None = None
+_FRONTEND_GAMES_CACHE: tuple[tuple[str, int, int], dict[str, OwnedApp]] | None = None
+
+
 def load_frontend_owned_titles() -> frozenset[str]:
     """Read the frontend-supplied owned titles (empty when absent/stale)."""
+    global _FRONTEND_TITLES_CACHE
+    try:
+        st = _FRONTEND_CACHE_PATH.stat()
+    except OSError:
+        _FRONTEND_TITLES_CACHE = None
+        return frozenset()
+    key = (str(_FRONTEND_CACHE_PATH), st.st_mtime_ns, st.st_size)
+    if _FRONTEND_TITLES_CACHE is not None and _FRONTEND_TITLES_CACHE[0] == key:
+        return _FRONTEND_TITLES_CACHE[1]
     try:
         data = json.loads(_FRONTEND_CACHE_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -94,7 +107,9 @@ def load_frontend_owned_titles() -> frozenset[str]:
     titles = data.get("titles") if isinstance(data, dict) else None
     if not isinstance(titles, list):
         return frozenset()
-    return frozenset(t for t in titles if isinstance(t, str) and t)
+    parsed = frozenset(t for t in titles if isinstance(t, str) and t)
+    _FRONTEND_TITLES_CACHE = (key, parsed)
+    return parsed
 
 
 def save_frontend_owned_games(raw_games: list[Any]) -> int:
@@ -145,6 +160,15 @@ def save_frontend_owned_games(raw_games: list[Any]) -> int:
 
 def load_frontend_owned_games() -> dict[str, OwnedApp]:
     """Read the frontend-supplied ``{normalized title: OwnedApp}`` map."""
+    global _FRONTEND_GAMES_CACHE
+    try:
+        st = _FRONTEND_GAMES_CACHE_PATH.stat()
+    except OSError:
+        _FRONTEND_GAMES_CACHE = None
+        return {}
+    key = (str(_FRONTEND_GAMES_CACHE_PATH), st.st_mtime_ns, st.st_size)
+    if _FRONTEND_GAMES_CACHE is not None and _FRONTEND_GAMES_CACHE[0] == key:
+        return dict(_FRONTEND_GAMES_CACHE[1])
     try:
         data = json.loads(_FRONTEND_GAMES_CACHE_PATH.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -165,7 +189,8 @@ def load_frontend_owned_games() -> dict[str, OwnedApp]:
             and isinstance(v.get("title"), str)
         ):
             result[k] = OwnedApp(appid=v["appid"], title=v["title"])
-    return result
+    _FRONTEND_GAMES_CACHE = (key, result)
+    return dict(result)
 
 
 def get_owned_app_ids(
