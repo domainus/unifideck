@@ -18,6 +18,27 @@ logger = logging.getLogger(__name__)
 
 _RGSS_ARCHIVE_SUFFIXES = (".rgss3a", ".rgss2a", ".rgssad")
 _WINE_D3D_SECTION = r"Software\\Wine\\Direct3D"
+_DISABLE_XALIA_STORES = frozenset({"dlsite", "jastusa"})
+
+
+def _raw_exe_env(plan: ProtonLaunchPlan) -> dict[str, str]:
+    """Build the launch env for raw-exe titles, disabling Xalia when needed.
+
+    Proton 11 enables ``xalia.exe`` (the Win32 accessibility/gamepad helper) by
+    default. On RPG Maker (RGSS) and Japanese Win32 indie/VN titles (DLsite /
+    JAST USA), pressing Back/Select on Steam Deck activates Xalia's overlay
+    window, which ``gamescope_window_tagger`` tags with ``STEAM_GAME`` so
+    Gamescope switches focus to a solid gray overlay over the game. Setting
+    ``PROTON_USE_XALIA=0`` (via ``setdefault`` so explicit user overrides win)
+    prevents ``xalia.exe`` from starting.
+    """
+    env = dict(plan.env)
+    if (
+        plan.context.store in _DISABLE_XALIA_STORES
+        or _is_rgss_game(plan.context.exe_path)
+    ):
+        env.setdefault("PROTON_USE_XALIA", "0")
+    return env
 
 
 def _dir_has_rgss_files(directory: Path) -> bool:
@@ -162,7 +183,8 @@ async def _raw_exe_launch(plan: ProtonLaunchPlan) -> int:
         str(plan.context.exe_path),
     ])
     argv.extend(plan.state.game_args)
-    return await run_umu_with_retry(argv, env=plan.env, cwd=cwd, on_start=plan.on_process_start)
+    env = _raw_exe_env(plan)
+    return await run_umu_with_retry(argv, env=env, cwd=cwd, on_start=plan.on_process_start)
 async def generic_launch(plan: ProtonLaunchPlan) -> int:
     """Generic launch."""
     store = plan.context.store

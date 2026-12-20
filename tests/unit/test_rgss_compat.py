@@ -7,13 +7,21 @@ from types import SimpleNamespace
 from unifideck.launcher.proton.handlers.generic import (
     _ensure_rgss_gdi_renderer,
     _is_rgss_game,
+    _raw_exe_env,
 )
 
 
-def _make_plan(exe_path: Path, prefix_path: Path) -> SimpleNamespace:
+def _make_plan(
+    exe_path: Path,
+    prefix_path: Path,
+    *,
+    store: str = "dlsite",
+    env: dict[str, str] | None = None,
+) -> SimpleNamespace:
     return SimpleNamespace(
-        context=SimpleNamespace(exe_path=exe_path),
+        context=SimpleNamespace(exe_path=exe_path, store=store),
         prefix_path=prefix_path,
+        env=dict(env or {}),
     )
 
 
@@ -125,3 +133,32 @@ def test_ensure_rgss_gdi_renderer_skips_when_wineserver_alive(tmp_path, monkeypa
     _ensure_rgss_gdi_renderer(_make_plan(exe, prefix))  # type: ignore[arg-type]
 
     assert user_reg.read_text(encoding="utf-8") == original
+
+
+def test_raw_exe_env_disables_xalia_for_dlsite_jastusa_and_rgss(tmp_path):
+    plain_dir = tmp_path / "plain"
+    plain_dir.mkdir()
+    plain_exe = plain_dir / "App.exe"
+    plain_exe.write_bytes(b"MZ")
+
+    rgss_dir = tmp_path / "rgss"
+    rgss_dir.mkdir()
+    rgss_exe = rgss_dir / "Game.exe"
+    rgss_exe.write_bytes(b"MZ")
+    (rgss_dir / "Game.rgss3a").write_bytes(b"RGSSAD\x00\x03")
+
+    assert _raw_exe_env(_make_plan(plain_exe, tmp_path, store="dlsite"))["PROTON_USE_XALIA"] == "0"  # type: ignore[arg-type]
+    assert _raw_exe_env(_make_plan(plain_exe, tmp_path, store="jastusa"))["PROTON_USE_XALIA"] == "0"  # type: ignore[arg-type]
+    assert _raw_exe_env(_make_plan(rgss_exe, tmp_path, store="itch"))["PROTON_USE_XALIA"] == "0"  # type: ignore[arg-type]
+    assert "PROTON_USE_XALIA" not in _raw_exe_env(_make_plan(plain_exe, tmp_path, store="itch"))  # type: ignore[arg-type]
+
+
+def test_raw_exe_env_respects_explicit_xalia_override(tmp_path):
+    game_dir = tmp_path / "kingexit"
+    game_dir.mkdir()
+    exe = game_dir / "Game.exe"
+    exe.write_bytes(b"MZ")
+    (game_dir / "Game.rgss3a").write_bytes(b"RGSSAD\x00\x03")
+
+    plan = _make_plan(exe, tmp_path, store="dlsite", env={"PROTON_USE_XALIA": "1"})
+    assert _raw_exe_env(plan)["PROTON_USE_XALIA"] == "1"  # type: ignore[arg-type]
