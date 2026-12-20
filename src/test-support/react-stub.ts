@@ -51,6 +51,10 @@ const React = {
     props: unknown,
     ...children: unknown[]
   ): Record<string, unknown> => ({ type, props, children }),
+  forwardRef: <T, P>(render: (props: P, ref: T) => unknown) => ({
+    $$typeof: Symbol.for("react.forward_ref"),
+    render,
+  }),
   useMemo,
   useState,
   useCallback,

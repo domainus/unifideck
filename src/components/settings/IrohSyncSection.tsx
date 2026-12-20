@@ -87,6 +87,18 @@ export const IrohSyncSection: FC = () => {
     enabled: boolean | null,
     scope: "all" | "fallback" | null,
   ) => {
+    const previous = status;
+    // Optimistically reflect the toggle change immediately while the daemon
+    // starts/stops or writes settings; reconcile or roll back on completion.
+    setStatus((cur) =>
+      cur
+        ? {
+            ...cur,
+            enabled: enabled ?? cur.enabled,
+            scope: scope ?? cur.scope,
+          }
+        : cur,
+    );
     setBusy(true);
     try {
       const raw = await call<[boolean | null, string | null], unknown>(
@@ -99,7 +111,10 @@ export const IrohSyncSection: FC = () => {
         throwing: false,
       });
       if (data) setStatus(data);
+      else setStatus(previous);
       void storeInfoStore.refetch();
+    } catch {
+      setStatus(previous);
     } finally {
       setBusy(false);
     }
