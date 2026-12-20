@@ -16,6 +16,7 @@ vi.mock("./navigate-to-app", () => ({
 import {
   handleSteamEnhancedClick,
   reconcileCoverChip,
+  STEAM_ENHANCED_COMPAT_CSS,
   syncPlayButtonInstallIcon,
 } from "./steam-enhanced-compat";
 
@@ -137,5 +138,17 @@ describe("steam-enhanced-compat", () => {
 
     syncPlayButtonInstallIcon(container);
     expect(container.getAttribute("data-se-pb-icon")).toBe("install");
+  });
+
+  it("maps Unifideck context menu items to Steam-Enhanced native duotone icons", () => {
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain(".unifideck-se-menu-exe");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-console");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain(".unifideck-se-menu-cloud");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-cloud");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain(".unifideck-se-menu-p2p");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-lan");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain(".unifideck-se-menu-uninstall");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-trash");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("var(--se-danger)");
   });
 });

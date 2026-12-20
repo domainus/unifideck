@@ -200,11 +200,19 @@ function spliceItem(children: unknown[], node: unknown): void {
   else children.push(node);
 }
 
+function menuLabel(variant: string, text: string) {
+  return createElement(
+    "span",
+    { className: `unifideck-se-menu-item unifideck-se-menu-${variant}` },
+    text,
+  );
+}
+
 function changeExeItem(appId: number): unknown {
   return createElement(
     MenuItem,
     { key: MENU_ITEM_KEY, onSelected: () => openModal(appId) },
-    i18n.t("play.exe.menuItem"),
+    menuLabel("exe", i18n.t("play.exe.menuItem")),
   );
 }
 
@@ -216,7 +224,7 @@ function uninstallItem(appId: number): unknown {
       tone: "destructive",
       onSelected: () => showModal(createElement(UninstallFlowModal, { appId })),
     },
-    i18n.t("gameInfoPanel.buttons.uninstall"),
+    menuLabel("uninstall", i18n.t("gameInfoPanel.buttons.uninstall")),
   );
 }
 
@@ -225,7 +233,10 @@ function steamP2pSaveItem(appId: number): unknown {
   return createElement(
     MenuItem,
     { key: P2P_SAVE_ITEM_KEY, onSelected: () => openSteamP2pModal(appId) },
-    tracked ? i18n.t("irohSync.menuItemActive") : i18n.t("irohSync.menuItem"),
+    menuLabel(
+      "p2p",
+      tracked ? i18n.t("irohSync.menuItemActive") : i18n.t("irohSync.menuItem"),
+    ),
   );
 }
 
@@ -236,7 +247,7 @@ function cloudSaveItem(appId: number): unknown {
       key: CLOUD_SAVE_ITEM_KEY,
       onSelected: () => openCloudSaveMenuModal(appId),
     },
-    i18n.t("irohSync.menuItemCloud"),
+    menuLabel("cloud", i18n.t("irohSync.menuItemCloud")),
   );
 }
 

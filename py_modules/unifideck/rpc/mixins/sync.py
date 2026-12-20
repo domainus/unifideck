@@ -84,6 +84,28 @@ class SyncRPCMixin(CleanupRPCMixin):
         label = source if source in ("manual", "storefront") else "manual"
         return await self.sync_service.sync_stores(stores, source=label)
 
+    def _clear_artwork_attempts_for_stores(self, stores: Any) -> None:
+        """Clear cached missing-artwork records for stores targeted by a manual artwork fetch."""
+        cache = getattr(self, "cache", None)
+        if cache is None:
+            return
+        if not stores:
+            with contextlib.suppress(Exception):
+                cache.clear("artwork_attempts")
+            return
+        prefixes = tuple(f"{str(s).strip()}:" for s in stores if s)
+        if not prefixes:
+            return
+        try:
+            store_obj = getattr(cache, "_stores", {}).get("artwork_attempts")
+            data = getattr(store_obj, "_data", None)
+            if not isinstance(data, dict):
+                return
+            for key in [k for k in list(data.keys()) if str(k).startswith(prefixes)]:
+                cache.delete("artwork_attempts", key)
+        except Exception:
+            logger.debug("[sync] artwork_attempts selective clear skipped")
+
     async def resync_store_artwork(
         self, stores: Any = None, replace: bool = False,
     ) -> Any:
@@ -97,6 +119,7 @@ class SyncRPCMixin(CleanupRPCMixin):
                 disk (the frontend asks first). ``False`` downloads only
                 the kinds a game lacks.
         """
+        self._clear_artwork_attempts_for_stores(stores)
         return await self.sync_service.resync_artwork(stores, replace=replace)
 
     async def get_sync_progress(self) -> Any:
