@@ -23,7 +23,7 @@ const DONE_LINGER_MS = 4000;
 export const BACKGROUND_SYNC_HUD_CSS = `
 #${HUD_ID} {
   position: fixed;
-  right: 16px;
+  inset-inline-end: 16px;
   bottom: 48px;
   z-index: 99999;
   width: 296px;
