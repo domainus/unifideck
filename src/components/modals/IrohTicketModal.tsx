@@ -24,7 +24,9 @@ type Props = JoinProps | ShowProps;
 
 export const IrohTicketModal: FC<Props> = (props) => {
   const { t } = useTranslation();
-  const [ticket, setTicket] = useState(props.mode === "show" ? props.ticket : "");
+  const [ticket, setTicket] = useState(
+    props.mode === "show" ? props.ticket : "",
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

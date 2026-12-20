@@ -20,6 +20,22 @@
     "locales": "*",
     "reason": "Product name of the self-hosted GameVault server. It is not a descriptive phrase, and the project ships no localised name, so every locale keeps the Latin-script original — including ar-SA, which transliterates no other store name either."
   },
+  "deckTabs.dlsite": {
+    "locales": "*",
+    "reason": "DLsite is a storefront brand name kept unchanged across all supported locales."
+  },
+  "deckTabs.jastusa": {
+    "locales": "*",
+    "reason": "JAST USA is a storefront brand name kept unchanged across all supported locales."
+  },
+  "toasts.header.dlsite": {
+    "locales": "*",
+    "reason": "DLsite is a storefront brand name kept unchanged across all supported locales."
+  },
+  "jastusa.password": {
+    "locales": ["it-IT"],
+    "reason": "'Password' is the standard Italian UI term for a login password."
+  },
   "storeConnections.microsoftStore": {
     "locales": "*",
     "reason": "Microsoft ships the storefront under this name in all these markets; every locale independently kept it."

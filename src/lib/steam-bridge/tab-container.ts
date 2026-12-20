@@ -344,9 +344,8 @@ export class UnifideckTabContainer {
   private lastBuiltAppsLen = -1;
 
   private static getAllGamesApps(): SteamAppOverview[] | null {
-    const cs = (
-      window as unknown as { collectionStore?: CollectionStoreLike }
-    ).collectionStore;
+    const cs = (window as unknown as { collectionStore?: CollectionStoreLike })
+      .collectionStore;
     const all =
       cs?.appTypeCollectionMap?.get("type-games") ??
       cs?.GetCollection("type-games");
@@ -568,9 +567,8 @@ class TabManager {
     // Eagerly build visible containers' collections using a single shared
     // snapshot of `type-games` and `hidden` app IDs, avoiding O(T*N*H) MobX
     // and Set churn across all 16 tabs (hidden store tabs are skipped).
-    const cs = (
-      window as unknown as { collectionStore?: CollectionStoreLike }
-    ).collectionStore;
+    const cs = (window as unknown as { collectionStore?: CollectionStoreLike })
+      .collectionStore;
     const all =
       cs?.appTypeCollectionMap?.get("type-games") ??
       cs?.GetCollection("type-games");

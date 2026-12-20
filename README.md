@@ -46,18 +46,21 @@ Unifideck brings your games from other stores into Steam, so they show up in you
 This fork (`domainus/unifideck`) adds the following capabilities on top of upstream Unifideck:
 
 ### DLsite & JAST USA Store Support
+
 - **Library sync, cover artwork, and one-click install/uninstall** for both DLsite (`play.dlsite.com`) and JAST USA (`app.jaststore.com`) over strict verified TLS.
 - **Smart filtering**: JAST USA automatically filters out Steam 18+ patches and add-on DLC entries (`*_dlc`, `*_r18dlc`, `*_patch`, `[Steam]` titles), and picks the newest build while preserving multi-part installer sets; itch.io excludes non-games and mobile-only (`.ipa`/`.aab`/Android/iOS) builds.
 - **Japanese visual novel & RPG Maker hardening**: ASCII-safe install folder names, CP932/Shift-JIS ZIP filename decoding with Zip Slip protection, automatic `ja_JP.UTF-8` locale injection for RGSS/Wolf RPG/Kirikiri/BGI/Yu-Ris/Artemis/Majiro engines (override via `UNIFIDECK_JA_LOCALE=0|1`), RGSS GDI `no3d` compatibility, Xalia overlay suppression, NSIS direct extraction & post-installer `.exe` promotion, and Gaming Mode serial-key / session-expiry toast notifications.
 
 ### Peer-to-Peer Save Sync (`iroh`)
+
 - **Encrypted QUIC + BLAKE3 sync** powered by a bundled static Rust helper (`bin/unifideck-iroh`, built with `iroh`, `iroh-blobs`, `iroh-docs`, and `iroh-gossip`).
 - **All stores + opt-in native Steam games**: Syncs saves across every Unifideck store (or fallback-only for stores without vendor cloud saves), plus any manually tracked native Steam games that lack Steam Cloud (with exit auto-push, idle background pull, pre-pull safety backups, and conflict handling).
-- **Per-game controls in Steam UI**: Open **`P2P Save Sync…`** / **`Cloud / P2P Saves…`** from any game's Gear menu (right above *Properties…*) or click the **`P2P SAVES`** status row under a tracked Steam game's Play bar to toggle tracking, pick/reset save folders (starting inside `compatdata/<appid>/pfx`), or manually Pull/Push.
+- **Per-game controls in Steam UI**: Open **`P2P Save Sync…`** / **`Cloud / P2P Saves…`** from any game's Gear menu (right above _Properties…_) or click the **`P2P SAVES`** status row under a tracked Steam game's Play bar to toggle tracking, pick/reset save folders (starting inside `compatdata/<appid>/pfx`), or manually Pull/Push.
 - **Gamepad-friendly QAM pairing**: Pair devices in **Settings → P2P Save Sync (iroh)** using **LAN Auto-Discovery + 6-Digit PIN**, a **Phone/Browser QR companion page**, or an iroh pairing ticket.
 - **Always-on headless seed server**: Run `deploy/iroh-seed/` on TrueNAS SCALE or any Docker host so sleeping handhelds can push before sleep and other devices can pull anytime.
 
 ### Desktop Steam Support (Millennium v3)
+
 - **Works outside Game Mode on Linux (e.g. Bazzite) and macOS (Apple Silicon)**: Runs the exact same Unifideck Python backend as a local loopback daemon (`unifideck-daemon`, managed by `systemd --user` on Linux or `launchd` on macOS) bridged to Steam Desktop via a thin Millennium v3 Lua plugin and Decky UI/API shims (`millennium/`).
 - **100% compatible with Decky Loader**: Shares the same store plugins, RPC surface, configuration format, and iroh P2P save sync group with your Steam Deck and Steam Machine.
 

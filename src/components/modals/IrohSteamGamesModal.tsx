@@ -4,12 +4,7 @@
  */
 import { FC, useCallback, useEffect, useState } from "react";
 import { call } from "@decky/api";
-import {
-  ConfirmModal,
-  DialogButton,
-  ToggleField,
-  showModal,
-} from "@decky/ui";
+import { ConfirmModal, DialogButton, ToggleField, showModal } from "@decky/ui";
 import { useTranslation } from "react-i18next";
 
 import { rpcRoutes } from "../../api/rpc-routes";
@@ -159,7 +154,9 @@ export const IrohSteamGamesModal: FC<Props> = ({ onClose }) => {
         <div style={{ fontSize: 13, opacity: 0.85 }}>
           {t("irohSync.steamGamesDesc")}
         </div>
-        {loading && <div style={{ fontSize: 13 }}>{t("irohSync.loadingSteamGames")}</div>}
+        {loading && (
+          <div style={{ fontSize: 13 }}>{t("irohSync.loadingSteamGames")}</div>
+        )}
         {!loading && games.length === 0 && (
           <div style={{ fontSize: 13, opacity: 0.75 }}>
             {t("irohSync.noSteamGames")}

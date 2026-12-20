@@ -105,10 +105,13 @@ const JoinByPinView: FC<JoinPinProps> = ({ onPaired, onCancel }) => {
         Number(port) || 9877,
         cleanPin,
       );
-      const res = unwrapRpcEnvelope<{ success?: boolean; error?: string }>(raw, {
-        route: rpcRoutes.joinIrohByPin,
-        throwing: false,
-      });
+      const res = unwrapRpcEnvelope<{ success?: boolean; error?: string }>(
+        raw,
+        {
+          route: rpcRoutes.joinIrohByPin,
+          throwing: false,
+        },
+      );
       if (!res?.success) {
         setError(res?.error || t("irohSync.errorJoinFailed"));
         return;
@@ -245,7 +248,9 @@ export const IrohPairModal: FC<Props> = (props) => {
   if (props.mode === "join-pin") return <JoinByPinView {...props} />;
   if (props.mode === "qr-web") return <QrWebView {...props} />;
 
-  const spacedPin = `${props.session.pin.slice(0, 3)} ${props.session.pin.slice(3)}`;
+  const spacedPin = `${props.session.pin.slice(0, 3)} ${props.session.pin.slice(
+    3,
+  )}`;
   const addrList = props.session.hosts
     .map((h) => `${h}:${props.session.port}`)
     .join(", ");

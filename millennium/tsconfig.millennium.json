@@ -8,5 +8,11 @@
     "sourceMap": false
   },
   "include": ["../src/**/*", "./shims/**/*"],
-  "exclude": ["../node_modules", "../dist", "./dist", "../src/**/*.test.ts", "../src/**/*.test.tsx"]
+  "exclude": [
+    "../node_modules",
+    "../dist",
+    "./dist",
+    "../src/**/*.test.ts",
+    "../src/**/*.test.tsx"
+  ]
 }
