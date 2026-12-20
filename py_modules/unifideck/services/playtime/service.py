@@ -350,8 +350,8 @@ class PlaytimeService(PlaytimeStatsMixin):
             return []
 
         rows = self._db.query(
-            """SELECT g.store, g.store_game_id AS game_id, g.title,
-                      gs.total_secs, gs.total_sessions, gs.last_played_at,
+            """SELECT g.store, g.store_game_id AS game_id, g.steam_app_id AS app_id,
+                      g.title, gs.total_secs, gs.total_sessions, gs.last_played_at,
                       gs.current_streak_days, gs.longest_streak_days,
                       sp.store_total_secs
                FROM games g
@@ -365,6 +365,7 @@ class PlaytimeService(PlaytimeStatsMixin):
             result.append({
                 "store": row["store"],
                 "game_id": row["game_id"],
+                "app_id": row["app_id"],
                 "title": row["title"],
                 "total_seconds": row["total_secs"],
                 "store_total_secs": row["store_total_secs"],

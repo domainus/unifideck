@@ -32,6 +32,7 @@ from .persistence import (
     write_games_map,
     write_vdf,
 )
+from .reconcile_helpers import preserve_playtime_and_sanitize_icons
 from .vdf_read import VdfStatus, read_vdf_checked
 from .vdf_shortcuts import _VdfShortcutsMixin
 from .write_guard import census, check_write, log_refusal
@@ -210,6 +211,13 @@ class ShortcutService(
         merge_foreign_shortcuts(
             self._shortcuts, disk.data, self._launcher_path,
             allow_foreign_drops,
+        )
+        preserve_playtime_and_sanitize_icons(
+            self._shortcuts,
+            disk.data,
+            self._launcher_path,
+            self._data_dir,
+            Path(self._shortcuts_path).parent / "grid",
         )
         verdict = check_write(
             self._shortcuts, disk, self._launcher_path, allow_foreign_drops,

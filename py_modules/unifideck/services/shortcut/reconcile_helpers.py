@@ -8,6 +8,8 @@ launch-options index. ``_ReconcilePhasesMixin`` imports these.
 from __future__ import annotations
 
 import logging
+import sqlite3
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -173,3 +175,127 @@ def build_shortcut_entry(
             "2": "" if game.installed else "Not Installed",
         },
     }
+
+
+def _parse_iso_unix(value: Any) -> int:
+    """Parse an ISO-8601 timestamp string into whole unix seconds, or 0."""
+    if not isinstance(value, str) or not value:
+        return 0
+    try:
+        return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp())
+    except ValueError:
+        return 0
+
+
+def _load_playtime_last_played(
+    data_dir: str,
+) -> tuple[dict[str, int], dict[int, int]]:
+    """Read ``(by_full_id, by_unsigned_appid)`` last-played unix timestamps from playtime.db."""
+    db_path = Path(data_dir) / "playtime.db"
+    if not db_path.is_file():
+        return {}, {}
+    by_key: dict[str, int] = {}
+    by_app: dict[int, int] = {}
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=1.0)
+        try:
+            rows = conn.execute(
+                "SELECT g.store, g.store_game_id, g.steam_app_id, gs.last_played_at "
+                "FROM games g JOIN game_stats gs ON g.id = gs.game_id "
+                "WHERE gs.last_played_at IS NOT NULL"
+            ).fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return {}, {}
+    for store, game_id, steam_app_id, last_played_at in rows:
+        ts = _parse_iso_unix(last_played_at)
+        if ts <= 0:
+            continue
+        if store and game_id:
+            key = f"{store}:{game_id}"
+            by_key[key] = max(by_key.get(key, 0), ts)
+        if isinstance(steam_app_id, int) and steam_app_id != 0:
+            unsigned = steam_app_id & 0xFFFFFFFF
+            by_app[unsigned] = max(by_app.get(unsigned, 0), ts)
+    return by_key, by_app
+
+
+def _find_grid_icon(grid_dir: Path, unsigned_appid: int) -> str:
+    """Return an existing local PNG/JPG icon in ``grid_dir`` for ``unsigned_appid``."""
+    for ext in ("png", "jpg", "jpeg"):
+        candidate = grid_dir / f"{unsigned_appid}_icon.{ext}"
+        if candidate.is_file():
+            return str(candidate)
+    return ""
+
+
+def _index_disk_last_play(disk_shortcuts: dict[str, Any] | None) -> dict[int, int]:
+    """Map unsigned appid → LastPlayTime for positive entries on disk."""
+    disk_last: dict[int, int] = {}
+    root = disk_shortcuts.get("shortcuts") if isinstance(disk_shortcuts, dict) else None
+    if not isinstance(root, dict):
+        return disk_last
+    for entry in root.values():
+        if not isinstance(entry, dict):
+            continue
+        aid = entry.get("appid")
+        lpt = entry.get("LastPlayTime")
+        if isinstance(aid, int) and isinstance(lpt, int) and lpt > 0:
+            key = aid & 0xFFFFFFFF
+            disk_last[key] = max(disk_last.get(key, 0), lpt)
+    return disk_last
+
+
+def _sanitize_one_shortcut(
+    entry: dict[str, Any],
+    disk_last: dict[int, int],
+    by_key: dict[str, int],
+    by_app: dict[int, int],
+    grid_dir: Path,
+) -> None:
+    """Preserve LastPlayTime and strip invalid icon URLs/.ico paths on one entry."""
+    aid = entry.get("appid")
+    unsigned = aid & 0xFFFFFFFF if isinstance(aid, int) else 0
+    launch = entry.get("LaunchOptions", "")
+    full_id = (get_full_id(launch) or "") if isinstance(launch, str) else ""
+    raw_last = entry.get("LastPlayTime")
+    cur_last: int = raw_last if isinstance(raw_last, int) else 0
+    best_last = max(
+        cur_last,
+        disk_last.get(unsigned, 0),
+        by_app.get(unsigned, 0),
+        by_key.get(full_id, 0),
+    )
+    if best_last > cur_last:
+        entry["LastPlayTime"] = best_last
+    raw_icon = entry.get("icon", "")
+    if isinstance(raw_icon, str) and raw_icon and not local_icon_path(raw_icon):
+        entry["icon"] = _find_grid_icon(grid_dir, unsigned) if unsigned else ""
+
+
+def preserve_playtime_and_sanitize_icons(
+    shortcuts: dict[str, Any],
+    disk_shortcuts: dict[str, Any] | None,
+    launcher_path: str,
+    data_dir: str,
+    grid_dir: Path,
+) -> None:
+    """Protect ``LastPlayTime`` and strip broken icon URLs/``.ico`` paths before VDF writes.
+
+    Steam only flushes non-Steam ``LastPlayTime`` to ``shortcuts.vdf`` on exit,
+    so any mid-session write (install, uninstall, sync) can otherwise reset it
+    to 0. Taking ``max(memory, disk, playtime.db)`` preserves the user's real
+    last-played timestamp, while ``local_icon_path`` ensures no ``https://``
+    or ``.ico`` icon string ever survives a write.
+    """
+    from .write_guard import is_ours
+
+    root = shortcuts.get("shortcuts")
+    if not isinstance(root, dict):
+        return
+    disk_last = _index_disk_last_play(disk_shortcuts)
+    by_key, by_app = _load_playtime_last_played(data_dir)
+    for entry in root.values():
+        if isinstance(entry, dict) and is_ours(entry, launcher_path):
+            _sanitize_one_shortcut(entry, disk_last, by_key, by_app, grid_dir)

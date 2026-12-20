@@ -219,11 +219,11 @@ export const NativeSteamP2pStatusRow: FC<{
 
   const open = useCallback(() => {
     const resolvedTitle = title || `Steam App ${appId}`;
-    const handle = showModal(
+    showModal(
       <IrohSteamGameModal
         appId={appId}
         gameTitle={resolvedTitle}
-        closeModal={() => handle?.Close()}
+        closeModal={() => {}}
       />,
     );
   }, [appId, title]);

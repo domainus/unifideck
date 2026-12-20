@@ -14,6 +14,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dropdown, Field, Focusable, showModal, Toggle, ToggleField } from "./decky-ui";
 import { definePlugin, MILLENNIUM_THEME_COMPAT_CSS } from "./decky-api";
@@ -237,5 +238,75 @@ describe("Millennium @decky/ui shims", () => {
     delete (g.window as unknown as { PLUGIN_LIST?: unknown }).PLUGIN_LIST;
     showModal("modal-node-2");
     expect(mockShowModal).toHaveBeenCalledWith("modal-node-2", g.window);
+  });
+
+  it("showModal breaks Steam Desktop ShowLegacyPopupModal closeModal/handle.Close recursion", () => {
+    let injectedClose: (() => void) | undefined;
+    const nativeClose = vi.fn();
+
+    // Simulate Steam Desktop's `$r` / `ShowLegacyPopupModal`:
+    //   l = content.props.closeModal
+    //   d = () => { s.Close(); l?.(); }
+    //   s.Close() invokes fnOnClose -> l?.()
+    const steamShowModal = vi.fn((content: React.ReactElement<{ closeModal?: () => void }>) => {
+      const origPropClose = content.props?.closeModal;
+      const s = {
+        Close: () => {
+          nativeClose();
+          origPropClose?.();
+        },
+      };
+      injectedClose = () => {
+        s.Close();
+        origPropClose?.();
+      };
+      return s;
+    });
+    g.window!.MILLENNIUM_API = { showModal: steamShowModal };
+
+    const onConfirm = vi.fn();
+    const handle = showModal(
+      React.createElement("div", {
+        closeModal: () => handle?.Close?.(),
+      }),
+    ) as { Close?: () => void };
+
+    // Clicking Confirm calls Steam's injected closeModal, then onConfirm.
+    // Without the shared once-only latch this threw RangeError before onConfirm ran.
+    expect(() => {
+      injectedClose?.();
+      onConfirm();
+    }).not.toThrow();
+    expect(nativeClose).toHaveBeenCalledTimes(1);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("shift-left gate: no src/ caller passes re-entrant closeModal={() => handle?.Close()} to showModal", () => {
+    const srcRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../src");
+    const walk = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walk(full));
+        else if (
+          (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) &&
+          !entry.name.includes(".test.")
+        ) {
+          out.push(full);
+        }
+      }
+      return out;
+    };
+    const offenders: string[] = [];
+    for (const file of walk(srcRoot)) {
+      const text = fs.readFileSync(file, "utf8");
+      if (/closeModal\s*(?:=\s*\{|:)\s*\(\)\s*=>\s*\w+\??\.Close\s*\(/.test(text)) {
+        offenders.push(path.relative(srcRoot, file));
+      }
+    }
+    expect(
+      offenders,
+      "Pass closeModal={() => {}} to showModal() — Steam injects its own closeModal; calling handle.Close() inside closeModal recurses on Desktop Steam",
+    ).toEqual([]);
   });
 });

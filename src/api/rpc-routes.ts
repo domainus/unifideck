@@ -128,6 +128,7 @@ export const rpcRoutes = {
   getBattlenetLaunchChoices: "get_battlenet_launch_choices",
   setBattlenetLaunchChoice: "set_battlenet_launch_choice",
   getPlaytime: "get_playtime",
+  getAllPlaytimes: "get_all_playtimes",
   // Action dispatcher (ActionRPCMixin) — bidirectional bridge
   dispatchUnifideckAction: "dispatch_unifideck_action",
   // Manual cloud-save status / pull / push (CloudSaveRPCMixin)

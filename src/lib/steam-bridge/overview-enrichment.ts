@@ -32,7 +32,11 @@ import { rpcRoutes } from "../../api/rpc-routes";
 import { unwrapRpcEnvelope } from "../../api/useRPC";
 import { EventBusClient } from "../../api/event-bus-client";
 import { Events } from "../../types/events";
-import { unifideckGameCache } from "../library-filters";
+import {
+  resolveAppIdFromStoreGame,
+  unifideckGameCache,
+} from "../library-filters";
+import { toUnsignedAppId } from "./appid";
 import { getFacet, loadFacets, type FacetRecord } from "../library-facets";
 import { packCompat } from "./compat-packed";
 import {
@@ -68,6 +72,7 @@ interface EnrichableOverview {
   m_setStoreTags?: Set<number>;
   per_client_data?: EnrichablePerClientData[];
   most_available_clientid?: string;
+  TriggerChange?: () => void;
 }
 
 type AppMap = Map<number, EnrichableOverview> & {
@@ -307,11 +312,61 @@ export function enrichAllShortcuts(): void {
  */
 let playtimeInFlight: Promise<void> | null = null;
 
+interface BackendPlaytimeRow {
+  store?: string;
+  game_id?: string;
+  app_id?: number | null;
+  total_seconds?: number | null;
+  store_total_secs?: number | null;
+  last_played?: string | null;
+}
+
+async function fetchBackendPlaytimes(): Promise<
+  Map<number, { mins: number; last: number }>
+> {
+  const byAppId = new Map<number, { mins: number; last: number }>();
+  try {
+    const raw = await call<[], unknown>(rpcRoutes.getAllPlaytimes);
+    const rows = unwrapRpcEnvelope<unknown>(raw, {
+      route: rpcRoutes.getAllPlaytimes,
+      throwing: false,
+    });
+    if (!Array.isArray(rows)) return byAppId;
+    for (const row of rows as BackendPlaytimeRow[]) {
+      const resolved =
+        typeof row.app_id === "number" && row.app_id !== 0
+          ? toUnsignedAppId(row.app_id)
+          : row.store && row.game_id
+          ? resolveAppIdFromStoreGame(row.store, row.game_id)
+          : null;
+      if (resolved == null) continue;
+      const appId = toUnsignedAppId(resolved);
+      const secs = Number(row.store_total_secs ?? row.total_seconds ?? 0) || 0;
+      const mins = secs > 0 ? Math.max(1, Math.round(secs / 60)) : 0;
+      const parsedLast =
+        typeof row.last_played === "string" && row.last_played
+          ? Date.parse(row.last_played)
+          : NaN;
+      const last = Number.isNaN(parsedLast) ? 0 : Math.floor(parsedLast / 1000);
+      if (mins > 0 || last > 0) {
+        const prev = byAppId.get(appId);
+        byAppId.set(appId, {
+          mins: Math.max(prev?.mins ?? 0, mins),
+          last: Math.max(prev?.last ?? 0, last),
+        });
+      }
+    }
+  } catch {
+    /* best-effort — Steam's GetPlaytime fallback still runs */
+  }
+  return byAppId;
+}
+
 export async function enrichPlaytime(): Promise<void> {
   if (playtimeInFlight) return playtimeInFlight;
   const apps = getAppsApi();
-  if (!apps?.GetPlaytime) return;
   playtimeInFlight = (async () => {
+    const backendByApp = await fetchBackendPlaytimes();
     const overviews: EnrichableOverview[] = [];
     forEachShortcutOverview((ov) => overviews.push(ov));
     let count = 0;
@@ -319,21 +374,47 @@ export async function enrichPlaytime(): Promise<void> {
     for (let i = 0; i < overviews.length; i += CHUNK) {
       await Promise.all(
         overviews.slice(i, i + CHUNK).map(async (ov) => {
-          try {
-            const r = await apps.GetPlaytime!(ov.appid);
-            if (!r) return;
-            const mins =
-              typeof r.nPlaytimeForever === "number" ? r.nPlaytimeForever : 0;
-            const last =
-              typeof r.rtLastTimePlayed === "number" ? r.rtLastTimePlayed : 0;
-            if (mins > 0 || last > 0) {
-              playtimeByAppId.set(ov.appid, { mins, last });
-              if (mins > 0) ov.minutes_playtime_forever = mins;
-              if (last > 0) ov.rt_last_time_played = last;
-              count++;
+          let steamMins = 0;
+          let steamLast = 0;
+          if (apps?.GetPlaytime) {
+            try {
+              const r = await apps.GetPlaytime(ov.appid);
+              if (r) {
+                steamMins =
+                  typeof r.nPlaytimeForever === "number"
+                    ? r.nPlaytimeForever
+                    : 0;
+                steamLast =
+                  typeof r.rtLastTimePlayed === "number"
+                    ? r.rtLastTimePlayed
+                    : 0;
+              }
+            } catch {
+              /* skip Steam playtime lookup for this app */
             }
-          } catch {
-            /* skip this app */
+          }
+          const backend = backendByApp.get(toUnsignedAppId(ov.appid));
+          const mins = Math.max(steamMins, backend?.mins ?? 0);
+          const last = Math.max(steamLast, backend?.last ?? 0);
+          if (mins > 0 || last > 0) {
+            playtimeByAppId.set(ov.appid, { mins, last });
+            let changed = false;
+            if (mins > 0 && ov.minutes_playtime_forever !== mins) {
+              ov.minutes_playtime_forever = mins;
+              changed = true;
+            }
+            if (last > 0 && ov.rt_last_time_played !== last) {
+              ov.rt_last_time_played = last;
+              changed = true;
+            }
+            if (changed) {
+              try {
+                ov.TriggerChange?.();
+              } catch {
+                /* ignore */
+              }
+            }
+            count++;
           }
         }),
       );
