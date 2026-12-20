@@ -9,6 +9,7 @@
   "type": "module",
   "scripts": {
     "build": "rollup -c rollup.config.mjs",
+    "build:millennium": "rollup -c millennium/rollup.millennium.mjs",
     "watch": "rollup -c -w",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -23,6 +23,9 @@ FakeDeviceIdentity("aabbccdd...").read().
 from __future__ import annotations
 
 import logging
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -32,6 +35,23 @@ logger = logging.getLogger(__name__)
 # /var/lib/dbus/machine-id is a symlink to /etc/machine-id on
 # all systems we target, so we don't bother reading it.
 _MACHINE_ID_PATH = "/etc/machine-id"
+_IO_PLATFORM_UUID_RE = re.compile(r'"IOPlatformUUID"\s*=\s*"([0-9A-Fa-f-]+)"')
+
+
+def _read_macos_platform_uuid() -> str:
+    """Return macOS hardware IOPlatformUUID as 32 lowercase hex chars."""
+    try:
+        out = subprocess.check_output(
+            ["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"],
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        raise DeviceIdentityError(f"cannot read macOS IOPlatformUUID: {e}") from e
+    match = _IO_PLATFORM_UUID_RE.search(out)
+    if not match:
+        raise DeviceIdentityError("IOPlatformUUID not found in ioreg output")
+    return match.group(1).replace("-", "").lower()
 
 
 class DeviceIdentityError(RuntimeError):
@@ -75,13 +95,16 @@ class DeviceIdentity:
         if self._cached is not None:
             return self._cached
 
-        try:
-            with Path(self._path).open(encoding="utf-8") as f:
-                raw = f.read().strip()
-        except OSError as e:
-            raise DeviceIdentityError(
-                f"cannot read {self._path}: {e}",
-            ) from e
+        if self._path == _MACHINE_ID_PATH and sys.platform == "darwin":
+            raw = _read_macos_platform_uuid()
+        else:
+            try:
+                with Path(self._path).open(encoding="utf-8") as f:
+                    raw = f.read().strip()
+            except OSError as e:
+                raise DeviceIdentityError(
+                    f"cannot read {self._path}: {e}",
+                ) from e
 
         if not self._looks_valid(raw):
             raise DeviceIdentityError(

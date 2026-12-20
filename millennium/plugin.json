@@ -1,0 +1,8 @@
+{
+  "$schema": "https://raw.githubusercontent.com/SteamClientHomebrew/Millennium/main/src/sys/plugin-schema.json",
+  "name": "unifideck",
+  "common_name": "Unifideck",
+  "description": "Unified game library for Desktop Steam — Decky-compatible Epic, GOG, Amazon, Ubisoft, Battle.net, itch.io, DLsite, JAST USA, GameVault, and iroh P2P save sync.",
+  "version": "0.8.1",
+  "backendType": "lua"
+}

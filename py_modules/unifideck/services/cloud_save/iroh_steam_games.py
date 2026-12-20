@@ -58,6 +58,7 @@ def steam_library_roots() -> list[Path]:
         home / ".local" / "share" / "Steam",
         home / ".steam" / "steam",
         home / ".steam" / "root",
+        home / "Library" / "Application Support" / "Steam",
     ]
     roots: list[Path] = []
     seen: set[Path] = set()

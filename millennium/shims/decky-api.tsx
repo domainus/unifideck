@@ -1,0 +1,462 @@
+/**
+ * @decky/api compatibility shim for Millennium v3.
+ *
+ * Bridges Unifideck's frontend untouched onto Millennium:
+ *   - `call(route, ...args)` talks to `unifideck-daemon` (running main.Plugin)
+ *     preferring direct concurrent loopback `fetch()` and seamlessly falling
+ *     back to Millennium's Lua `http.post` bridge if CSP blocks loopback fetch.
+ *   - `definePlugin()` adapts Decky's `{ name, titleView, icon, content }`
+ *     return shape to Millennium's `{ title, icon, content, titleView }` panel.
+ *   - `routerHook` patches both Desktop (7) and GamePad (4) UI modes.
+ *   - `toaster` delegates directly to `window.MILLENNIUM_API.toaster`.
+ *   - `openFilePicker` renders a native-styled modal backed by `/fs/list`.
+ */
+import React, { useEffect, useState } from "react";
+
+const PLUGIN_NAME = "unifideck";
+const UI_MODE_GAMEPAD = 4;
+const UI_MODE_DESKTOP = 7;
+
+interface DaemonInfo {
+  ok: boolean;
+  url?: string;
+  token?: string;
+  pid?: number;
+  error?: string;
+}
+
+interface MillenniumGlobal {
+  Millennium?: {
+    callServerMethod: (
+      pluginName: string,
+      methodName: string,
+      args?: unknown,
+    ) => Promise<unknown>;
+  };
+  routerHook?: {
+    addPatch: (path: string, patch: unknown, uiMode?: number) => unknown;
+    removePatch: (path: string, patch: unknown, uiMode?: number) => void;
+    addRoute?: (path: string, component: unknown, props?: unknown) => void;
+    removeRoute?: (path: string) => void;
+  };
+  toaster?: {
+    toast: (data: Record<string, unknown>) => unknown;
+  };
+  ConfirmModal?: React.ComponentType<Record<string, unknown>>;
+  DialogButton?: React.ComponentType<Record<string, unknown>>;
+  Focusable?: React.ComponentType<Record<string, unknown>>;
+  showModal?: (node: React.ReactNode) => { Close?: () => void };
+}
+
+function getMillenniumApi(): MillenniumGlobal {
+  return (
+    (window as unknown as { MILLENNIUM_API?: MillenniumGlobal })
+      .MILLENNIUM_API ?? {}
+  );
+}
+
+function parseJsonMaybe<T>(raw: unknown): T {
+  if (typeof raw === "string") {
+    return JSON.parse(raw) as T;
+  }
+  return raw as T;
+}
+
+let cachedDaemon: DaemonInfo | null = null;
+let directFetchBlocked = false;
+
+async function callLua(method: string, args: unknown[] = []): Promise<unknown> {
+  const api = getMillenniumApi().Millennium;
+  if (!api?.callServerMethod) {
+    throw new Error("Millennium IPC is not available");
+  }
+  const raw = await api.callServerMethod(PLUGIN_NAME, method, args);
+  return parseJsonMaybe(raw);
+}
+
+async function resolveDaemonInfo(forceRefresh = false): Promise<DaemonInfo> {
+  if (cachedDaemon?.ok && !forceRefresh) {
+    return cachedDaemon;
+  }
+  const info = (await callLua("get_daemon_info", [])) as DaemonInfo;
+  cachedDaemon = info?.ok ? info : null;
+  return info;
+}
+
+async function postDaemon(
+  endpoint: "/rpc" | "/fs/list",
+  luaMethod: "rpc_call" | "fs_list",
+  payload: Record<string, unknown>,
+): Promise<unknown> {
+  const serialized = JSON.stringify(payload);
+
+  if (!directFetchBlocked) {
+    const info = await resolveDaemonInfo(false);
+    if (info?.ok && info.url && info.token) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const active = attempt === 0 ? info : await resolveDaemonInfo(true);
+        if (!active?.ok || !active.url || !active.token) break;
+        try {
+          const resp = await fetch(`${active.url}${endpoint}`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Unifideck-Token": active.token,
+            },
+            body: serialized,
+          });
+          if (resp.status === 401 && attempt === 0) {
+            cachedDaemon = null;
+            continue;
+          }
+          return await resp.json();
+        } catch (err) {
+          // On first attempt refresh daemon.json in case of port rotation.
+          if (attempt === 0) {
+            cachedDaemon = null;
+            continue;
+          }
+          // Direct fetch may be blocked by Steam CSP; fall back to Lua proxy.
+          console.warn(
+            "[Unifideck/Millennium] Direct loopback fetch failed; falling back to Lua HTTP bridge:",
+            err,
+          );
+          directFetchBlocked = true;
+        }
+      }
+    }
+  }
+
+  return callLua(luaMethod, [serialized]);
+}
+
+/** Decky-compatible RPC caller routed to Unifideck's local Python daemon. */
+export async function call<TArgs extends unknown[] = unknown[], TReturn = unknown>(
+  route: string,
+  ...args: TArgs
+): Promise<TReturn> {
+  const result = await postDaemon("/rpc", "rpc_call", {
+    method: route,
+    args,
+  });
+  return result as TReturn;
+}
+
+export interface DeckyPluginReturn {
+  name?: string;
+  title?: React.ReactNode;
+  titleView?: React.ReactNode;
+  icon: React.ReactNode;
+  content: React.ReactNode;
+  onDismount?: () => void;
+  alwaysRender?: boolean;
+}
+
+/** Adapt Decky's `definePlugin` return contract to Millennium's Desktop Sidebar. */
+export function definePlugin(
+  fn: () => DeckyPluginReturn | Promise<DeckyPluginReturn>,
+): () => Promise<DeckyPluginReturn> {
+  return async () => {
+    const result = await fn();
+    return {
+      ...result,
+      title: result.title ?? result.name ?? "Unifideck",
+    };
+  };
+}
+
+/** Dual-mode routerHook wrapper (patches both Desktop and GamePad UI modes). */
+export const routerHook = {
+  addPatch(path: string, patch: unknown): unknown {
+    const hook = getMillenniumApi().routerHook;
+    if (!hook) return patch;
+    const desktopToken = hook.addPatch(path, patch, UI_MODE_DESKTOP);
+    let gamepadToken: unknown;
+    try {
+      gamepadToken = hook.addPatch(path, patch, UI_MODE_GAMEPAD);
+    } catch {
+      gamepadToken = undefined;
+    }
+    return { __unifideckDualPatch: true, desktopToken, gamepadToken };
+  },
+  removePatch(path: string, token: unknown): void {
+    const hook = getMillenniumApi().routerHook;
+    if (!hook || !token) return;
+    const dual = token as {
+      __unifideckDualPatch?: boolean;
+      desktopToken?: unknown;
+      gamepadToken?: unknown;
+    };
+    if (dual.__unifideckDualPatch) {
+      if (dual.desktopToken !== undefined) {
+        try {
+          hook.removePatch(path, dual.desktopToken, UI_MODE_DESKTOP);
+        } catch {
+          // ignore cleanup failures
+        }
+      }
+      if (dual.gamepadToken !== undefined) {
+        try {
+          hook.removePatch(path, dual.gamepadToken, UI_MODE_GAMEPAD);
+        } catch {
+          // ignore cleanup failures
+        }
+      }
+      return;
+    }
+    hook.removePatch(path, token, UI_MODE_DESKTOP);
+  },
+  addRoute(path: string, component: unknown, props?: unknown): void {
+    getMillenniumApi().routerHook?.addRoute?.(path, component, props);
+  },
+  removeRoute(path: string): void {
+    getMillenniumApi().routerHook?.removeRoute?.(path);
+  },
+};
+
+export const toaster = {
+  toast(data: Record<string, unknown>): unknown {
+    const t = getMillenniumApi().toaster;
+    if (t?.toast) {
+      return t.toast(data);
+    }
+    console.info("[Unifideck Toast]", data.title, data.body);
+    return undefined;
+  },
+};
+
+export enum FileSelectionType {
+  FILE = 0,
+  FOLDER = 1,
+}
+
+export interface FilePickerRes {
+  path: string;
+  realpath: string;
+}
+
+interface FsEntry {
+  name: string;
+  path: string;
+  realpath: string;
+  is_dir: boolean;
+}
+
+interface FsListResponse {
+  path: string;
+  parent: string | null;
+  entries: FsEntry[];
+  error?: string;
+}
+
+interface PickerModalProps {
+  selectionType: FileSelectionType;
+  startPath: string;
+  includeFiles: boolean;
+  includeFolders: boolean;
+  extensions?: string[];
+  showHidden: boolean;
+  allowAllFiles: boolean;
+  onSelect: (res: FilePickerRes) => void;
+  onCancel: () => void;
+  closeModal?: () => void;
+}
+
+const MillenniumFilePickerModal: React.FC<PickerModalProps> = ({
+  selectionType,
+  startPath,
+  includeFiles,
+  includeFolders,
+  extensions,
+  showHidden,
+  allowAllFiles,
+  onSelect,
+  onCancel,
+  closeModal,
+}) => {
+  const api = getMillenniumApi();
+  const ConfirmModal = api.ConfirmModal;
+  const DialogButton = api.DialogButton;
+  const Focusable = api.Focusable;
+
+  const [currentPath, setCurrentPath] = useState(startPath);
+  const [parentPath, setParentPath] = useState<string | null>(null);
+  const [entries, setEntries] = useState<FsEntry[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [filterExts, setFilterExts] = useState(
+    Boolean(extensions && extensions.length > 0),
+  );
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    void postDaemon("/fs/list", "fs_list", {
+      path: currentPath,
+      include_files: includeFiles,
+      include_folders: includeFolders,
+      extensions: filterExts ? extensions : [],
+      show_hidden: showHidden,
+    })
+      .then((res) => {
+        if (!alive) return;
+        const data = res as FsListResponse;
+        setCurrentPath(data.path || currentPath);
+        setParentPath(data.parent ?? null);
+        setEntries(Array.isArray(data.entries) ? data.entries : []);
+        setError(data.error ?? null);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setError(String(err));
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [currentPath, includeFiles, includeFolders, filterExts, showHidden, extensions]);
+
+  if (!ConfirmModal || !DialogButton || !Focusable) {
+    return null;
+  }
+
+  const handleClose = () => {
+    onCancel();
+    closeModal?.();
+  };
+
+  const handleConfirmFolder = () => {
+    onSelect({ path: currentPath, realpath: currentPath });
+    closeModal?.();
+  };
+
+  return (
+    <ConfirmModal
+      strTitle={
+        selectionType === FileSelectionType.FOLDER
+          ? "Select Folder"
+          : "Select File"
+      }
+      bAlertDialog={selectionType !== FileSelectionType.FOLDER}
+      strOKButtonText={
+        selectionType === FileSelectionType.FOLDER ? "Select This Folder" : "Close"
+      }
+      onOK={
+        selectionType === FileSelectionType.FOLDER
+          ? handleConfirmFolder
+          : handleClose
+      }
+      onCancel={handleClose}
+    >
+      <div
+        style={{
+          fontSize: "0.85em",
+          opacity: 0.8,
+          marginBottom: 8,
+          wordBreak: "break-all",
+        }}
+      >
+        {currentPath}
+      </div>
+
+      <Focusable style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+        {parentPath && (
+          <DialogButton
+            onClick={() => setCurrentPath(parentPath)}
+            style={{ padding: "6px 10px" }}
+          >
+            .. (Up)
+          </DialogButton>
+        )}
+        {allowAllFiles && extensions && extensions.length > 0 && (
+          <DialogButton
+            onClick={() => setFilterExts((v) => !v)}
+            style={{ padding: "6px 10px" }}
+          >
+            {filterExts
+              ? `Showing *.${extensions.join(", *.")}`
+              : "Showing All Files"}
+          </DialogButton>
+        )}
+      </Focusable>
+
+      {loading && <div>Loading…</div>}
+      {error && <div style={{ color: "#ff6b6b" }}>{error}</div>}
+
+      <Focusable
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 4,
+          maxHeight: 320,
+          overflowY: "auto",
+        }}
+      >
+        {entries.map((entry) => (
+          <DialogButton
+            key={entry.path}
+            onClick={() => {
+              if (entry.is_dir) {
+                setCurrentPath(entry.path);
+              } else if (selectionType === FileSelectionType.FILE) {
+                onSelect({ path: entry.path, realpath: entry.realpath });
+                closeModal?.();
+              }
+            }}
+            style={{ padding: "6px 10px", textAlign: "left" }}
+          >
+            {entry.is_dir ? `[Dir] ${entry.name}` : entry.name}
+          </DialogButton>
+        ))}
+        {!loading && entries.length === 0 && (
+          <div style={{ opacity: 0.7, padding: 8 }}>No matching entries.</div>
+        )}
+      </Focusable>
+    </ConfirmModal>
+  );
+};
+
+export function openFilePicker(
+  selectionType: FileSelectionType,
+  startPath: string,
+  includeFiles = true,
+  includeFolders = true,
+  _filter?: unknown,
+  extensions?: string[],
+  showHidden = false,
+  allowAllFiles = true,
+): Promise<FilePickerRes> {
+  const showModal = getMillenniumApi().showModal;
+  if (!showModal) {
+    return Promise.reject(new Error("Modal API unavailable"));
+  }
+  return new Promise<FilePickerRes>((resolve, reject) => {
+    let settled = false;
+    const handle = showModal(
+      <MillenniumFilePickerModal
+        selectionType={selectionType}
+        startPath={startPath}
+        includeFiles={includeFiles}
+        includeFolders={includeFolders}
+        extensions={extensions}
+        showHidden={showHidden}
+        allowAllFiles={allowAllFiles}
+        onSelect={(res) => {
+          if (settled) return;
+          settled = true;
+          handle?.Close?.();
+          resolve(res);
+        }}
+        onCancel={() => {
+          if (settled) return;
+          settled = true;
+          handle?.Close?.();
+          reject(new Error("File picker cancelled"));
+        }}
+      />,
+    );
+  });
+}
