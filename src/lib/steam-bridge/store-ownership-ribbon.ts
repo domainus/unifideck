@@ -251,6 +251,13 @@ export function startStoreOwnershipRibbon(): () => void {
           "window",
           "SteamUIStore.WindowStore.GamepadUIMainWindowInstance not found (desktop / non-Big-Picture UI). The ribbon only works in Gaming Mode",
         );
+        // Back off from 1s polling to 30s in pure Desktop sessions so we
+        // don't spin an idle interval forever while still picking up Big
+        // Picture if the user enters it later.
+        if (watchdog) {
+          clearInterval(watchdog);
+          watchdog = setInterval(ensureAttached, 30_000);
+        }
       }
       return;
     }

@@ -11,13 +11,24 @@ import { findClassMap } from "./index";
 
 type ClassMap = Record<string, string>;
 
+const EMPTY_CLASS_MAP: ClassMap = {};
+const MISS_TTL_MS = 10_000;
+
 function named(keys: readonly string[]): () => ClassMap {
   let found: ClassMap | null = null;
+  let lastMissAt = 0;
   return () => {
     if (found) return found;
+    if (lastMissAt > 0 && Date.now() - lastMissAt < MISS_TTL_MS) {
+      return EMPTY_CLASS_MAP;
+    }
     const map = findClassMap(keys);
-    if (Object.keys(map).length) found = map;
-    return map;
+    if (Object.keys(map).length) {
+      found = map;
+      return map;
+    }
+    lastMissAt = Date.now();
+    return EMPTY_CLASS_MAP;
   };
 }
 

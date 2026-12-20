@@ -64,7 +64,14 @@ function parseJsonMaybe<T>(raw: unknown): T {
 
 let cachedDaemon: DaemonInfo | null = null;
 let daemonInfoInFlight: Promise<DaemonInfo> | null = null;
-let directFetchBlocked = false;
+let directFetchRetryAt = 0;
+
+const DIRECT_FETCH_COOLDOWN_MS = 15_000;
+const DIRECT_FETCH_RETRY_DELAY_MS = 200;
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 async function callLua(method: string, args: unknown[] = []): Promise<unknown> {
   const api = getMillenniumApi().Millennium;
@@ -103,7 +110,7 @@ async function postDaemon(
 ): Promise<unknown> {
   const serialized = JSON.stringify(payload);
 
-  if (!directFetchBlocked) {
+  if (Date.now() >= directFetchRetryAt) {
     const info = await resolveDaemonInfo(false);
     if (info?.ok && info.url && info.token) {
       for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -122,19 +129,24 @@ async function postDaemon(
             cachedDaemon = null;
             continue;
           }
+          directFetchRetryAt = 0;
           return await resp.json();
         } catch (err) {
-          // On first attempt refresh daemon.json in case of port rotation.
+          // On first attempt wait briefly and refresh daemon.json in case of
+          // daemon restart / port rotation before falling back.
           if (attempt === 0) {
             cachedDaemon = null;
+            await sleepMs(DIRECT_FETCH_RETRY_DELAY_MS);
             continue;
           }
-          // Direct fetch may be blocked by Steam CSP; fall back to Lua proxy.
+          // Temporarily fall back to Lua HTTP bridge, then retry direct fetch
+          // after cooldown so a brief daemon restart never permanently latches
+          // slow serialized Lua IPC for the rest of the Steam session.
           console.warn(
-            "[Unifideck/Millennium] Direct loopback fetch failed; falling back to Lua HTTP bridge:",
+            "[Unifideck/Millennium] Direct loopback fetch failed; temporarily falling back to Lua HTTP bridge:",
             err,
           );
-          directFetchBlocked = true;
+          directFetchRetryAt = Date.now() + DIRECT_FETCH_COOLDOWN_MS;
         }
       }
     }
@@ -256,12 +268,21 @@ function installMillenniumUpdaterBridge(): void {
   };
 }
 
-/** Dual-mode routerHook wrapper (patches both Desktop and GamePad UI modes). */
+/** Dual-mode routerHook wrapper.
+ *
+ *  `/library` is GamepadUI's horizontal tabbed library page (Desktop Steam
+ *  uses Collections instead, so patching `/library` on Desktop only adds
+ *  per-render overhead and bails). `/library/app/:appid` and other routes
+ *  stay dual-mode so game details pages work in both Desktop and Big Picture.
+ */
 export const routerHook = {
   addPatch(path: string, patch: unknown): unknown {
     const hook = getMillenniumApi().routerHook;
     if (!hook) return patch;
-    const desktopToken = hook.addPatch(path, patch, UI_MODE_DESKTOP);
+    let desktopToken: unknown;
+    if (path !== "/library") {
+      desktopToken = hook.addPatch(path, patch, UI_MODE_DESKTOP);
+    }
     let gamepadToken: unknown;
     try {
       gamepadToken = hook.addPatch(path, patch, UI_MODE_GAMEPAD);

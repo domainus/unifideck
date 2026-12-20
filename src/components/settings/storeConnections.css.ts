@@ -103,7 +103,9 @@ export const STORE_ROW_CSS = `
 }
 /* The Sign in / Sign out button keeps its own width beside the name. */
 .unifideck-store-row-header .unifideck-store-auth-button {
-  flex: 0 0 auto;
+  flex: 0 0 auto !important;
+  width: fit-content !important;
+  white-space: nowrap;
 }
 
 .unifideck-store-modal-title {

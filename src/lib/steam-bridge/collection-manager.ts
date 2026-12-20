@@ -99,10 +99,13 @@ export function isCollectionsEnabled(): boolean {
     /* fall through to the default */
   }
   // No explicit choice yet — default ON when TabMaster is installed (our
-  // own tabs are suppressed under it), OFF for everyone else. TabMaster
-  // detection is synchronous (reads DeckyPluginLoader), so this is safe to
-  // call before the collection store hydrates.
-  return isTabMasterInstalled();
+  // own tabs are suppressed under it) or under Millennium Desktop Steam
+  // (Desktop Steam has no GamepadUI horizontal library tabs, so Collections
+  // are the primary way to browse DLsite/JAST/GOG/Epic/etc. in the Library).
+  const isMillennium =
+    typeof window !== "undefined" &&
+    Boolean((window as unknown as { MILLENNIUM_API?: unknown }).MILLENNIUM_API);
+  return isTabMasterInstalled() || isMillennium;
 }
 
 /** True once the user (or the grandfather migration) has chosen a value. */
