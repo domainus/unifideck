@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dropdown, Field, Focusable, Toggle, ToggleField } from "./decky-ui";
+import { definePlugin, MILLENNIUM_THEME_COMPAT_CSS } from "./decky-api";
 
 type ForwardRefComponent = {
   render: (props: Record<string, unknown>, ref: unknown) => NodeDesc;
@@ -69,6 +70,8 @@ describe("Millennium @decky/ui shims", () => {
     });
     expect(offTree.type).toBe(Field);
     expect(offTree.props.label).toBe("Enable Peer Save Sync");
+    expect(offTree.props.inlineWrap).toBe("keep-inline");
+    expect(offTree.props.bottomSeparator).toBe("standard");
     const offToggleNode = offTree.children?.[0] as NodeDesc;
     expect(offToggleNode.type).toBe(Toggle);
     expect(offToggleNode.props.value).toBe(false);
@@ -111,8 +114,46 @@ describe("Millennium @decky/ui shims", () => {
     expect(btn.type).toBe("button");
     expect(btn.props.role).toBe("switch");
     expect(btn.props["aria-checked"]).toBe(false);
+    expect((btn.props.style as Record<string, string>).background).toContain(
+      "--se-selected",
+    );
     (btn.props.onClick as () => void)();
     expect(onChange).toHaveBeenCalledWith(true);
+
+    const wrappedOn = renderForwardRef(Toggle, {
+      value: true,
+      disabled: false,
+      onChange,
+    });
+    const btnOn = (wrappedOn.type as (p: Record<string, unknown>) => NodeDesc)(
+      wrappedOn.props,
+    );
+    expect(btnOn.props["aria-checked"]).toBe(true);
+    expect((btnOn.props.style as Record<string, string>).background).toContain(
+      "--se-accent",
+    );
+    const knobOn = (btnOn.children?.[0] ?? btnOn.props.children) as NodeDesc;
+    expect((knobOn.props.style as Record<string, string>).transform).toContain(
+      "translateX(",
+    );
+  });
+
+  it("definePlugin wraps content with Steam Enhanced compatibility root and CSS", async () => {
+    const entry = definePlugin(() => ({
+      name: "Unifideck",
+      icon: "icon",
+      content: "panel-body",
+    }));
+    const out = await entry();
+    const root = out.content as unknown as NodeDesc;
+    expect(root.type).toBe("div");
+    expect(root.props.id).toBe("unifideck-millennium-root");
+    expect(MILLENNIUM_THEME_COMPAT_CSS).toContain(
+      "#unifideck-millennium-root .unifideck-store-row-options",
+    );
+    expect(MILLENNIUM_THEME_COMPAT_CSS).toContain(
+      "#unifideck-millennium-root .unifideck-store-auth-button.connected",
+    );
   });
 
   it("Dropdown forces controlled=true on Steam's Desktop Dropdown", () => {
