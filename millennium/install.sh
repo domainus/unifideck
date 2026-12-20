@@ -354,8 +354,14 @@ elif [ "${OS}" = "Darwin" ]; then
 EOF
     UID_NUM="$(id -u)"
     launchctl bootout "gui/${UID_NUM}/com.unifideck.daemon" 2>/dev/null || true
-    sleep 1
-    launchctl bootstrap "gui/${UID_NUM}" "${PLIST_FILE}" || launchctl kickstart -k "gui/${UID_NUM}/com.unifideck.daemon"
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        launchctl print "gui/${UID_NUM}/com.unifideck.daemon" >/dev/null 2>&1 || break
+        sleep 0.5
+    done
+    if ! launchctl bootstrap "gui/${UID_NUM}" "${PLIST_FILE}" 2>/dev/null; then
+        sleep 1
+        launchctl bootstrap "gui/${UID_NUM}" "${PLIST_FILE}" || launchctl kickstart -k "gui/${UID_NUM}/com.unifideck.daemon"
+    fi
     echo "LaunchAgent loaded: com.unifideck.daemon"
 fi
 
