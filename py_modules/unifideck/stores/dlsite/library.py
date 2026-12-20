@@ -51,6 +51,21 @@ def _work_size_bytes(work: dict[str, Any]) -> int | None:
     return None
 
 
+def dlsite_work_revision(work: dict[str, Any]) -> str:
+    """Build a stable revision string from Play v4 update/version/size fields."""
+    up_date = str(
+        work.get("update_date")
+        or work.get("up_date")
+        or work.get("upgrade_date")
+        or ""
+    ).strip()
+    version = str(work.get("version") or "").strip()
+    size = _work_size_bytes(work) or 0
+    if not (up_date or version or size):
+        return ""
+    return f"{up_date}|{version}|{size}"
+
+
 def _is_playable_game(work: dict[str, Any]) -> bool:
     work_type = str(work.get("work_type") or "").upper()
     if work_type not in GAME_WORK_TYPES:
@@ -128,12 +143,14 @@ class DlsiteLibraryReader:
 
         is_installed, install_path, exe_path = resolve_marker_install(marker)
 
+        revision = dlsite_work_revision(work)
         meta_entry = {
             "workno": workno,
             "title": title,
             "size_bytes": size_bytes,
             "cover_url": cover_url,
             "thumb_url": thumb_url,
+            "revision": revision,
         }
         game = Game(
             app_id=0,

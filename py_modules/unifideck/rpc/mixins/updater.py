@@ -88,6 +88,28 @@ class UpdaterRPCMixin:
         releases = await svc.fetch_releases(force=True)
         return [r.to_dict() for r in releases]
 
+    # no-frontend-caller: invoked by millennium/shims/decky-api.tsx on Millennium installs
+    async def install_plugin_update(
+        self,
+        asset_url: str,
+        sha256: str = "",
+    ) -> dict[str, Any]:
+        """Download and apply a release ZIP on Millennium (Bazzite/macOS) installs."""
+        svc = getattr(self, "_updater_service", None)
+        if svc is None:
+            raise RpcError("service_unavailable", service="updater")
+        try:
+            return cast(
+                "dict[str, Any]",
+                await svc.install_millennium_update(
+                    asset_url,
+                    expected_sha256=sha256,
+                ),
+            )
+        except Exception as exc:
+            logger.exception("[Updater] Millennium self-update failed")
+            raise RpcError("updater_install_failed", error=str(exc)) from exc
+
     async def log_update_event(self, stage: str, detail: str) -> None:
         """Record a plugin-install lifecycle event in the Unifideck log.
 

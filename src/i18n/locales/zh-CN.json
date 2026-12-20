@@ -1500,6 +1500,13 @@
     "statusChecking": "Checking sync status…",
     "statusConflict": "Conflict — choose Pull or Push",
     "statusPeerNewer": "Newer save on peer",
-    "statusLocalNewer": "Local save is newer"
+    "statusLocalNewer": "Local save is newer",
+    "historyButton": "历史",
+    "historyTitle": "存档历史 — {{title}}",
+    "historyLoading": "正在加载快照…",
+    "historyEmpty": "暂无已保存的快照。",
+    "restoreSnapshot": "恢复",
+    "historyRestored": "快照已恢复（已保存本地备份）。",
+    "historyRestoreFailed": "恢复快照失败。"
   }
 }

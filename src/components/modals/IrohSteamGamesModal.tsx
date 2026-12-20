@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { rpcRoutes } from "../../api/rpc-routes";
 import { unwrapRpcEnvelope } from "../../api/useRPC";
 import { setSteamAppTrackedLocal } from "../../stores/iroh-store";
+import { IrohHistoryModal } from "./IrohHistoryModal";
 import { StoragePathPicker } from "./StoragePathPicker";
 
 export interface IrohSteamGameRow {
@@ -127,6 +128,17 @@ export const IrohSteamGamesModal: FC<Props> = ({ onClose }) => {
     }
   };
 
+  const openHistory = (game: IrohSteamGameRow) => {
+    const handle = showModal(
+      <IrohHistoryModal
+        store="steam"
+        gameId={game.app_id}
+        title={game.title}
+        onClose={() => handle?.Close()}
+      />,
+    );
+  };
+
   return (
     <ConfirmModal
       strTitle={t("irohSync.steamGamesTitle")}
@@ -192,6 +204,12 @@ export const IrohSteamGamesModal: FC<Props> = ({ onClose }) => {
                   onClick={() => void triggerSync(game, "push")}
                 >
                   {t("irohSync.pushNow")}
+                </DialogButton>
+                <DialogButton
+                  disabled={busyId === game.app_id || !game.save_path}
+                  onClick={() => openHistory(game)}
+                >
+                  {t("irohSync.historyButton")}
                 </DialogButton>
               </div>
             )}

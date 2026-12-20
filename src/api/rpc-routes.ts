@@ -143,6 +143,8 @@ export const rpcRoutes = {
   openIrohWebPairing: "open_iroh_web_pairing",
   listIrohSteamGames: "list_iroh_steam_games",
   setIrohSteamGameTracked: "set_iroh_steam_game_tracked",
+  listIrohSaveHistory: "list_iroh_save_history",
+  restoreIrohSaveVersion: "restore_iroh_save_version",
   // Launch executable override (ExecutableRPCMixin)
   listGameExecutables: "list_game_executables",
   setGameExecutable: "set_game_executable",

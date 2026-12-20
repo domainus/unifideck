@@ -1500,6 +1500,13 @@
     "statusChecking": "Checking sync status…",
     "statusConflict": "Conflict — choose Pull or Push",
     "statusPeerNewer": "Newer save on peer",
-    "statusLocalNewer": "Local save is newer"
+    "statusLocalNewer": "Local save is newer",
+    "historyButton": "История",
+    "historyTitle": "История сохранений — {{title}}",
+    "historyLoading": "Загрузка снимков…",
+    "historyEmpty": "Сохранённых снимков пока нет.",
+    "restoreSnapshot": "Восстановить",
+    "historyRestored": "Снимок восстановлен (создана локальная копия).",
+    "historyRestoreFailed": "Не удалось восстановить снимок."
   }
 }

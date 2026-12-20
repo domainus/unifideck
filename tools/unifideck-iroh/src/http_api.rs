@@ -48,6 +48,12 @@ pub struct PullRequest {
     pub local_dir: String,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct RestoreRequest {
+    pub local_dir: String,
+    pub archive_hash: String,
+}
+
 #[derive(Debug, Serialize)]
 struct PairCreateResponse {
     ok: bool,
@@ -87,6 +93,17 @@ async fn health(State(st): State<ApiState>) -> impl IntoResponse {
 
 async fn status(State(st): State<ApiState>) -> impl IntoResponse {
     Json(st.node.status().await)
+}
+
+async fn metrics(State(st): State<ApiState>) -> impl IntoResponse {
+    Json(st.node.metrics().await)
+}
+
+async fn run_gc(State(st): State<ApiState>) -> Response {
+    match st.node.run_gc().await {
+        Ok(report) => Json(report).into_response(),
+        Err(err) => api_error(StatusCode::INTERNAL_SERVER_ERROR, err),
+    }
 }
 
 async fn pair_create(State(st): State<ApiState>) -> Response {
@@ -200,10 +217,38 @@ async fn pull_save(
     }
 }
 
+async fn list_save_history(
+    State(st): State<ApiState>,
+    AxumPath((store, game_id)): AxumPath<(String, String)>,
+) -> Response {
+    match st.node.list_save_history(&store, &game_id).await {
+        Ok(versions) => Json(json!({ "ok": true, "versions": versions })).into_response(),
+        Err(err) => api_error(StatusCode::BAD_GATEWAY, err),
+    }
+}
+
+async fn restore_save(
+    State(st): State<ApiState>,
+    AxumPath((store, game_id)): AxumPath<(String, String)>,
+    Json(req): Json<RestoreRequest>,
+) -> Response {
+    let dir = PathBuf::from(&req.local_dir);
+    match st
+        .node
+        .restore_save_version(&store, &game_id, &req.archive_hash, &dir)
+        .await
+    {
+        Ok(res) => Json(res).into_response(),
+        Err(err) => api_error(StatusCode::BAD_REQUEST, err),
+    }
+}
+
 pub fn build_router(node: Arc<IrohNode>, pairing: Arc<PairingManager>) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/status", get(status))
+        .route("/metrics", get(metrics))
+        .route("/gc", post(run_gc))
         .route("/pair/create", post(pair_create))
         .route("/pair/join", post(pair_join))
         .route("/pair/leave", post(pair_leave))
@@ -216,6 +261,8 @@ pub fn build_router(node: Arc<IrohNode>, pairing: Arc<PairingManager>) -> Router
         .route("/saves/{store}/{game_id}", get(get_save_info))
         .route("/saves/{store}/{game_id}/push", post(push_save))
         .route("/saves/{store}/{game_id}/pull", post(pull_save))
+        .route("/saves/{store}/{game_id}/history", get(list_save_history))
+        .route("/saves/{store}/{game_id}/restore", post(restore_save))
         .with_state(ApiState { node, pairing })
 }
 
@@ -223,5 +270,7 @@ pub fn build_health_router(node: Arc<IrohNode>, pairing: Arc<PairingManager>) ->
     Router::new()
         .route("/health", get(health))
         .route("/status", get(status))
+        .route("/metrics", get(metrics))
+        .route("/gc", post(run_gc))
         .with_state(ApiState { node, pairing })
 }

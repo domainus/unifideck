@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import platform
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -116,6 +117,8 @@ def _detect_renpy_save_dir(drive_c: Path | None, title: str) -> str | None:
     if len(norm) < 3:
         return None
     roots: list[Path] = [Path.home() / ".renpy"]
+    if platform.system() == "Darwin":
+        roots.insert(0, Path.home() / "Library" / "RenPy")
     if drive_c is not None:
         roots.insert(
             0,
@@ -125,6 +128,74 @@ def _detect_renpy_save_dir(drive_c: Path | None, title: str) -> str | None:
         matched = _match_renpy_under(root, norm)
         if matched:
             return matched
+    return None
+
+
+def _native_os_save_roots() -> list[Path]:
+    """Candidate user-data parent directories for native macOS/Linux games."""
+    home = Path.home()
+    if platform.system() == "Darwin":
+        return [
+            home / "Library" / "Application Support",
+            home / "Library" / "Saved Application State",
+            home / "Documents",
+            home / "Documents" / "My Games",
+        ]
+    xdg_data = Path(os.environ.get("XDG_DATA_HOME") or (home / ".local" / "share"))
+    xdg_cfg = Path(os.environ.get("XDG_CONFIG_HOME") or (home / ".config"))
+    return [xdg_data, xdg_cfg, home / "Documents" / "My Games"]
+
+
+def _match_child_dir(child: Path, norm_title: str) -> str | None:
+    if not child.is_dir() or child.name.startswith("."):
+        return None
+    cname = _alnum_lower(child.name)
+    if len(cname) < 3:
+        return None
+    if cname == norm_title or (len(norm_title) >= 5 and norm_title in cname):
+        return str(child)
+    if len(norm_title) >= 5:
+        return _match_exact_subdir(child, norm_title)
+    return None
+
+
+def _match_native_dir_under(root: Path, norm_title: str) -> str | None:
+    if not root.is_dir():
+        return None
+    try:
+        children = list(root.iterdir())
+    except OSError:
+        return None
+    for child in children:
+        matched = _match_child_dir(child, norm_title)
+        if matched:
+            return matched
+    return None
+
+
+def _match_exact_subdir(parent: Path, norm_title: str) -> str | None:
+    try:
+        sub_entries = list(parent.iterdir())
+    except OSError:
+        return None
+    for sub in sub_entries:
+        if sub.is_dir() and _alnum_lower(sub.name) == norm_title:
+            return str(sub)
+    return None
+
+
+def _detect_native_os_save_target(title: str) -> SaveTarget | None:
+    """Locate a native macOS or Linux save directory matching *title*."""
+    norm = _alnum_lower(title)
+    if len(norm) < 3:
+        return None
+    renpy = _detect_renpy_save_dir(None, title)
+    if renpy:
+        return SaveTarget(renpy)
+    for root in _native_os_save_roots():
+        matched = _match_native_dir_under(root, norm)
+        if matched:
+            return SaveTarget(matched)
     return None
 
 
@@ -221,7 +292,11 @@ def _resolve_steam_target(
     if enriched:
         return SaveTarget(enriched)
     in_install = _detect_in_install_dir(Path(install_path)) if install_path else None
-    return in_install or _detect_steam_compat_save(compat_pfx, title)
+    return (
+        in_install
+        or _detect_steam_compat_save(compat_pfx, title)
+        or (_detect_native_os_save_target(title) if title else None)
+    )
 
 
 def mirror_glob_files(
@@ -289,6 +364,9 @@ def resolve_iroh_save_target(
     if enriched:
         return SaveTarget(enriched)
 
-    return _detect_in_roots(install_roots) or _detect_prefix_save_target(
-        prefix_root, config, game_id,
+    title = str(config.get(f"games.{game_id}.title") or "") if config else ""
+    return (
+        _detect_in_roots(install_roots)
+        or _detect_prefix_save_target(prefix_root, config, game_id)
+        or (_detect_native_os_save_target(title) if title else None)
     )

@@ -1500,6 +1500,13 @@
     "statusChecking": "Checking sync status…",
     "statusConflict": "Conflict — choose Pull or Push",
     "statusPeerNewer": "Newer save on peer",
-    "statusLocalNewer": "Local save is newer"
+    "statusLocalNewer": "Local save is newer",
+    "historyButton": "Historial",
+    "historyTitle": "Historial de partidas — {{title}}",
+    "historyLoading": "Cargando instantáneas…",
+    "historyEmpty": "Aún no hay instantáneas guardadas.",
+    "restoreSnapshot": "Restaurar",
+    "historyRestored": "Instantánea restaurada (copia local guardada).",
+    "historyRestoreFailed": "Error al restaurar la instantánea."
   }
 }

@@ -435,3 +435,30 @@ async def test_dlsite_store_emits_session_expired_once_and_serial_toast(
     await store.install_game("VJ123")
     bus.emit.assert_awaited_once()
     assert bus.emit.await_args.kwargs["i18n_key"] == "toasts.dlsite.serialSaved"
+
+
+@pytest.mark.asyncio
+async def test_dlsite_store_check_for_updates_detects_revision_change(
+    tmp_path: Path,
+) -> None:
+    from unifideck.stores.dlsite.store import DlsiteStore
+
+    bus = MagicMock()
+    bus.emit = AsyncMock()
+    cache = MagicMock()
+    store = DlsiteStore(bus=bus, cache=cache, config=None)
+    store._sessions.has_session = lambda: True  # type: ignore[method-assign]
+    store._installed_map = lambda: {  # type: ignore[method-assign]
+        "RJ100": {"installed_revision": "2026-01-01|1.0|1000"},
+        "RJ200": {"installed_revision": "2026-01-01|1.0|2000"},
+        "RJ300": {"title": "Legacy install without revision"},
+    }
+    store._api.get_works = AsyncMock(  # type: ignore[method-assign]
+        return_value=[
+            {"workno": "RJ100", "update_date": "2026-02-01", "version": "1.1", "pc_file_size": 1200},
+            {"workno": "RJ200", "update_date": "2026-01-01", "version": "1.0", "pc_file_size": 2000},
+        ],
+    )
+    updatable = await store.check_for_updates()
+    assert updatable == ["RJ100"]
+

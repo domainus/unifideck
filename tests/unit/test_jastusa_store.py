@@ -460,3 +460,48 @@ async def test_jastusa_install_uses_ascii_dir_and_discards_partial_on_error(
     res = await installer.install_game("88")
     assert res.success is False
     assert not list((tmp_path / "Games").iterdir())
+
+
+@pytest.mark.asyncio
+async def test_jastusa_store_check_for_updates_detects_link_revision_change() -> None:
+    from unifideck.stores.jastusa.api import JastDownloadLink
+    from unifideck.stores.jastusa.install import jast_links_revision
+    from unifideck.stores.jastusa.store import JastUsaStore
+
+    bus = MagicMock()
+    cache = MagicMock()
+    store = JastUsaStore(bus=bus, cache=cache, config=None)
+    store._auth.is_authenticated = lambda: True  # type: ignore[method-assign]
+    store._auth.get_access_token = AsyncMock(return_value="tok")  # type: ignore[method-assign]
+    old_link = JastDownloadLink(1, 10, "Game v1.0", ("windows",), "1.0")
+    new_link = JastDownloadLink(1, 11, "Game v1.1", ("windows",), "1.1")
+    same_link = JastDownloadLink(2, 20, "Other v1.0", ("windows",), "1.0")
+
+    store._installed_map = lambda: {  # type: ignore[method-assign]
+        "1": {"installed_revision": jast_links_revision([old_link])},
+        "2": {"installed_revision": jast_links_revision([same_link])},
+    }
+    cached_games = {
+        "1": {"translation_id": 101},
+        "2": {"translation_id": 202},
+    }
+    store._library_reader.get_cached_game = cached_games.get  # type: ignore[method-assign]
+
+    async def fake_translations(_tok: str, tid: int) -> dict[str, Any]:
+        target = new_link if tid == 101 else same_link
+        return {
+            "gamePathLinks": [
+                {
+                    "gameId": target.game_id,
+                    "gameLinkId": target.game_link_id,
+                    "label": target.label,
+                    "platforms": list(target.platforms),
+                    "version": target.version,
+                },
+            ],
+        }
+
+    store._api.get_game_translations = AsyncMock(side_effect=fake_translations)  # type: ignore[method-assign]
+    updatable = await store.check_for_updates()
+    assert updatable == ["1"]
+

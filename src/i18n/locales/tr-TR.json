@@ -1500,6 +1500,13 @@
     "statusChecking": "Checking sync status…",
     "statusConflict": "Conflict — choose Pull or Push",
     "statusPeerNewer": "Newer save on peer",
-    "statusLocalNewer": "Local save is newer"
+    "statusLocalNewer": "Local save is newer",
+    "historyButton": "Geçmiş",
+    "historyTitle": "Kayıt Geçmişi — {{title}}",
+    "historyLoading": "Anlık görüntüler yükleniyor…",
+    "historyEmpty": "Henüz kayıtlı anlık görüntü yok.",
+    "restoreSnapshot": "Geri Yükle",
+    "historyRestored": "Anlık görüntü geri yüklendi (yerel yedek alındı).",
+    "historyRestoreFailed": "Anlık görüntü geri yüklenemedi."
   }
 }
