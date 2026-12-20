@@ -63,7 +63,7 @@ def _find_icon_for_appid(grid_dir: str, appid: int) -> str:
     # files with that form, so the OR is what makes the filename right even
     # if a caller ever hands us an id from another source.
     unsigned = (appid & 0xFFFFFFFF) | 0x80000000
-    for ext in (".jpg", ".png"):
+    for ext in (".png", ".ico", ".jpg"):
         candidate = Path(grid_dir) / f"{unsigned}_icon{ext}"
         if candidate.exists():
             return str(candidate)

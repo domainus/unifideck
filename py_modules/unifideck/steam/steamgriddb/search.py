@@ -45,6 +45,7 @@ from unifideck.utils.title_match import (
     strip_edition_suffix,
     version_tokens,
 )
+from unifideck.utils.title_match.normalize import _fold_roman_numerals
 
 from .constants import PUBLISHER_PREFIXES
 from .http import sgdb_get_json
@@ -322,8 +323,10 @@ def _pass6_fuzzy_fallback(
     results: list[dict[str, Any]],
     forms: list[tuple[str, str]],
     title: str,
+    cleaned: str,
+    want: frozenset[str],
 ) -> int | None:
-    """Pass 6: fuzzy fallback @ 0.50 across the last result set we have.
+    """Pass 6: fuzzy fallback @ 0.50, then pre-subtitle fallback.
 
     Candidates that overlap the query ONLY through a shared publisher
     prefix are dropped first — "EA SPORTS WRC" vs "EA Sports UFC" is a
@@ -340,9 +343,47 @@ def _pass6_fuzzy_fallback(
             title, hit, score,
         )
         return hit
+    sub_hit = _pass7_subtitle_fallback(results, cleaned, want)
+    if sub_hit is not None:
+        return sub_hit
     logger.debug(
         "[sgdb.search] no match for %r (best score=%.2f)", title, score,
     )
+    return None
+
+
+def _pass7_subtitle_fallback(
+    results: list[dict[str, Any]],
+    cleaned: str,
+    want: frozenset[str],
+) -> int | None:
+    """Match the pre-subtitle main title when SGDB drops a store's subtitle.
+
+    Example: ``"ENDER LILIES: Quietus of the Knights"`` is indexed on SGDB
+    simply as ``"ENDER LILIES"``. Requires ≥ 2 words before the separator and
+    identical ``version_tokens`` so generic single-word prefixes or wrong
+    sequels can never match.
+    """
+    for sep in (": ", " - ", " – ", " ~ "):  # noqa: RUF001
+        if sep not in cleaned:
+            continue
+        head = cleaned.split(sep, 1)[0].strip()
+        head_norm = _fold_roman_numerals(normalize_for_match(head))
+        if len(head_norm.split()) < 2 or version_tokens(head_norm) != want:
+            return None
+        for item in results:
+            cand_norm = _fold_roman_numerals(
+                normalize_for_match(str(item.get("name", ""))),
+            )
+            if cand_norm == head_norm:
+                hit = _to_id(item.get("id"))
+                if hit is not None:
+                    logger.info(
+                        "[sgdb.search] subtitle match: %r → %r (id=%d)",
+                        cleaned, item.get("name"), hit,
+                    )
+                    return hit
+        return None
     return None
 
 
@@ -410,4 +451,4 @@ async def search_game_id(
     if prefix_hit is not None:
         return prefix_hit
 
-    return _pass6_fuzzy_fallback(results, forms, title)
+    return _pass6_fuzzy_fallback(results, forms, title, cleaned, want)

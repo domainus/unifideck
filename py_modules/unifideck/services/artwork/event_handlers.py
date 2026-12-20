@@ -515,6 +515,9 @@ class _EventHandlersMixin:
         # kinds so fetch_artwork backfills only those.
         missing = None if force else await get_missing_kinds(grid_dir, game.app_id)
         if missing is not None and not missing:
+            progress = _sync_progress(bus)
+            if progress is not None:
+                await progress.increment_artwork(game.title, game.store)
             return "cover-exists"
         extras = getattr(game, "metadata", None)
         result = await self.fetch_artwork(

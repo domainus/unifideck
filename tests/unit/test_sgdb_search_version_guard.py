@@ -74,3 +74,24 @@ async def test_absent_sequel_returns_none_not_a_sibling(
     art over another game's art.
     """
     assert await _resolve(title) is None
+
+
+@pytest.mark.asyncio
+async def test_roman_numerals_and_subtitle_fallback_match(monkeypatch):
+    catalog = {
+        "Shenmue 3": [{"id": 28937, "name": "Shenmue III"}],
+        "Syberia II": [{"id": 11693, "name": "Syberia 2"}],
+        "ENDER LILIES: Quietus of the Knights": [{"id": 5267569, "name": "ENDER LILIES"}],
+    }
+
+    async def _fake(_s, _b, _k, query, _t):
+        for k, rows in catalog.items():
+            if query.lower() in k.lower() or k.lower() in query.lower():
+                return rows
+        return []
+
+    monkeypatch.setattr(sgdb_search, "_autocomplete", _fake)
+
+    assert await _resolve("Shenmue 3") == 28937
+    assert await _resolve("Syberia II") == 11693
+    assert await _resolve("ENDER LILIES: Quietus of the Knights") == 5267569

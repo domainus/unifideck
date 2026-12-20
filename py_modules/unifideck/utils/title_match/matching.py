@@ -31,6 +31,8 @@ def score_match(query_norm: str, candidate_norm: str) -> float:
     """
     if not query_norm or not candidate_norm:
         return 0.0
+    query_norm = _fold_roman_numerals(query_norm)
+    candidate_norm = _fold_roman_numerals(candidate_norm)
     if query_norm == candidate_norm:
         return 1.0
     qw = set(query_norm.split())

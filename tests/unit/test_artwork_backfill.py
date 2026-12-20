@@ -223,4 +223,59 @@ async def test_store_fallback_is_not_blocked_by_a_cached_nothing_found(tmp_path,
     monkeypatch.setattr("unifideck.services.artwork.service.download_and_save", fake_download)
     await svc.fetch_artwork(_APP, "itch", "2966078", "Croaking Around",
                             extras={"cover_url": "https://img.itch.zone/c.png"})
-    assert set(downloaded) == {"grid", "grid_l"}
+    assert set(downloaded) == {"grid_l", "grid"}
+
+
+@pytest.mark.asyncio
+async def test_ico_icon_support_and_png_thumb_preference(tmp_path):
+    from unifideck.steam.steamgriddb.assets import _asset_from_payload
+
+    # .ico on disk counts as icon present; .ico URL saves as _icon.ico (never .jpg).
+    _touch(tmp_path, f"{_UID}_icon.ico")
+    assert "icon" not in await fetcher.get_missing_kinds(str(tmp_path), _APP)
+    assert fetcher._suffix_for("icon", "https://cdn2.steamgriddb.com/icon/abc.ico") == "_icon.ico"
+    assert fetcher._suffix_for("icon", "https://cdn2.steamgriddb.com/icon_thumb/abc/32/256x256.png") == "_icon.png"
+
+    # SGDB .ico payload with PNG thumb resolves to the high-res PNG thumb.
+    asset = _asset_from_payload(
+        {
+            "url": "https://cdn2.steamgriddb.com/icon/abc.ico",
+            "thumb": "https://cdn2.steamgriddb.com/icon_thumb/abc/32/256x256.png",
+            "mime": "image/vnd.microsoft.icon",
+            "width": 256,
+            "height": 256,
+        },
+        game_id=42,
+    )
+    assert asset is not None
+    assert asset.url.endswith(".png")
+    assert asset.mime == "image/png"
+
+
+@pytest.mark.asyncio
+async def test_smart_skip_rechecks_once_when_sgdb_newly_enabled(tmp_path):
+    svc = _service(tmp_path)
+    # Record a prior attempt made when SGDB was off.
+    svc._cache.set(
+        "artwork_attempts",
+        "gog:99",
+        {"missing": ["icon"], "title": "Shenmue 3", "sgdb": False},
+    )
+    for name in (f"{_UID}p.jpg", f"{_UID}.jpg", f"{_UID}_hero.jpg", f"{_UID}_logo.png"):
+        _touch(tmp_path, name)
+
+    calls = {"n": 0}
+
+    async def fake_sgdb(title, app_id, result, sources, only_kinds=None):
+        calls["n"] += 1
+
+    svc._fill_from_sgdb = fake_sgdb  # type: ignore[method-assign]
+
+    # First run with SGDB enabled re-checks because cached record had sgdb=False.
+    await svc.fetch_artwork(_APP, "gog", "99", "Shenmue 3")
+    assert calls["n"] == 1
+    assert svc._cache.get("artwork_attempts", "gog:99")["sgdb"] is True
+
+    # Second run with SGDB enabled smartly skips the already-checked game.
+    await svc.fetch_artwork(_APP, "gog", "99", "Shenmue 3")
+    assert calls["n"] == 1

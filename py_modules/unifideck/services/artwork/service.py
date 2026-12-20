@@ -204,7 +204,10 @@ class ArtworkService(_EventHandlersMixin):
         if not target:
             return result
 
-        if self._missing_set_unchanged(cache_key, target, force, title) and not (
+        sgdb_enabled = self._sgdb_allowed_for(store)
+        if self._missing_set_unchanged(
+            cache_key, target, force, title, sgdb_enabled=sgdb_enabled,
+        ) and not (
             # A store's own fallback art (itch.io's cover) needs no SGDB query,
             # so a cached "nothing found" must not stop it filling a gap. A
             # record written before phase 4 existed would otherwise hide the
@@ -251,6 +254,8 @@ class ArtworkService(_EventHandlersMixin):
         target: set[str],
         force: bool,
         title: str,
+        *,
+        sgdb_enabled: bool = False,
     ) -> bool:
         """Whether the last attempt for this game asked the same question.
 
@@ -284,6 +289,11 @@ class ArtworkService(_EventHandlersMixin):
         if not isinstance(attempted, dict):
             return False
         if attempted.get("title") != title:
+            return False
+        # Re-check once if SGDB is now enabled and the cached attempt ran
+        # without SGDB (or predates this flag). Once checked with SGDB on,
+        # keep skipping so repeated runs never re-query unchanged misses.
+        if sgdb_enabled and not attempted.get("sgdb"):
             return False
         return set(attempted.get("missing") or ()) == target
 
@@ -348,7 +358,8 @@ class ArtworkService(_EventHandlersMixin):
         )
         # Phase 2 — optional SGDB fallback for any kind still missing (icons,
         # logos, heroes, grids). Requires user API key + opt-in + store enabled.
-        if not all(result.values()) and self._sgdb_allowed_for(store):
+        sgdb_enabled = self._sgdb_allowed_for(store)
+        if not all(result.values()) and sgdb_enabled:
             remaining = {k for k in target if not result.get(k)}
             await self._fill_from_sgdb(
                 title, app_id, result, sources, only_kinds=remaining or target,
@@ -375,7 +386,7 @@ class ArtworkService(_EventHandlersMixin):
         self._cache.set(
             _ATTEMPTS_NAMESPACE,
             cache_key,
-            {"missing": still_missing, "title": title},
+            {"missing": still_missing, "title": title, "sgdb": sgdb_enabled},
             flush=False,
         )
         if sources:
