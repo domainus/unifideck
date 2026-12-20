@@ -201,6 +201,36 @@ async def test_install_runs_in_background_and_reports_degraded(tmp_path: Path) -
     await facade.shutdown()
 
 
+async def test_stale_probe_cannot_overwrite_newer_installed_probe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An earlier mid-install probe finishing late must not clobber a newer installed probe."""
+    import threading
+
+    facade, _, _ = _facade(tmp_path)
+    first_started = threading.Event()
+    release_first = threading.Event()
+    calls = 0
+
+    def fake_probe(_source: Any, _enabled: bool) -> dict[str, Any]:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            first_started.set()
+            release_first.wait(timeout=5)
+            return {"state": "missing", "version": None, "source_dir": "", "degraded": []}
+        return {"state": "installed", "version": "0.1.0", "source_dir": "", "degraded": []}
+
+    monkeypatch.setattr(xp, "probe_runtime", fake_probe)
+    stale_task = asyncio.create_task(facade._probe())
+    await asyncio.to_thread(first_started.wait, 5)
+    await facade._probe()
+    release_first.set()
+    await stale_task
+    assert (await facade.status())["runtime"]["state"] == "installed"
+    await facade.shutdown()
+
+
 async def test_install_failure_and_outdated(tmp_path: Path) -> None:
     out = make_source(tmp_path, bad_sum=True)
     facade, config, _ = _facade(tmp_path, str(out))
