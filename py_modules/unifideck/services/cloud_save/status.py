@@ -132,12 +132,24 @@ class _StatusMixin:
                 meta = None
         return resolve_cloud_support(store, game_id, meta)
 
-    def _browse_start(self, game_id: str, save_dir: str | None) -> str:
+    def _browse_start(
+        self, store: str, game_id: str, save_dir: str | None,
+    ) -> str:
         """Best starting folder for the manual save-location picker.
 
         Prefers the game's prefix user dir (where in-prefix saves live), then an
         existing resolved/fallback save dir, then the user's home.
         """
+        if store == "steam":
+            from .iroh_steam_games import find_steam_compatdata_dir
+
+            compat = find_steam_compatdata_dir(game_id)
+            if compat is not None:
+                steam_user = compat / "pfx" / "drive_c" / "users" / "steamuser"
+                if steam_user.is_dir():
+                    return str(steam_user)
+                if compat.is_dir():
+                    return str(compat)
         users = (
             Path(self._local_root).parent / "prefixes" / game_id
             / "drive_c" / "users" / "steamuser"
@@ -304,7 +316,7 @@ class _StatusMixin:
             save_dir = self.get_local_save_dir(store, game_id)
         except Exception as e:
             logger.debug("[CloudSave] status: get_local_save_dir failed: %s", e)
-        status["browse_start"] = self._browse_start(game_id, save_dir)
+        status["browse_start"] = self._browse_start(store, game_id, save_dir)
         status.update(self._local_save_status_for(strat, game_id, save_dir))
         status["save_path_is_override"] = self._has_save_path_override(game_id)
         return status, self._cloud_snapshot(store, game_id)

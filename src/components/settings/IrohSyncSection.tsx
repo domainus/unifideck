@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { rpcRoutes } from "../../api/rpc-routes";
 import { unwrapRpcEnvelope } from "../../api/useRPC";
 import { storeInfoStore } from "../../stores/store-info-store";
+import { refreshIrohStore, setIrohActiveLocal } from "../../stores/iroh-store";
 import {
   IrohPairModal,
   type IrohPinSession,
@@ -64,6 +65,12 @@ export const IrohSyncSection: FC = () => {
     void fetchStatus();
   }, [fetchStatus]);
 
+  useEffect(() => {
+    if (status) {
+      setIrohActiveLocal(status.enabled, status.paired);
+    }
+  }, [status]);
+
   if (!status || !status.available) return null;
 
   const updateConfig = async (
@@ -96,6 +103,7 @@ export const IrohSyncSection: FC = () => {
         onPaired={() => {
           handle?.Close();
           void fetchStatus();
+          void refreshIrohStore();
           void storeInfoStore.refetch();
         }}
       />,

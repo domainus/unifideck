@@ -118,6 +118,15 @@ def _find_compatdata_pfx(app_id: str, preferred_lib: Path) -> Path | None:
     return None
 
 
+def find_steam_compatdata_dir(app_id: str) -> Path | None:
+    """Return ``.../steamapps/compatdata/<app_id>`` across all Steam libraries."""
+    for root in steam_library_roots():
+        candidate = root / "steamapps" / "compatdata" / str(app_id)
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
 def discover_installed_steam_games() -> list[dict[str, Any]]:
     """Scan all Steam library roots for installed native Steam games."""
     by_id: dict[str, dict[str, Any]] = {}

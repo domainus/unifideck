@@ -1487,6 +1487,19 @@
     "pickFolderTitle": "セーブフォルダ: {{title}}",
     "setFolder": "フォルダ設定",
     "pullNow": "取得",
-    "pushNow": "送信"
+    "pushNow": "送信",
+    "menuItem": "P2P Save Sync…",
+    "menuItemActive": "P2P Save Sync (On)…",
+    "menuItemCloud": "Cloud / P2P Saves…",
+    "rowLabel": "P2P SAVES",
+    "gameModalTitle": "{{game}} — P2P Save Sync",
+    "trackThisGame": "Track for P2P Save Sync",
+    "trackThisGameDesc": "Sync this Steam game's saves across your paired devices via iroh (pushes on exit, pulls while idle).",
+    "syncStatusLabel": "Sync status",
+    "peerCopy": "P2P Peer",
+    "statusChecking": "Checking sync status…",
+    "statusConflict": "Conflict — choose Pull or Push",
+    "statusPeerNewer": "Newer save on peer",
+    "statusLocalNewer": "Local save is newer"
   }
 }

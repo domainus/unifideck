@@ -25,6 +25,7 @@ import { isUnifideckAppId } from "./gate";
 import { patchSlot } from "./slot-patch";
 import { isForwardRef, type ForwardRefObject } from "./webpack";
 import { reportSurface } from "../steam-modules/health";
+import { isIrohActive } from "../../../stores/iroh-state";
 
 const SURFACE = "native-play-bar";
 const COST =
@@ -91,6 +92,7 @@ function wrapRender(
   type: ForwardRefObject,
   label: string,
   current: () => ActionRowDecorator | null,
+  includeNativeSteam = false,
 ): () => void {
   return patchSlot<ForwardRefObject["render"]>(
     type,
@@ -103,7 +105,17 @@ function wrapRender(
         try {
           const p = props as ActionRowProps;
           const appId = p?.overview?.appid;
-          return isUnifideckAppId(appId) ? decorate(out, p, appId) : out;
+          if (isUnifideckAppId(appId)) return decorate(out, p, appId);
+          if (
+            includeNativeSteam &&
+            typeof appId === "number" &&
+            appId > 0 &&
+            appId < 2_000_000_000 &&
+            isIrohActive()
+          ) {
+            return decorate(out, p, appId);
+          }
+          return out;
         } catch (e) {
           console.error(`[Unifideck NativeDetails] ${label} left stock:`, e);
           return out;
@@ -150,6 +162,7 @@ export function patchActionRowFrom(node: Element): boolean {
         section.type as ForwardRefObject,
         "play section",
         () => sectionDecorator,
+        true,
       );
     }
     unpatchRow = wrapRender(

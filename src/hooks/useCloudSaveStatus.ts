@@ -63,12 +63,14 @@ export interface CloudSaveStatusResult extends QueryState<CloudSaveStatus> {
 export function useCloudSaveStatus(
   store: string | undefined,
   gameId: string | undefined,
+  options?: { forceEnabled?: boolean },
 ): CloudSaveStatusResult {
   // Was a local `new Set(["gog", "epic"])`, duplicated verbatim in
   // PlayMeta.tsx. The backend derives this from the cloud-save strategies it
   // actually registers (audit register items 26/31).
   const supportsCloudSaves = useStoreCapability(store, "supports_cloud_saves");
-  const enabled = !!store && !!gameId && supportsCloudSaves;
+  const enabled =
+    !!store && !!gameId && (options?.forceEnabled === true || supportsCloudSaves);
   const query = useRPCQuery<[string, string], CloudSaveStatus>(
     rpcRoutes.getCloudSaveStatus,
     [store ?? "", gameId ?? ""],

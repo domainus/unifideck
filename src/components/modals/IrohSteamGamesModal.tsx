@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 
 import { rpcRoutes } from "../../api/rpc-routes";
 import { unwrapRpcEnvelope } from "../../api/useRPC";
+import { setSteamAppTrackedLocal } from "../../stores/iroh-store";
 import { StoragePathPicker } from "./StoragePathPicker";
 
 export interface IrohSteamGameRow {
@@ -62,6 +63,7 @@ export const IrohSteamGamesModal: FC<Props> = ({ onClose }) => {
         game.title,
         game.save_path,
       );
+      setSteamAppTrackedLocal(game.app_id, tracked);
       await loadGames();
     } finally {
       setBusyId(null);
@@ -91,6 +93,7 @@ export const IrohSteamGamesModal: FC<Props> = ({ onClose }) => {
                   game.title,
                   chosen,
                 );
+                setSteamAppTrackedLocal(game.app_id, true);
                 await loadGames();
               } finally {
                 setBusyId(null);

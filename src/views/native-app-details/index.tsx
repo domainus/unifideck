@@ -38,9 +38,12 @@ import {
   type NativeTab,
   type TabbedPageProps,
 } from "../../lib/steam-bridge/native-app-details";
-import { NativeActionHost } from "./NativeActionHost";
+import { NativeActionHost, SteamPlaySectionProbe } from "./NativeActionHost";
 import { NativeAppButtons } from "./NativeAppButtons";
-import { NativeCloudStatusRow } from "./NativeCloudStatusRow";
+import {
+  NativeCloudStatusRow,
+  NativeSteamP2pStatusRow,
+} from "./NativeCloudStatusRow";
 import { NativeGameInfoTab } from "./NativeGameInfoTab";
 import { NativeAchievements } from "./NativeAchievements";
 import { HeaderLatchNudge } from "./HeaderLatchNudge";
@@ -115,9 +118,19 @@ function decorateRow(
 /** Our cloud-save line right after Steam's PlaySection, as Steam's own. */
 function decoratePlaySection(
   section: ReactElement,
-  _props: ActionRowProps,
+  props: ActionRowProps,
   appId: number,
 ): ReactElement {
+  if (appId > 0 && appId < 2_000_000_000) {
+    const title = (props.overview as { display_name?: string } | undefined)
+      ?.display_name;
+    return (
+      <>
+        {section}
+        <NativeSteamP2pStatusRow appId={appId} title={title} />
+      </>
+    );
+  }
   return (
     <>
       {section}
@@ -186,12 +199,15 @@ export function startNativeAppDetails(): (() => void) | null {
   let unpatchButton: (() => void) | null = null;
   let unpatchTabs: (() => void) | null = null;
   try {
-    unpatchButton = patchActionButton((element, appId) => (
-      <NativeActionHost
-        element={element as ReactElement<{ overview?: object }>}
-        appId={appId}
-      />
-    ));
+    unpatchButton = patchActionButton(
+      (element, appId) => (
+        <NativeActionHost
+          element={element as ReactElement<{ overview?: object }>}
+          appId={appId}
+        />
+      ),
+      (element) => <SteamPlaySectionProbe element={element} />,
+    );
     if (!unpatchButton) {
       reportSurface(SURFACE, "off", { detail: "action button", cost: COST });
       return null;

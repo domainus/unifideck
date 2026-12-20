@@ -182,3 +182,14 @@ export const NativeActionHost: FC<Props> = (props) => (
     <NativeActionBinding {...props} />
   </DownloadProvider>
 );
+
+/** One-shot probe on native Steam pages so PlaySection is patched even before
+ *  the user opens a Unifideck shortcut during the current Steam session. */
+export const SteamPlaySectionProbe: FC<{ element: ReactElement }> = ({
+  element,
+}) => (
+  <>
+    <ProbeForRow />
+    {element}
+  </>
+);

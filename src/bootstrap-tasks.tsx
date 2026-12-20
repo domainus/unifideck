@@ -37,6 +37,7 @@ import { uploadSteamOwnedTitles } from "./lib/steam-bridge/owned-library";
 import { uploadActiveSteamUser } from "./lib/steam-bridge/active-user";
 import { loadDeviceType } from "./lib/device-type";
 import { tabManager } from "./lib/steam-bridge/tab-container";
+import { refreshIrohStore } from "./stores/iroh-store";
 import type { Unregisterable } from "./types/steam";
 /** Language pref — the `data` payload of `get_language_preference`
  *  after the `{success, error, data}` envelope is unwrapped.
@@ -370,7 +371,7 @@ export async function runBootstrapTasks(): Promise<Unregisterable | null> {
   // 100%-correct source of the active account, and everything below (account-
   // switch check, owned-titles, any sync) must target the right userdata dir.
   await uploadActiveSteamUser();
-  const [, , , , , listener] = await Promise.all([
+  const [, , , , , , listener] = await Promise.all([
     applyLanguagePreference(),
     // Name the compatibility tab after the actual hardware. Defaults to
     // "deck", so a failure here leaves the pre-existing label rather
@@ -386,6 +387,7 @@ export async function runBootstrapTasks(): Promise<Unregisterable | null> {
     // purge above (auth shortcuts are protected backend-side), so safe to
     // run concurrently.
     sweepOrphanedShortcuts(),
+    refreshIrohStore(),
     Promise.resolve(registerLifetimeListener()),
   ]);
   return listener;
