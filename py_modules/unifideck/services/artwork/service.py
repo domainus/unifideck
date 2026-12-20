@@ -46,14 +46,6 @@ DEFAULT_MAX_CONCURRENT = 10
 DEFAULT_DOWNLOAD_TIMEOUT = 30
 # seconds for the image download
 
-# Hardcoded SGDB API key inherited from staging (``main.py:2125``).
-# Without an explicit ``artwork.steamgriddb_api_key`` config
-# override, we use this so first-run installs get covers
-# automatically — the staging behaviour every existing user is
-# already trained on. Users who want their own key (e.g. to
-# avoid sharing rate-limit quota) can set the config field.
-_STAGING_SGDB_API_KEY = "1a410cb7c288b8f21016c2df4c81df74"
-
 # Five canonical Steam-grid artwork kinds + their filename
 # suffixes. The unsigned 32-bit AppID is prepended at write
 # time (Steam expects unsigned in shortcuts.vdf and on disk).
@@ -86,15 +78,10 @@ class ArtworkService(_EventHandlersMixin):
         self._grid_dir = grid_dir
         self._config = config
 
-        # API key resolution order:
-        #   1. constructor arg (explicit injection — tests)
-        #   2. user config key ``artwork.steamgriddb_api_key``
-        #   3. bundled staging fallback (so first-run installs work)
-        self._api_key = api_key
-        if self._config and not self._api_key:
-            self._api_key = self._config.get("artwork.steamgriddb_api_key", "")
-        if not self._api_key:
-            self._api_key = _STAGING_SGDB_API_KEY
+        # Explicit constructor arg (used by unit tests with config=None).
+        # At runtime, SteamGridDB is opt-in and requires both a user-configured
+        # ``artwork.steamgriddb_api_key`` and ``artwork.steamgriddb_enabled``.
+        self._api_key = (api_key or "").strip()
 
         max_concurrent = DEFAULT_MAX_CONCURRENT
         self._download_timeout = DEFAULT_DOWNLOAD_TIMEOUT
@@ -118,13 +105,13 @@ class ArtworkService(_EventHandlersMixin):
         # downloads already in flight keep going).
         self._batch_task: asyncio.Future[list[Any]] | None = None
 
-        # We never run without an API key — the staging fallback
-        # is bundled. Log the source so users can tell whether
-        # they're on a custom key or the shared default.
-        using_default = self._api_key == _STAGING_SGDB_API_KEY
+        sgdb_ready = bool(self._effective_sgdb_api_key()) and (
+            self._config is None
+            or bool(self._config.get("artwork.steamgriddb_enabled", False))
+        )
         logger.info(
-            "[ArtworkService] SteamGridDB API key configured (source: %s)",
-            "shared default" if using_default else "user config",
+            "[ArtworkService] SteamGridDB retrieval %s",
+            "enabled" if sgdb_ready else "disabled (opt-in; configure API key to enable)",
         )
 
         # ``auto_wire(self, bus)`` walks ``self``'s methods
@@ -359,10 +346,12 @@ class ArtworkService(_EventHandlersMixin):
         await self._fill_from_store(
             store, game_id, extras, app_id, result, sources,
         )
-        # Phase 2 — SGDB fallback for any kind still missing.
-        if not all(result.values()):
+        # Phase 2 — optional SGDB fallback for any kind still missing (icons,
+        # logos, heroes, grids). Requires user API key + opt-in + store enabled.
+        if not all(result.values()) and self._sgdb_allowed_for(store):
+            remaining = {k for k in target if not result.get(k)}
             await self._fill_from_sgdb(
-                title, app_id, result, sources, only_kinds=target,
+                title, app_id, result, sources, only_kinds=remaining or target,
             )
         # Phase 3 — Steam CDN.
         if not all(result.values()):
@@ -416,6 +405,26 @@ class ArtworkService(_EventHandlersMixin):
             urls, app_id, result, sources, label=store.upper(),
         )
 
+    def _effective_sgdb_api_key(self) -> str:
+        """Read the active SteamGridDB API key live from config (or explicit test key)."""
+        if self._config is not None:
+            raw = self._config.get("artwork.steamgriddb_api_key", "")
+            return str(raw).strip() if raw else ""
+        return self._api_key
+
+    def _sgdb_allowed_for(self, store: str) -> bool:
+        """Return True iff SteamGridDB retrieval is configured and enabled for ``store``."""
+        if not self._effective_sgdb_api_key():
+            return False
+        if self._config is None:
+            return True
+        if not bool(self._config.get("artwork.steamgriddb_enabled", False)):
+            return False
+        stores_cfg = self._config.get("artwork.steamgriddb_stores", {})
+        if isinstance(stores_cfg, dict) and store in stores_cfg:
+            return bool(stores_cfg[store])
+        return True
+
     async def _fill_from_sgdb(
         self,
         title: str,
@@ -424,28 +433,17 @@ class ArtworkService(_EventHandlersMixin):
         sources: dict[str, str],
         only_kinds: set[str] | None = None,
     ) -> None:
-        """Phase 2: batched SGDB lookup for everything still missing.
-
-        Calls ``steamgriddb.fetch_all_kinds`` once per game — one
-        title→game_id search followed by parallel asset fetches
-        for the requested kinds. ``only_kinds`` narrows the asset
-        fetches to the gaps we actually need (e.g. just ``icon``),
-        sparing SGDB the kinds a store API already filled. Previous
-        per-kind loop did 5 separate searches per game, blowing
-        through the SGDB free-tier rate limit on large libraries.
-        The package resolves ``grid_l`` natively with the
-        landscape-dimension filter.
-        """
+        """Phase 2: batched SGDB lookup for everything still missing."""
+        api_key = self._effective_sgdb_api_key()
+        if not api_key:
+            return
         kinds = frozenset(only_kinds) if only_kinds else None
         try:
             from unifideck.steam import steamgriddb
             urls = await steamgriddb.fetch_all_kinds(
-                title, self._api_key, config=self._config, only_kinds=kinds,
+                title, api_key, config=self._config, only_kinds=kinds,
             )
         except Exception as e:
-            # WARNING (was DEBUG): a blanket SGDB failure silently
-            # stripped the whole library of community art + every icon.
-            # Surface it so a TLS/DNS/rate-limit outage is greppable.
             logger.warning(
                 "[ArtworkService] sgdb fetch failed (%s): %s: %s",
                 title, type(e).__name__, e,

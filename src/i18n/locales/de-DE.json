@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Mit Steam Cloud",
     "metricsLabel": "Sync-Speicher",
     "metricsSummary": "{{size}} · {{snapshots}} Schnappschüsse"
+  },
+  "steamGridDB": {
+    "sectionTitle": "SteamGridDB-Artwork",
+    "enableLabel": "SteamGridDB-Abruf aktivieren",
+    "enableDesc": "Fehlende Symbole, Logos, Banner und Cover von SteamGridDB abrufen.",
+    "enableRequiresKey": "Zuerst einen SteamGridDB-API-Schlüssel konfigurieren.",
+    "apiKeyLabel": "SteamGridDB-API-Schlüssel",
+    "apiKeyConfigured": "Konfiguriert ({{masked}})",
+    "apiKeyMissing": "Nicht konfiguriert — zum Aktivieren erforderlich",
+    "configureKey": "API-Schlüssel einrichten",
+    "updateKey": "API-Schlüssel aktualisieren",
+    "removeKey": "API-Schlüssel entfernen",
+    "modalTitle": "SteamGridDB-API-Schlüssel",
+    "modalDescription": "Gib deinen persönlichen API-Schlüssel von steamgriddb.com/profile/preferences/api ein. Der Schlüssel wird vor dem Speichern geprüft.",
+    "modalKeyLabel": "API-Schlüssel",
+    "modalSave": "Prüfen & Speichern",
+    "modalSaving": "Wird geprüft…",
+    "errorKeyRequired": "Bitte gib einen SteamGridDB-API-Schlüssel ein.",
+    "errorInvalidKey": "SteamGridDB hat diesen API-Schlüssel abgelehnt. Prüfe, ob der vollständige Schlüssel kopiert wurde.",
+    "errorNetwork": "SteamGridDB konnte zur Überprüfung nicht erreicht werden. Prüfe deine Verbindung und versuche es erneut.",
+    "storeToggleDesc": "Symbole, Logos, Banner und Cover für {{store}}-Spiele abrufen",
+    "fetchMissingNow": "Fehlendes Artwork jetzt abrufen"
   }
 }

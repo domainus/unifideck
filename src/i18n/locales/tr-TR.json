@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Steam Cloud destekli",
     "metricsLabel": "Eşitleme Depolaması",
     "metricsSummary": "{{size}} · {{snapshots}} anlık görüntü"
+  },
+  "steamGridDB": {
+    "sectionTitle": "SteamGridDB Görselleri",
+    "enableLabel": "SteamGridDB Alımını Etkinleştir",
+    "enableDesc": "Eksik simgeleri, logoları, arka planları ve kapak görsellerini SteamGridDB'den al.",
+    "enableRequiresKey": "Etkinleştirmek için önce bir SteamGridDB API anahtarı yapılandırın.",
+    "apiKeyLabel": "SteamGridDB API Anahtarı",
+    "apiKeyConfigured": "Yapılandırıldı ({{masked}})",
+    "apiKeyMissing": "Yapılandırılmadı — etkinleştirmeden önce gerekli",
+    "configureKey": "API Anahtarını Yapılandır",
+    "updateKey": "API Anahtarını Güncelle",
+    "removeKey": "API Anahtarını Kaldır",
+    "modalTitle": "SteamGridDB API Anahtarı",
+    "modalDescription": "steamgriddb.com/profile/preferences/api adresinden kişisel API anahtarınızı girin. Anahtar kaydedilmeden önce doğrulanır.",
+    "modalKeyLabel": "API Anahtarı",
+    "modalSave": "Doğrula ve Kaydet",
+    "modalSaving": "Doğrulanıyor…",
+    "errorKeyRequired": "Lütfen bir SteamGridDB API anahtarı girin.",
+    "errorInvalidKey": "SteamGridDB bu API anahtarını reddetti. Anahtarın tamamını kopyaladığınızdan emin olun.",
+    "errorNetwork": "Anahtarı doğrulamak için SteamGridDB'ye ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+    "storeToggleDesc": "{{store}} oyunları için simge, logo, arka plan ve kapak görsellerini al",
+    "fetchMissingNow": "Eksik Görselleri Şimdi Al"
   }
 }

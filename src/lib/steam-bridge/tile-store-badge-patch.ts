@@ -60,7 +60,7 @@ import {
   viteModules,
 } from "./steam-modules";
 import { reportSurface } from "./steam-modules/health";
-import { gamepadMainWindow } from "./kit";
+import { desktopMainWindow, gamepadMainWindow } from "./kit";
 import { StoreIcon } from "../../components/shared/StoreIcon";
 import { getGroupSiblings, getStoreForApp } from "../library-filters";
 import { isGroupDuplicatesEnabled } from "../group-duplicates-setting";
@@ -244,12 +244,16 @@ function resolveBadgeRefsVite(): boolean {
     const m = deckBranch.exec(viteModules.candidateSource(c.value));
     if (!m) continue;
     const badge = viteModules.lookupName(c.unit, m[1]);
-    const deckCompatCls = viteModules.lookupName(c.unit, m[2]);
-    if (typeof badge !== "function" || typeof deckCompatCls !== "string") {
+    if (typeof badge !== "function") {
       continue;
     }
+    const rawDeckCompatCls = viteModules.lookupName(c.unit, m[2]);
+    const deckCompatCls =
+      typeof rawDeckCompatCls === "string"
+        ? rawDeckCompatCls
+        : findClassMap(["DeckCompat"]).DeckCompat ?? "";
     deckCompatBadge = badge as DeckCompatBadgeFn;
-    deckClass = `${deckCompatCls} ${iconCls}`;
+    deckClass = (deckCompatCls ? `${deckCompatCls} ` : "") + iconCls;
     try {
       const probe = deckCompatBadge({ category: 0, className: "" });
       const cls = (probe?.props as { className?: unknown } | undefined)
@@ -364,12 +368,11 @@ const StoreBadge: FC<{ category: number; stores: StoreId[] }> = ({
   }
 };
 
-/** Big Picture's current route is Steam's Downloads page. Read at render
- *  time from the main window's history; false outside Big Picture. */
+/** Current route is Steam's Downloads page (Big Picture or Desktop). */
 function onDownloadsPage(): boolean {
   try {
     const history = (
-      gamepadMainWindow() as {
+      (gamepadMainWindow() ?? desktopMainWindow()) as {
         m_history?: { location?: { pathname?: string } };
       } | null
     )?.m_history;

@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Com Steam Cloud",
     "metricsLabel": "Armazenamento de sincronização",
     "metricsSummary": "{{size}} · {{snapshots}} instantâneos"
+  },
+  "steamGridDB": {
+    "sectionTitle": "Artes do SteamGridDB",
+    "enableLabel": "Ativar busca no SteamGridDB",
+    "enableDesc": "Baixar ícones, logotipos, banners e capas ausentes do SteamGridDB.",
+    "enableRequiresKey": "Configure primeiro uma chave de API do SteamGridDB para ativar.",
+    "apiKeyLabel": "Chave de API do SteamGridDB",
+    "apiKeyConfigured": "Configurada ({{masked}})",
+    "apiKeyMissing": "Não configurada — obrigatória antes de ativar",
+    "configureKey": "Configurar chave de API",
+    "updateKey": "Atualizar chave de API",
+    "removeKey": "Remover chave de API",
+    "modalTitle": "Chave de API do SteamGridDB",
+    "modalDescription": "Insira sua chave de API pessoal de steamgriddb.com/profile/preferences/api. A chave é verificada antes de salvar.",
+    "modalKeyLabel": "Chave de API",
+    "modalSave": "Verificar e salvar",
+    "modalSaving": "Verificando…",
+    "errorKeyRequired": "Informe uma chave de API do SteamGridDB.",
+    "errorInvalidKey": "O SteamGridDB rejeitou esta chave de API. Verifique se você copiou a chave completa.",
+    "errorNetwork": "Não foi possível conectar ao SteamGridDB para verificar a chave. Verifique sua conexão e tente novamente.",
+    "storeToggleDesc": "Buscar ícones, logotipos, banners e capas para jogos da {{store}}",
+    "fetchMissingNow": "Buscar artes ausentes agora"
   }
 }

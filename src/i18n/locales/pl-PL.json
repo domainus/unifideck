@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Obsługuje Steam Cloud",
     "metricsLabel": "Pamięć synchronizacji",
     "metricsSummary": "{{size}} · {{snapshots}} migawek"
+  },
+  "steamGridDB": {
+    "sectionTitle": "Grafiki SteamGridDB",
+    "enableLabel": "Włącz pobieranie ze SteamGridDB",
+    "enableDesc": "Pobieraj brakujące ikony, loga, banery i okładki ze SteamGridDB.",
+    "enableRequiresKey": "Najpierw skonfiguruj klucz API SteamGridDB, aby włączyć.",
+    "apiKeyLabel": "Klucz API SteamGridDB",
+    "apiKeyConfigured": "Skonfigurowano ({{masked}})",
+    "apiKeyMissing": "Nie skonfigurowano — wymagany przed włączeniem",
+    "configureKey": "Skonfiguruj klucz API",
+    "updateKey": "Zaktualizuj klucz API",
+    "removeKey": "Usuń klucz API",
+    "modalTitle": "Klucz API SteamGridDB",
+    "modalDescription": "Wpisz swój osobisty klucz API ze strony steamgriddb.com/profile/preferences/api. Klucz zostanie zweryfikowany przed zapisaniem.",
+    "modalKeyLabel": "Klucz API",
+    "modalSave": "Zweryfikuj i zapisz",
+    "modalSaving": "Weryfikacja…",
+    "errorKeyRequired": "Wprowadź klucz API SteamGridDB.",
+    "errorInvalidKey": "SteamGridDB odrzucił ten klucz API. Sprawdź, czy skopiowano pełny klucz.",
+    "errorNetwork": "Nie udało się połączyć ze SteamGridDB w celu weryfikacji klucza. Sprawdź połączenie i spróbuj ponownie.",
+    "storeToggleDesc": "Pobieraj ikony, loga, banery i okładki dla gier ze sklepu {{store}}",
+    "fetchMissingNow": "Pobierz brakujące grafiki teraz"
   }
 }

@@ -32,6 +32,16 @@ interface DflModules {
   modules?: Map<string, Record<string, unknown> | undefined>;
 }
 
+interface MillenniumModuleApi {
+  forEachExport?: (
+    cb: (value: unknown, exportName: string, chunkName: string) => void,
+  ) => void;
+  hasHookExports?: () => boolean;
+  modules?: Map<string, Record<string, unknown> | undefined>;
+}
+
+const MILLENNIUM_EXPORT_PREFIX = "__millennium_x_";
+
 interface DeckyResolverInternals {
   scopes: Map<number, { object?: Record<string, unknown> } | undefined>;
   scopedObjects: Map<number, unknown>;
@@ -42,10 +52,26 @@ function dflModules(): DflModules | null {
   return m && m.moduleScopes instanceof Map ? m : null;
 }
 
-/** True when this Steam build is served as Vite chunks with Decky scopes. */
+function millenniumApi(): MillenniumModuleApi | null {
+  const api = (window as unknown as { MILLENNIUM_API?: MillenniumModuleApi })
+    .MILLENNIUM_API;
+  if (!api || typeof api !== "object") return null;
+  if (typeof api.forEachExport === "function") return api;
+  if (api.modules instanceof Map && api.modules.size > 0) return api;
+  return null;
+}
+
+/** True when this Steam build is served as Vite chunks with Decky or Millennium scopes. */
 export function hasViteScopes(): boolean {
   const m = dflModules();
-  return !!m && (m.moduleScopes?.size ?? 0) > 0;
+  if (m && (m.moduleScopes?.size ?? 0) > 0) return true;
+  const mil = millenniumApi();
+  if (!mil) return false;
+  if (typeof mil.hasHookExports === "function" && mil.hasHookExports()) {
+    return true;
+  }
+  if (mil.modules instanceof Map) return mil.modules.size > 0;
+  return (getIndex()?.candidates.length ?? 0) > 0;
 }
 
 function unitName(file: string): string {
@@ -102,10 +128,112 @@ function buildIndex(m: DflModules): Index {
   return { stamp: stampOf(m), candidates, scopes, sources: new WeakMap() };
 }
 
+function buildMillenniumIndex(api: MillenniumModuleApi): Index {
+  const scopes = new Map<string, Record<string, unknown>>();
+  const localBindings: Array<[string, string, unknown]> = [];
+  const regularExports: Array<[string, string, unknown]> = [];
+
+  const collect = (value: unknown, rawName: string, chunkName: string) => {
+    if (value === undefined) return;
+    const unit = unitName(chunkName);
+    if (rawName.startsWith(MILLENNIUM_EXPORT_PREFIX)) {
+      localBindings.push([
+        unit,
+        rawName.slice(MILLENNIUM_EXPORT_PREFIX.length),
+        value,
+      ]);
+    } else if (
+      !rawName.startsWith("__millennium_internal_") &&
+      !rawName.startsWith("__millennium_classmap_") &&
+      !rawName.startsWith("__millennium_compat_")
+    ) {
+      regularExports.push([unit, rawName, value]);
+    }
+  };
+
+  if (typeof api.forEachExport === "function") {
+    try {
+      api.forEachExport(collect);
+    } catch {
+      /* tolerate throwing module getters */
+    }
+  } else if (api.modules instanceof Map) {
+    for (const [chunkName, ns] of api.modules) {
+      if (!ns || typeof ns !== "object") continue;
+      let keys: string[];
+      try {
+        keys = Object.keys(ns);
+      } catch {
+        continue;
+      }
+      for (const key of keys) {
+        try {
+          collect(ns[key], key, chunkName);
+        } catch {
+          continue;
+        }
+      }
+    }
+  }
+
+  for (const [unit, scope] of extraScopes) {
+    if (!scopes.has(unit)) scopes.set(unit, scope);
+  }
+
+  const candidates: Candidate[] = [];
+  const seen = new Set<unknown>();
+  const ensureScope = (unit: string): Record<string, unknown> => {
+    let scope = scopes.get(unit);
+    if (!scope) {
+      scope = {};
+      scopes.set(unit, scope);
+    }
+    return scope;
+  };
+  const isCandidateValue = (v: unknown): boolean =>
+    Boolean(v) && (typeof v === "object" || typeof v === "function");
+
+  // Register Millennium's exact chunk-local variable names first so every
+  // candidate's `.name` and scope entry (including CSS class string constants
+  // looked up by `lookupName`) match how sibling code inside the chunk
+  // references them (required by `referencing()`, `renderedWith()`, and
+  // `lookupName()`).
+  for (const [unit, name, value] of localBindings) {
+    ensureScope(unit)[name] = value;
+    if (isCandidateValue(value) && !seen.has(value)) {
+      seen.add(value);
+      candidates.push({ value, name, unit });
+    }
+  }
+  for (const [unit, name, value] of regularExports) {
+    const scope = ensureScope(unit);
+    if (!(name in scope)) scope[name] = value;
+    if (isCandidateValue(value) && !seen.has(value)) {
+      seen.add(value);
+      candidates.push({ value, name, unit });
+    }
+  }
+
+  const total = localBindings.length + regularExports.length;
+  return {
+    stamp: `mil:${total}/${extraScopes.size}`,
+    candidates,
+    scopes,
+    sources: new WeakMap(),
+  };
+}
+
 function getIndex(): Index | null {
   const m = dflModules();
-  if (!m) return null;
-  if (!index || index.stamp !== stampOf(m)) index = buildIndex(m);
+  if (m && (m.moduleScopes?.size ?? 0) > 0) {
+    if (!index || index.stamp !== stampOf(m)) index = buildIndex(m);
+    return index;
+  }
+  const mil = millenniumApi();
+  if (!mil) return null;
+  if (!index || !index.stamp.startsWith("mil:")) {
+    index = buildMillenniumIndex(mil);
+  }
   return index;
 }
 

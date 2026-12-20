@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Steam クラウド対応",
     "metricsLabel": "同期ストレージ",
     "metricsSummary": "{{size}} · {{snapshots}} スナップショット"
+  },
+  "steamGridDB": {
+    "sectionTitle": "SteamGridDB アートワーク",
+    "enableLabel": "SteamGridDB 取得を有効にする",
+    "enableDesc": "不足しているアイコン、ロゴ、ヒーロー画像、カバーアートを SteamGridDB から取得します。",
+    "enableRequiresKey": "有効にするには先に SteamGridDB API キーを設定してください。",
+    "apiKeyLabel": "SteamGridDB API キー",
+    "apiKeyConfigured": "設定済み ({{masked}})",
+    "apiKeyMissing": "未設定 — 有効化には設定が必要です",
+    "configureKey": "API キーを設定",
+    "updateKey": "API キーを更新",
+    "removeKey": "API キーを削除",
+    "modalTitle": "SteamGridDB API キー",
+    "modalDescription": "steamgriddb.com/profile/preferences/api から取得した個人用 API キーを入力してください。保存前に検証されます。",
+    "modalKeyLabel": "API キー",
+    "modalSave": "検証して保存",
+    "modalSaving": "検証中…",
+    "errorKeyRequired": "SteamGridDB API キーを入力してください。",
+    "errorInvalidKey": "SteamGridDB によりこの API キーが拒否されました。キー全体がコピーされているか確認してください。",
+    "errorNetwork": "キー検証のため SteamGridDB に接続できませんでした。接続を確認して再試行してください。",
+    "storeToggleDesc": "{{store}} ゲームのアイコン、ロゴ、ヒーロー、グリッドを取得する",
+    "fetchMissingNow": "不足アートワークを今すぐ取得"
   }
 }

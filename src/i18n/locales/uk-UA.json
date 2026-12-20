@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Є Steam Cloud",
     "metricsLabel": "Сховище синхронізації",
     "metricsSummary": "{{size}} · {{snapshots}} знімків"
+  },
+  "steamGridDB": {
+    "sectionTitle": "Обкладинки SteamGridDB",
+    "enableLabel": "Увімкнути завантаження зі SteamGridDB",
+    "enableDesc": "Завантажувати відсутні значки, логотипи, банери та обкладинки зі SteamGridDB.",
+    "enableRequiresKey": "Спочатку налаштуйте API-ключ SteamGridDB, щоб увімкнути.",
+    "apiKeyLabel": "API-ключ SteamGridDB",
+    "apiKeyConfigured": "Налаштовано ({{masked}})",
+    "apiKeyMissing": "Не налаштовано — потрібно перед увімкненням",
+    "configureKey": "Налаштувати API-ключ",
+    "updateKey": "Оновити API-ключ",
+    "removeKey": "Видалити API-ключ",
+    "modalTitle": "API-ключ SteamGridDB",
+    "modalDescription": "Введіть особистий API-ключ зі сторінки steamgriddb.com/profile/preferences/api. Ключ перевіряється перед збереженням.",
+    "modalKeyLabel": "API-ключ",
+    "modalSave": "Перевірити й зберегти",
+    "modalSaving": "Перевірка…",
+    "errorKeyRequired": "Введіть API-ключ SteamGridDB.",
+    "errorInvalidKey": "SteamGridDB відхилив цей API-ключ. Переконайтеся, що скопіювали повний ключ.",
+    "errorNetwork": "Не вдалося зв'язатися зі SteamGridDB для перевірки ключа. Перевірте з'єднання і спробуйте ще раз.",
+    "storeToggleDesc": "Отримувати значки, логотипи, банери та обкладинки для ігор {{store}}",
+    "fetchMissingNow": "Завантажити відсутні обкладинки зараз"
   }
 }

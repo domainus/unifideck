@@ -63,6 +63,9 @@ export function isDownloadsStore(v: unknown): v is SteamDownloadsStore {
 /** Steam's downloads store singleton, on a webpack or a Vite build. */
 export function findDownloadsStore(): SteamDownloadsStore | null {
   try {
+    const fromGlobal = (window as unknown as { downloadsStore?: unknown })
+      .downloadsStore;
+    if (isDownloadsStore(fromGlobal)) return fromGlobal;
     return findExportInModule(NEEDLES, isDownloadsStore);
   } catch {
     return null;

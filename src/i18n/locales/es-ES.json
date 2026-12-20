@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Con Steam Cloud",
     "metricsLabel": "Almacenamiento de sincronización",
     "metricsSummary": "{{size}} · {{snapshots}} instantáneas"
+  },
+  "steamGridDB": {
+    "sectionTitle": "Imágenes de SteamGridDB",
+    "enableLabel": "Activar descarga desde SteamGridDB",
+    "enableDesc": "Obtener iconos, logotipos, fondos y carátulas faltantes desde SteamGridDB.",
+    "enableRequiresKey": "Configura primero una clave API de SteamGridDB para activarlo.",
+    "apiKeyLabel": "Clave API de SteamGridDB",
+    "apiKeyConfigured": "Configurada ({{masked}})",
+    "apiKeyMissing": "Sin configurar — obligatoria antes de activar",
+    "configureKey": "Configurar clave API",
+    "updateKey": "Actualizar clave API",
+    "removeKey": "Eliminar clave API",
+    "modalTitle": "Clave API de SteamGridDB",
+    "modalDescription": "Introduce tu clave API personal de steamgriddb.com/profile/preferences/api. La clave se verifica antes de guardarla.",
+    "modalKeyLabel": "Clave API",
+    "modalSave": "Verificar y guardar",
+    "modalSaving": "Verificando…",
+    "errorKeyRequired": "Introduce una clave API de SteamGridDB.",
+    "errorInvalidKey": "SteamGridDB rechazó esta clave API. Comprueba que copiaste la clave completa.",
+    "errorNetwork": "No se pudo conectar con SteamGridDB para verificar la clave. Revisa tu conexión e inténtalo de nuevo.",
+    "storeToggleDesc": "Obtener iconos, logotipos, fondos y carátulas para juegos de {{store}}",
+    "fetchMissingNow": "Descargar imágenes faltantes ahora"
   }
 }

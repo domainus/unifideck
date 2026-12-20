@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Avec Steam Cloud",
     "metricsLabel": "Stockage de synchronisation",
     "metricsSummary": "{{size}} · {{snapshots}} instantanés"
+  },
+  "steamGridDB": {
+    "sectionTitle": "Illustrations SteamGridDB",
+    "enableLabel": "Activer la récupération SteamGridDB",
+    "enableDesc": "Récupérer les icônes, logos, bannières et jaquettes manquants depuis SteamGridDB.",
+    "enableRequiresKey": "Configurez d'abord une clé API SteamGridDB pour activer.",
+    "apiKeyLabel": "Clé API SteamGridDB",
+    "apiKeyConfigured": "Configurée ({{masked}})",
+    "apiKeyMissing": "Non configurée — requise avant activation",
+    "configureKey": "Configurer la clé API",
+    "updateKey": "Mettre à jour la clé API",
+    "removeKey": "Supprimer la clé API",
+    "modalTitle": "Clé API SteamGridDB",
+    "modalDescription": "Saisissez votre clé API personnelle depuis steamgriddb.com/profile/preferences/api. La clé est vérifiée avant l'enregistrement.",
+    "modalKeyLabel": "Clé API",
+    "modalSave": "Vérifier et enregistrer",
+    "modalSaving": "Vérification…",
+    "errorKeyRequired": "Veuillez saisir une clé API SteamGridDB.",
+    "errorInvalidKey": "SteamGridDB a rejeté cette clé API. Vérifiez que vous avez copié la clé complète.",
+    "errorNetwork": "Impossible de joindre SteamGridDB pour vérifier la clé. Vérifiez votre connexion et réessayez.",
+    "storeToggleDesc": "Récupérer les icônes, logos, bannières et jaquettes pour les jeux {{store}}",
+    "fetchMissingNow": "Récupérer les illustrations manquantes"
   }
 }

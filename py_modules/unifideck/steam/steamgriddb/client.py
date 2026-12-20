@@ -129,6 +129,39 @@ async def fetch_all_kinds(
     return {kind: (asset.url if asset else None) for kind, asset in picked.items()}
 
 
+async def validate_api_key(
+    api_key: str,
+    config: ConfigManager | None = None,
+) -> tuple[bool, str]:
+    """Verify a SteamGridDB API key via a lightweight authenticated request.
+
+    Returns ``(True, "")`` on HTTP 200, ``(False, "invalid_api_key")`` on
+    401/403, or ``(False, reason)`` on network/upstream error.
+    """
+    key = (api_key or "").strip()
+    if not key:
+        return False, "empty_api_key"
+    import aiohttp
+
+    base = _resolve_base(config).rstrip("/")
+    url = f"{base}/search/autocomplete/portal"
+    headers = {"Authorization": f"Bearer {key}"}
+    timeout = aiohttp.ClientTimeout(total=10)
+    try:
+        async with (
+            _ssl_free_session() as session,
+            session.get(url, headers=headers, timeout=timeout) as resp,
+        ):
+            if resp.status == 200:
+                return True, ""
+            if resp.status in (401, 403):
+                return False, "invalid_api_key"
+            return False, f"http_{resp.status}"
+    except Exception as e:
+        logger.debug("[sgdb] validate_api_key failed: %s", e)
+        return False, "network_error"
+
+
 class SteamGridDBClient:
     """Instance wrapper carrying a default API key.
 
@@ -162,4 +195,5 @@ __all__ = [
     "SteamGridDBClient",
     "fetch_all_kinds",
     "search_artwork",
+    "validate_api_key",
 ]

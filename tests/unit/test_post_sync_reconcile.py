@@ -349,3 +349,37 @@ def test_probe_host_matches_configured_steamgriddb_api_host() -> None:
     expected_host = urlparse(api_base).hostname
     assert expected_host, f"invalid steamgriddb_api_base: {api_base!r}"
     assert expected_host == psr._PROBE_HOST
+
+
+@pytest.mark.asyncio
+async def test_reconcile_metadata_contract_matches_real_metadata_service(
+    tmp_path, _patch_gap_probe,
+) -> None:
+    """Shift-left invariant: PostSyncReconcile must work against the real MetadataService.
+
+    Using only a mock ``_Metadata`` let a missing ``_has_complete_metadata``
+    method slip through into production boot logs as an AttributeError.
+    """
+    from unittest.mock import AsyncMock
+
+    from unifideck.core.cache_manager import CacheManager
+    from unifideck.core.types import Game
+    from unifideck.services.metadata_service import MetadataService
+
+    bus = _Bus()
+    cache = CacheManager(str(tmp_path))
+    metadata = MetadataService(bus, cache)  # type: ignore[arg-type]
+    metadata.enrich = AsyncMock(return_value={})  # type: ignore[method-assign]
+
+    game = Game(
+        store="gog",
+        store_game_id="1234",
+        title="Contract Check Game",
+        app_id=2_000_001_234,
+    )
+    svc = psr.PostSyncReconcileService(bus, _Sync([game]), metadata=metadata)
+    report = await svc.run()
+
+    assert report.ran is True
+    assert report.metadata_gaps == 1
+    assert metadata.enrich.await_count == 1

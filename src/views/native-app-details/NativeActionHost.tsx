@@ -115,12 +115,19 @@ const NativeActionBinding: FC<Props> = ({ element, appId }) => {
 
   // The download bar and the "Play from" arrow belong to the game page's
   // button only; the same button also renders on library surfaces.
+  // GamepadUI passes the AppActionButton class; Desktop Steam's PlayBar (`hW`)
+  // passes `bShowingPlayBar` (false/undefined on the main play bar, true on
+  // the sticky scroll header).
   const buttonClass = (element.props as { className?: unknown }).className;
   const pageClass = getNativeClasses().details.AppActionButton;
+  const onDesktopPlayBar =
+    "bShowingPlayBar" in element.props &&
+    !(element.props as { bShowingPlayBar?: unknown }).bShowingPlayBar;
   const onGamePage =
-    !!pageClass &&
-    typeof buttonClass === "string" &&
-    buttonClass.includes(pageClass);
+    (!!pageClass &&
+      typeof buttonClass === "string" &&
+      buttonClass.includes(pageClass)) ||
+    onDesktopPlayBar;
 
   const cloudUrl = onGamePage ? cloudStreamUrl(state) : null;
   // A game only xCloud carries: Steam's own Stream button, no arrow. Its

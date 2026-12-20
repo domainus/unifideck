@@ -253,6 +253,10 @@ class MetadataService(_SteamMetadataMixin):
         finally:
             await self._finalize_enrichment(cancelled_by_replace, total, games)
 
+    def _has_complete_metadata(self, game: Game) -> bool:
+        """True when *game* already has complete cached metadata."""
+        return has_complete_metadata(self._cache, game)
+
     def _partition_games(
         self, games: list[Game],
     ) -> tuple[list[Game], list[Game]]:

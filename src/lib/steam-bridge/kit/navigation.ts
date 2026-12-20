@@ -23,6 +23,7 @@ export interface SteamUIStore {
   MainRunningApp?: unknown;
   WindowStore?: {
     GamepadUIMainWindowInstance?: SteamWindowInstance;
+    SteamUIWindows?: SteamWindowInstance[];
   };
   [key: string]: unknown;
 }
@@ -39,7 +40,18 @@ export function gamepadMainWindow(): SteamWindowInstance | null {
   return steamUIStore()?.WindowStore?.GamepadUIMainWindowInstance ?? null;
 }
 
-/** The focused Steam window, falling back to the Big Picture main one. */
+/** The Desktop Steam main window, or null when unavailable. */
+export function desktopMainWindow(): SteamWindowInstance | null {
+  const wins = steamUIStore()?.WindowStore?.SteamUIWindows;
+  if (!Array.isArray(wins) || wins.length === 0) return null;
+  const main = wins.find((w) => {
+    const fn = w?.IsMainDesktopWindow;
+    return typeof fn === "function" && Boolean((fn as () => unknown)());
+  });
+  return main ?? wins.find((w) => w?.Navigator || w?.Navigate) ?? null;
+}
+
+/** The focused Steam window, falling back to Big Picture or Desktop main. */
 export function focusedWindow(): SteamWindowInstance | null {
   let win: SteamWindowInstance | null | undefined;
   try {
@@ -47,7 +59,7 @@ export function focusedWindow(): SteamWindowInstance | null {
   } catch {
     win = null;
   }
-  return win ?? gamepadMainWindow();
+  return win ?? gamepadMainWindow() ?? desktopMainWindow();
 }
 
 /** Navigate the focused Steam window to `path` (e.g. "/library/home").

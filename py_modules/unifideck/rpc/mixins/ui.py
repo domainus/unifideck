@@ -207,3 +207,83 @@ class UIRPCMixin:
         except OSError as e:
             raise RpcError("os_error", path=resolved, detail=str(e)) from e
         return {"path": resolved}
+
+    def _steamgriddb_payload(self) -> dict[str, Any]:
+        """Build the current SteamGridDB config payload (never exposing the raw key)."""
+        raw_key = str(self.config.get("artwork.steamgriddb_api_key", "") or "").strip()
+        has_key = bool(raw_key)
+        masked = f"••••••{raw_key[-4:]}" if len(raw_key) >= 4 else ("••••" if has_key else "")
+        enabled = has_key and bool(self.config.get("artwork.steamgriddb_enabled", False))
+        raw_stores = self.config.get("artwork.steamgriddb_stores", {})
+        stores = (
+            {str(k): bool(v) for k, v in raw_stores.items()}
+            if isinstance(raw_stores, dict)
+            else {}
+        )
+        return {
+            "success": True,
+            "has_api_key": has_key,
+            "masked_api_key": masked,
+            "enabled": enabled,
+            "stores": stores,
+        }
+
+    def _clear_artwork_attempts(self) -> None:
+        """Clear cached missing-artwork records so enabled stores backfill immediately."""
+        cache = getattr(self, "cache", None)
+        if cache is None:
+            return
+        try:
+            cache.clear("artwork_attempts")
+        except Exception:
+            logger.debug("[UIRPCMixin] artwork_attempts clear skipped")
+
+    async def get_steamgriddb_config(self) -> dict[str, Any]:
+        """Return SteamGridDB opt-in status, masked API key state, and per-store toggles."""
+        return self._steamgriddb_payload()
+
+    async def set_steamgriddb_config(
+        self,
+        api_key: str | None = None,
+        enabled: bool | None = None,
+        stores: dict[str, bool] | None = None,
+    ) -> dict[str, Any]:
+        """Persist SteamGridDB API key, opt-in toggle, and per-store overrides."""
+        clear_attempts = False
+        if api_key is not None:
+            cleaned = str(api_key).strip()
+            self.config.set("artwork.steamgriddb_api_key", cleaned)
+            if not cleaned:
+                self.config.set("artwork.steamgriddb_enabled", False)
+            else:
+                clear_attempts = True
+        current_key = str(self.config.get("artwork.steamgriddb_api_key", "") or "").strip()
+        if enabled is not None:
+            want = bool(enabled)
+            if want and not current_key:
+                payload = self._steamgriddb_payload()
+                payload["success"] = False
+                payload["error"] = "api_key_required"
+                return payload
+            self.config.set("artwork.steamgriddb_enabled", want)
+            clear_attempts = clear_attempts or want
+        if isinstance(stores, dict):
+            existing = self.config.get("artwork.steamgriddb_stores", {})
+            merged = (
+                {str(k): bool(v) for k, v in existing.items()}
+                if isinstance(existing, dict)
+                else {}
+            )
+            merged.update({str(k): bool(v) for k, v in stores.items()})
+            self.config.set("artwork.steamgriddb_stores", merged)
+            clear_attempts = clear_attempts or any(bool(v) for v in stores.values())
+        if clear_attempts:
+            self._clear_artwork_attempts()
+        return self._steamgriddb_payload()
+
+    async def validate_steamgriddb_key(self, api_key: str) -> dict[str, Any]:
+        """Validate a SteamGridDB API key against the upstream API."""
+        from unifideck.steam.steamgriddb.client import validate_api_key
+
+        ok, reason = await validate_api_key(api_key, config=self.config)
+        return {"success": ok, "valid": ok, "error": reason or None}

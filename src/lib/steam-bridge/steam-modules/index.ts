@@ -137,6 +137,54 @@ function deckyClassTables(): Array<Record<string, string>> {
   return out;
 }
 
+let cachedMilRef: Record<string, unknown> | null = null;
+let cachedMilCount = -1;
+let cachedMilTables: Array<Record<string, string>> = [];
+
+function millenniumClassTables(): Array<Record<string, string>> {
+  const mil = (
+    window as unknown as { MILLENNIUM_API?: Record<string, unknown> }
+  ).MILLENNIUM_API;
+  if (!mil || typeof mil !== "object") return [];
+  const rawMaps = Array.isArray(mil.millenniumClassMaps)
+    ? (mil.millenniumClassMaps as unknown[])
+    : [];
+  const rawList = Array.isArray(mil.classMapList)
+    ? (mil.classMapList as unknown[])
+    : [];
+  const count = rawMaps.length + rawList.length;
+  if (mil === cachedMilRef && count === cachedMilCount) {
+    return cachedMilTables;
+  }
+  const out: Array<Record<string, string>> = [];
+  for (const m of rawMaps) {
+    if (isClassMapObject(m)) out.push(m);
+  }
+  for (const m of rawList) {
+    if (isClassMapObject(m)) out.push(m);
+  }
+  let keys: string[];
+  try {
+    keys = Object.keys(mil);
+  } catch {
+    keys = [];
+  }
+  for (const k of keys) {
+    if (!k.endsWith("Classes")) continue;
+    let v: unknown;
+    try {
+      v = mil[k];
+    } catch {
+      continue;
+    }
+    if (isClassMapObject(v)) out.push(v);
+  }
+  cachedMilRef = mil;
+  cachedMilCount = count;
+  cachedMilTables = out;
+  return out;
+}
+
 /**
  * Our generated class tables (scripts/steam_classes/build_table.py): every
  * readable CSS-module key the last webpack build had, carried over to a
@@ -149,19 +197,30 @@ let ourTable: Array<Record<string, string>> | null = null;
 let ourTableStamp: string | null = null;
 
 export function ourClassTable(): Array<Record<string, string>> {
-  const stamp = String(
-    (window as unknown as { CLSTAMP?: unknown }).CLSTAMP ?? "",
-  );
+  const w = window as unknown as {
+    CLSTAMP?: unknown;
+    MILLENNIUM_API?: unknown;
+  };
+  const rawStamp = String(w.CLSTAMP ?? "");
+  const stamp = rawStamp || (w.MILLENNIUM_API ? "millennium-latest" : "");
   if (ourTable && ourTableStamp === stamp) return ourTable;
   ourTableStamp = stamp;
   ourTable = [];
-  const current = parseInt(stamp, 10);
-  if (!Number.isFinite(current)) return ourTable;
-  const usable = Object.keys(CLASS_TABLES)
-    .map(Number)
-    .filter((cl) => cl <= current)
-    .sort((a, b) => b - a);
-  const table = usable.length ? CLASS_TABLES[usable[0]] : undefined;
+  let table: (typeof CLASS_TABLES)[number] | undefined;
+  if (rawStamp) {
+    const current = parseInt(rawStamp, 10);
+    if (!Number.isFinite(current)) return ourTable;
+    const usable = Object.keys(CLASS_TABLES)
+      .map(Number)
+      .filter((cl) => cl <= current)
+      .sort((a, b) => b - a);
+    table = usable.length ? CLASS_TABLES[usable[0]] : undefined;
+  } else if (w.MILLENNIUM_API) {
+    const newest = Object.keys(CLASS_TABLES)
+      .map(Number)
+      .sort((a, b) => b - a);
+    table = newest.length ? CLASS_TABLES[newest[0]] : undefined;
+  }
   for (const [keys, classes] of table?.maps ?? []) {
     const k = keys.split(" ");
     const v = classes.split("|");
@@ -211,6 +270,9 @@ export function findClassMap(
       if (isClassMapObject(c.value) && matches(c.value, keys, exact)) {
         return c.value;
       }
+    }
+    for (const table of millenniumClassTables()) {
+      if (matches(table, keys, exact)) return table;
     }
     for (const map of ourClassTable()) {
       if (matches(map, keys, exact)) return map;

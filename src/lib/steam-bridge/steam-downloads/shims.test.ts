@@ -14,7 +14,12 @@ vi.mock("../../../services/show-toast", () => ({
 import { installActionShim } from "./actions-shim";
 import type { RouteContext } from "./actions";
 import { layout } from "./feed";
-import { installStoreShim, isDownloadsStore, type SteamDownloadsStore } from "./store-shim";
+import {
+  findDownloadsStore,
+  installStoreShim,
+  isDownloadsStore,
+  type SteamDownloadsStore,
+} from "./store-shim";
 import { input, ours, queue, steamItem, steamOverview } from "./test-helpers";
 
 /** Stand-in for a MobX ObservableMap: `set` on the prototype. */
@@ -53,6 +58,17 @@ describe("store shim", () => {
     expect(isDownloadsStore(fakeStore())).toBe(true);
     expect(isDownloadsStore({ RegisterForDownloadItemsUpdate: () => 0 })).toBe(false);
     expect(isDownloadsStore(null)).toBe(false);
+  });
+
+  it("finds window.downloadsStore directly on Millennium/Desktop Steam", () => {
+    const store = fakeStore();
+    const w = window as unknown as { downloadsStore?: unknown };
+    w.downloadsStore = store;
+    try {
+      expect(findDownloadsStore()).toBe(store);
+    } finally {
+      delete w.downloadsStore;
+    }
   });
 
   it("merges Steam's local writes and remembers Steam's own value", () => {

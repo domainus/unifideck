@@ -225,7 +225,7 @@ const FallbackToggle: React.FC<AnyRecord> = ({
   );
 };
 
-interface DropdownOption {
+export interface DropdownOption {
   data: unknown;
   label?: React.ReactNode;
 }

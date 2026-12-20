@@ -111,6 +111,9 @@ export const rpcRoutes = {
   listDirectory: "list_directory",
   createDirectory: "create_directory",
   getBrowseableDevices: "get_browseable_devices",
+  getSteamGridDbConfig: "get_steamgriddb_config",
+  setSteamGridDbConfig: "set_steamgriddb_config",
+  validateSteamGridDbKey: "validate_steamgriddb_key",
   // Playtime (PlaytimeRPCMixin)
   notifyGameLaunched: "notify_game_launched",
   notifyGameStopped: "notify_game_stopped",

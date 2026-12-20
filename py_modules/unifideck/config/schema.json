@@ -225,6 +225,15 @@
         "steamgriddb_api_key": {
           "type": "string"
         },
+        "steamgriddb_enabled": {
+          "type": "boolean"
+        },
+        "steamgriddb_stores": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
         "steamgriddb_api_base": {
           "$ref": "#/$defs/httpsUrl"
         },

@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Con Steam Cloud",
     "metricsLabel": "Archivio sincronizzazione",
     "metricsSummary": "{{size}} · {{snapshots}} istantanee"
+  },
+  "steamGridDB": {
+    "sectionTitle": "Grafiche SteamGridDB",
+    "enableLabel": "Abilita recupero da SteamGridDB",
+    "enableDesc": "Recupera icone, loghi, sfondi e copertine mancanti da SteamGridDB.",
+    "enableRequiresKey": "Configura prima una chiave API SteamGridDB per abilitare.",
+    "apiKeyLabel": "Chiave API SteamGridDB",
+    "apiKeyConfigured": "Configurata ({{masked}})",
+    "apiKeyMissing": "Non configurata — richiesta prima dell'abilitazione",
+    "configureKey": "Configura chiave API",
+    "updateKey": "Aggiorna chiave API",
+    "removeKey": "Rimuovi chiave API",
+    "modalTitle": "Chiave API SteamGridDB",
+    "modalDescription": "Inserisci la tua chiave API personale da steamgriddb.com/profile/preferences/api. La chiave viene verificata prima del salvataggio.",
+    "modalKeyLabel": "Chiave API",
+    "modalSave": "Verifica e salva",
+    "modalSaving": "Verifica in corso…",
+    "errorKeyRequired": "Inserisci una chiave API SteamGridDB.",
+    "errorInvalidKey": "SteamGridDB ha rifiutato questa chiave API. Verifica di aver copiato l'intera chiave.",
+    "errorNetwork": "Impossibile contattare SteamGridDB per verificare la chiave. Controlla la connessione e riprova.",
+    "storeToggleDesc": "Recupera icone, loghi, sfondi e copertine per i giochi {{store}}",
+    "fetchMissingNow": "Recupera grafiche mancanti ora"
   }
 }
