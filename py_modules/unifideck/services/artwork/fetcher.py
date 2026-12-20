@@ -63,7 +63,7 @@ def _candidate_names(kind: str, unsigned: int) -> tuple[str, ...]:
     if kind == "logo":
         return (f"{unsigned}_logo.png", f"{unsigned}_logo.jpg")
     if kind == "icon":
-        return (f"{unsigned}_icon.jpg", f"{unsigned}_icon.png")
+        return (f"{unsigned}_icon.png", f"{unsigned}_icon.jpg", f"{unsigned}_icon.ico")
     return ()
 
 
@@ -182,8 +182,11 @@ def _suffix_for(kind: str, url: str) -> str:
     if kind == "logo":
         return _KIND_SUFFIX["logo"]
     base = _KIND_SUFFIX.get(kind, ".jpg")
-    if kind in _FORMAT_FLEXIBLE_KINDS and _url_extension(url) == "png":
+    ext = _url_extension(url)
+    if kind in _FORMAT_FLEXIBLE_KINDS and ext == "png":
         return base.replace(".jpg", ".png")
+    if kind == "icon" and ext == "ico":
+        return base.replace(".jpg", ".ico")
     return base
 
 

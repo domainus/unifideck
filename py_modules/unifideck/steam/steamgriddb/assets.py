@@ -94,16 +94,30 @@ def _asset_from_payload(item: dict[str, Any], game_id: int) -> ArtworkAsset | No
 
     Returns ``None`` if the item lacks a URL — that's the only field
     we genuinely require; everything else can default.
+
+    SteamGridDB serves many icons as Windows ``.ico`` files alongside a
+    high-res PNG ``thumb`` (e.g. 256×256). Prefer the PNG thumb when
+    available so Steam's CEF UI and ``shortcuts.vdf`` receive clean PNG
+    transparency instead of a Windows ``.ico`` container.
     """
     url = item.get("url")
     if not url:
         return None
+    mime = str(item.get("mime", "image/png"))
+    thumb = item.get("thumb")
+    if (
+        isinstance(thumb, str)
+        and thumb.lower().endswith(".png")
+        and (mime == "image/vnd.microsoft.icon" or str(url).lower().endswith(".ico"))
+    ):
+        url = thumb
+        mime = "image/png"
     return ArtworkAsset(
         url=url,
         width=int(item.get("width", 0)),
         height=int(item.get("height", 0)),
         style=str(item.get("style", "")),
-        mime=str(item.get("mime", "image/png")),
+        mime=mime,
         game_id=game_id,
         score=int(item.get("score", 0) or 0),
         is_locked=bool(item.get("lock", False)),

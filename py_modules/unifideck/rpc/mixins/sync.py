@@ -119,7 +119,8 @@ class SyncRPCMixin(CleanupRPCMixin):
                 disk (the frontend asks first). ``False`` downloads only
                 the kinds a game lacks.
         """
-        self._clear_artwork_attempts_for_stores(stores)
+        if replace:
+            self._clear_artwork_attempts_for_stores(stores)
         return await self.sync_service.resync_artwork(stores, replace=replace)
 
     async def get_sync_progress(self) -> Any:

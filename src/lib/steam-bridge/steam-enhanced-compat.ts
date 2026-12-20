@@ -66,11 +66,11 @@ export const STEAM_ENHANCED_COMPAT_CSS = `
 }
 [data-se-lib-menu] .unifideck-se-menu-cloud,
 [data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-cloud) {
-  --se-gm-icon: var(--se-icon-cloud);
+  --se-gm-icon: var(--se-icon-cloud, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg fill='%23000' fill-opacity='.32' stroke='none'%3E%3Cpath d='M7 18.5a4.2 4.2 0 0 1-.6-8.4A5.6 5.6 0 0 1 17.2 9a4.7 4.7 0 0 1 .3 9.5z'/%3E%3C/g%3E%3Cpath d='M7 18.5a4.2 4.2 0 0 1-.6-8.4A5.6 5.6 0 0 1 17.2 9a4.7 4.7 0 0 1 .3 9.5z'/%3E%3C/svg%3E"));
 }
 [data-se-lib-menu] .unifideck-se-menu-p2p,
 [data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-p2p) {
-  --se-gm-icon: var(--se-icon-lan);
+  --se-gm-icon: var(--se-icon-lan, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg fill='%23000' fill-opacity='.32' stroke='none'%3E%3Crect x='9' y='3' width='6' height='5' rx='1'/%3E%3C/g%3E%3Crect x='9' y='3' width='6' height='5' rx='1'/%3E%3Crect x='3' y='16' width='6' height='5' rx='1'/%3E%3Crect x='15' y='16' width='6' height='5' rx='1'/%3E%3Cpath d='M12 8v4M6 16v-4h12v4'/%3E%3C/svg%3E"));
 }
 [data-se-lib-menu] .unifideck-se-menu-uninstall,
 [data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-uninstall) {
