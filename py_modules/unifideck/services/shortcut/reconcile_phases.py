@@ -472,8 +472,13 @@ class _ReconcilePhasesMixin:
         entry["LaunchOptions"] = rewrite_for_sync(
             current_options, f"{game.store}:{game.store_game_id}",
         )
-        if game.icon_url:
-            entry["icon"] = game.icon_url
+        from .reconcile_helpers import local_icon_path
+
+        local_icon = local_icon_path(game.icon_url)
+        if local_icon:
+            entry["icon"] = local_icon
+        elif not local_icon_path(entry.get("icon")):
+            entry["icon"] = ""
         tags_dict = entry.get("tags", {})
         if isinstance(tags_dict, dict):
             tags_dict["0"] = UNIFIDECK_TAG
@@ -504,7 +509,12 @@ class _ReconcilePhasesMixin:
         if launcher:
             entry["Exe"] = f'"{launcher}"'
         entry["LaunchOptions"] = preserved
-        entry["icon"] = game.icon_url or entry.get("icon", "") or ""
+        from .reconcile_helpers import local_icon_path
+
+        entry["icon"] = (
+            local_icon_path(game.icon_url)
+            or local_icon_path(entry.get("icon"))
+        )
         entry["tags"] = {
             "0": UNIFIDECK_TAG,
             "1": game.store,

@@ -230,10 +230,11 @@ async def test_store_fallback_is_not_blocked_by_a_cached_nothing_found(tmp_path,
 async def test_ico_icon_support_and_png_thumb_preference(tmp_path):
     from unifideck.steam.steamgriddb.assets import _asset_from_payload
 
-    # .ico on disk counts as icon present; .ico URL saves as _icon.ico (never .jpg).
+    # Raw .ico on disk is NOT a valid Linux Steam icon — must be converted to .png.
     _touch(tmp_path, f"{_UID}_icon.ico")
+    assert "icon" in await fetcher.get_missing_kinds(str(tmp_path), _APP)
+    _touch(tmp_path, f"{_UID}_icon.png")
     assert "icon" not in await fetcher.get_missing_kinds(str(tmp_path), _APP)
-    assert fetcher._suffix_for("icon", "https://cdn2.steamgriddb.com/icon/abc.ico") == "_icon.ico"
     assert fetcher._suffix_for("icon", "https://cdn2.steamgriddb.com/icon_thumb/abc/32/256x256.png") == "_icon.png"
 
     # SGDB .ico payload with PNG thumb resolves to the high-res PNG thumb.

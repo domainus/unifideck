@@ -63,7 +63,7 @@ def _candidate_names(kind: str, unsigned: int) -> tuple[str, ...]:
     if kind == "logo":
         return (f"{unsigned}_logo.png", f"{unsigned}_logo.jpg")
     if kind == "icon":
-        return (f"{unsigned}_icon.png", f"{unsigned}_icon.jpg", f"{unsigned}_icon.ico")
+        return (f"{unsigned}_icon.png", f"{unsigned}_icon.jpg")
     return ()
 
 
@@ -337,6 +337,40 @@ async def _fetch_url_bytes(
         return None
 
 
+def _normalize_artwork_payload(
+    kind: str, url: str, data: bytes,
+) -> tuple[bytes, str] | None:
+    """Convert ``.ico`` icons to PNG and match file suffix to actual magic bytes."""
+    from .ico_convert import ICO_MAGIC, PNG_SIGNATURE, ico_to_png
+
+    if kind == "icon" and (data.startswith(ICO_MAGIC) or _url_extension(url) == "ico"):
+        converted = ico_to_png(data)
+        if converted is None:
+            return None
+        return converted, "_icon.png"
+
+    suffix = _suffix_for(kind, url)
+    if kind in _FORMAT_FLEXIBLE_KINDS:
+        if data.startswith(PNG_SIGNATURE) and suffix.endswith(".jpg"):
+            suffix = suffix[:-4] + ".png"
+        elif data.startswith(b"\xff\xd8\xff") and suffix.endswith(".png"):
+            suffix = suffix[:-4] + ".jpg"
+    return data, suffix
+
+
+def _mirror_icon_to_librarycache(grid_dir: str, unsigned: int, suffix: str, data: bytes) -> None:
+    """Best-effort mirror ``<unsigned>_icon.*`` into Steam's ``appcache/librarycache``."""
+    try:
+        # grid_dir = <steam>/userdata/<uid>/config/grid → parents[3] = <steam>
+        steam_root = Path(grid_dir).resolve().parents[3]
+        cache_dir = steam_root / "appcache" / "librarycache"
+        if not cache_dir.is_dir():
+            return
+        (cache_dir / f"{unsigned}{suffix}").write_bytes(data)
+    except Exception:
+        logger.debug("[ArtworkService] librarycache icon mirror skipped")
+
+
 async def download_and_save(
     grid_dir: str,
     app_id: int,
@@ -348,56 +382,31 @@ async def download_and_save(
 ) -> bool:
     """Download an artwork URL and save it to Steam's grid directory.
 
-    Three-stage pipeline:
-
-    1. **Suffix resolution** via ``_suffix_for(kind, url)``
-       so the saved filename's extension matches the
-       actual byte content — Steam's CEF artwork reader
-       rejects files with mismatched extension + MIME.
-    2. **HTTP fetch** via ``_fetch_url_bytes`` (extracted
-       helper handling status check + HTTP exception
-       barrier at DEBUG level).
-    3. **Atomic write** via ``async_file_ops.write_bytes``
-       which handles the tmp-file + ``os.replace`` +
-       fsync dance. Filesystem exceptions logged at WARN
-       — these typically indicate a real config problem
-       (permission, disk full, RO mount) the user should
-       see in the Decky log.
-
-    Artwork is intentionally best-effort: any failure
-    returns False without raising. The next sync cycle
-    will retry the same URL.
-
-    Args:
-        grid_dir: absolute path to Steam's ``grid/``
-            directory. Must already exist — directory
-            bootstrap is the caller's responsibility.
-        app_id: Steam application id (unsigned 32-bit).
-        kind: artwork kind for suffix resolution.
-        url: HTTPS URL to download from (typically an
-            SGDB CDN URL with a signed query string).
-        timeout: total HTTP timeout in seconds.
-
-    Returns:
-        True iff fetch returned 200 AND bytes persisted to
-        disk. False on any failure mode. Never raises.
+    Converts Windows ``.ico`` icon payloads to PNG and aligns the saved
+    extension with actual magic bytes so Steam's Linux/macOS CEF client
+    always renders the icon cleanly.
     """
-    suffix = _suffix_for(kind, url)
-    # Steam stores grid filenames under the *unsigned* 32-bit
-    # AppID. Convert here so callers can pass either signed
-    # (``Game.app_id`` as produced by ``generate_app_id``) or
-    # unsigned interchangeably — and so the filenames match what
-    # ``has_artwork`` checks for. Mismatch caused every cover to
-    # be re-fetched on every sync and Steam's UI to find none of
-    # them on disk.
     unsigned = to_unsigned(app_id)
-    target = str(Path(grid_dir) / f"{unsigned}{suffix}")
-    data = await _fetch_url_bytes(url, timeout, session=session)
-    if data is None:
+    raw = await _fetch_url_bytes(url, timeout, session=session)
+    if raw is None:
         return False
+    normalized = _normalize_artwork_payload(kind, url, raw)
+    if normalized is None:
+        return False
+    data, suffix = normalized
+    target = str(Path(grid_dir) / f"{unsigned}{suffix}")
     from unifideck.core.io import async_file_ops as aio
     try:
         await aio.write_bytes(target, data)
+        if kind == "icon":
+            import asyncio
+
+            stale_ico = Path(grid_dir) / f"{unsigned}_icon.ico"
+            if stale_ico.is_file():
+                stale_ico.unlink(missing_ok=True)
+            await asyncio.to_thread(
+                _mirror_icon_to_librarycache, grid_dir, unsigned, suffix, data,
+            )
         return True
     except Exception as e:
         logger.warning("[ArtworkService] save failed: %s", e)
