@@ -36,7 +36,7 @@
  * appid live did navigate correctly. Convert once here so no caller has
  * to know which form its appid happens to be in.
  */
-import { gamepadMainWindow } from "./kit";
+import { desktopMainWindow, gamepadMainWindow } from "./kit";
 import { toUnsignedAppId } from "./appid";
 
 interface NavigatorWithApp {
@@ -79,7 +79,9 @@ export function navigateToApp(
   }
 
   if (!win?.Navigator) {
-    win = (gamepadMainWindow() ?? undefined) as WindowWithNavigator | undefined;
+    win = (gamepadMainWindow() ?? desktopMainWindow() ?? undefined) as
+      | WindowWithNavigator
+      | undefined;
   }
 
   if (!win?.Navigator) {

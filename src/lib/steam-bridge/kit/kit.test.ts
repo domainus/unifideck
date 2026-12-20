@@ -216,6 +216,21 @@ describe("navigation", () => {
     expect(main).toHaveBeenCalledWith("/x");
   });
 
+  it("falls back to the Desktop Steam main window outside Big Picture", () => {
+    const desktopNav = vi.fn();
+    w.SteamUIStore = {
+      GetFocusedWindowInstance: () => null,
+      WindowStore: {
+        SteamUIWindows: [
+          { IsMainDesktopWindow: () => false, Navigate: vi.fn() },
+          { IsMainDesktopWindow: () => true, Navigate: desktopNav },
+        ],
+      },
+    };
+    expect(navigate("/library/downloads")).toBe(true);
+    expect(desktopNav).toHaveBeenCalledWith("/library/downloads");
+  });
+
   it("reports no window and no running app when Steam has none", () => {
     expect(navigate("/x")).toBe(false);
     expect(gamepadMainWindow()).toBeNull();

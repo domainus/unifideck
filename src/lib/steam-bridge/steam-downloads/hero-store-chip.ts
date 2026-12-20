@@ -20,7 +20,7 @@ import { storeGlyph } from "../../../components/shared/StoreIcon";
 import { STORE_VISUALS } from "../../../types/store";
 import type { StoreId } from "../../../types/api";
 import { UI, TEXT_MIN } from "../../ui-colors";
-import { gamepadMainWindow } from "../kit";
+import { desktopMainWindow, gamepadMainWindow } from "../kit";
 
 const STYLE_ID = "unifideck-downloads-hero-chip";
 const DOWNLOADS_ROUTE = "/library/downloads";
@@ -127,8 +127,8 @@ export function heroChipCss(appid: number, store: StoreId): string {
   );
 }
 
-function bigPicture(): { doc: Document; path: string } | null {
-  const win = gamepadMainWindow() as {
+function steamMainWindow(): { doc: Document; path: string } | null {
+  const win = (gamepadMainWindow() ?? desktopMainWindow()) as {
     BrowserWindow?: { document?: Document };
     m_history?: { location?: { pathname?: string } };
   } | null;
@@ -173,7 +173,7 @@ export function createHeroStoreChip(): {
   return {
     update(hero) {
       try {
-        const bp = bigPicture();
+        const bp = steamMainWindow();
         const onPage = !!bp && bp.path.startsWith(DOWNLOADS_ROUTE);
         const css =
           onPage && hero && hero.store !== ("steam" as StoreId)

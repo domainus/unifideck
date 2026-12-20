@@ -98,6 +98,9 @@ function isAssetStore(v: unknown): v is AssetStore {
  * `GetLogoImagesForAppId` (verified live 2026-12-02).
  */
 function findAssetStore(): AssetStore | null {
+  const fromGlobal = (window as unknown as { appDetailsStore?: unknown })
+    .appDetailsStore;
+  if (isAssetStore(fromGlobal)) return fromGlobal;
   if (getBackend() !== "vite") {
     return findExportInModule(
       ["GetHeroImagesForAppId", "GetCustomHeroImageURLs"],

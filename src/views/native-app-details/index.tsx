@@ -213,7 +213,10 @@ export function startNativeAppDetails(): (() => void) | null {
       return null;
     }
     unpatchTabs = patchTabbedPage(decorateTabs);
-    if (!unpatchTabs) {
+    const isMillennium = Boolean(
+      (window as unknown as { MILLENNIUM_API?: unknown }).MILLENNIUM_API,
+    );
+    if (!unpatchTabs && !isMillennium) {
       reportSurface(SURFACE, "off", { detail: "tabbed page", cost: COST });
       unpatchButton();
       return null;
@@ -257,7 +260,7 @@ export function startNativeAppDetails(): (() => void) | null {
     setActionRowDecorator(null);
     setPlaySectionDecorator(null);
     unpatchActionRow();
-    tabs();
+    tabs?.();
     button();
   };
 }

@@ -25,6 +25,7 @@ export {
   type TreeFilter,
 } from "./react";
 export {
+  desktopMainWindow,
   focusedWindow,
   gamepadMainWindow,
   isAppRunning,

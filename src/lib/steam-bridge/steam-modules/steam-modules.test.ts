@@ -41,6 +41,7 @@ beforeEach(() => {
   delete w.webpackChunksteamui;
   delete w.DFLModules;
   delete w.DFL;
+  delete w.MILLENNIUM_API;
   delete w.CLSTAMP;
   resetWebpackRequire();
   vite.resetViteIndex();
@@ -201,6 +202,61 @@ describe("vite backend", () => {
     expect(scopes.size).toBe(0);
     expect(scopedObjects.size).toBe(0);
   });
+
+  it("bridges Millennium v3 forEachExport (__millennium_x_* bindings + strings)", () => {
+    class kU {
+      render() {
+        return "bShowStreamingSelector ShowStreamingMenu strGameActionDetailsOverride";
+      }
+    }
+    const OU = {
+      $$typeof: REACT_FORWARD_REF,
+      render: fnWithSource("function(e,t){return(0,Y.jsx)(kU,{...e,ref:t})}"),
+    };
+    const mpe = fnWithSource("function mpe(){return null}");
+    const exportsList: Array<[unknown, string, string]> = [
+      [kU, "aliasedExport", "chunk~5ad53110ba.js"],
+      [kU, "__millennium_x_kU", "chunk~5ad53110ba.js"],
+      [OU, "__millennium_x_OU", "chunk~5ad53110ba.js"],
+      [mpe, "__millennium_x_mpe", "chunk~5ad53110ba.js"],
+      ["DeckCompatHash-", "__millennium_x_OQ", "chunk~5ad53110ba.js"],
+      [() => null, "__millennium_internal_skip", "chunk~5ad53110ba.js"],
+    ];
+    w.MILLENNIUM_API = {
+      hasHookExports: () => true,
+      forEachExport: (cb: (value: unknown, exportName: string, chunkName: string) => void) => {
+        for (const [val, name, chunk] of exportsList) cb(val, name, chunk);
+      },
+      millenniumClassMaps: [{ LibraryItemIcons: "lii-", SteamDeckCompatIcon: "sdci-" }],
+      appDetailsClasses: {
+        InnerContainer: "ic-",
+        ScrollContainer: "sc-",
+      },
+    };
+    vite.resetViteIndex();
+
+    expect(getBackend()).toBe("vite");
+    const cls = vite.only(
+      vite.findBySource([
+        "bShowStreamingSelector",
+        "ShowStreamingMenu",
+        "strGameActionDetailsOverride",
+      ]),
+    );
+    expect(cls?.name).toBe("kU");
+    expect(vite.referencing(cls!.unit, cls!.name).map((r) => r.value)).toEqual([OU]);
+    // String constants from __millennium_x_* must be preserved in scopes for lookupName
+    expect(vite.lookupName("chunk~5ad53110ba.js", "OQ")).toBe("DeckCompatHash-");
+    expect(vite.lookupName("chunk~5ad53110ba.js", "mpe")).toBe(mpe);
+    expect(findClassMap(["LibraryItemIcons", "SteamDeckCompatIcon"])).toEqual({
+      LibraryItemIcons: "lii-",
+      SteamDeckCompatIcon: "sdci-",
+    });
+    expect(findClassMap(["InnerContainer", "ScrollContainer"])).toEqual({
+      InnerContainer: "ic-",
+      ScrollContainer: "sc-",
+    });
+  });
 });
 
 describe("webpack backend", () => {
@@ -256,6 +312,13 @@ describe("class maps", () => {
     expect(ourClassTable().length).toBeGreaterThan(100);
     w.CLSTAMP = "1";
     expect(ourClassTable()).toEqual([]);
+  });
+
+  it("uses the newest generated table on Desktop Steam under Millennium when CLSTAMP is absent", () => {
+    w.MILLENNIUM_API = {};
+    const row = findClassMap(["LibraryItemIcons", "SteamDeckCompatIcon"]);
+    expect(row.LibraryItemIcons).toMatch(/-$/);
+    expect(row.SteamDeckCompatIcon).toMatch(/-$/);
   });
 
   it("falls back to Decky's per-build tables", () => {
