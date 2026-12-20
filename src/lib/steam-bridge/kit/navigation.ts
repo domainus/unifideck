@@ -46,7 +46,12 @@ export function desktopMainWindow(): SteamWindowInstance | null {
   if (!Array.isArray(wins) || wins.length === 0) return null;
   const main = wins.find((w) => {
     const fn = w?.IsMainDesktopWindow;
-    return typeof fn === "function" && Boolean((fn as () => unknown)());
+    if (typeof fn !== "function") return false;
+    try {
+      return Boolean((fn as (this: SteamWindowInstance) => unknown).call(w));
+    } catch {
+      return false;
+    }
   });
   return main ?? wins.find((w) => w?.Navigator || w?.Navigate) ?? null;
 }

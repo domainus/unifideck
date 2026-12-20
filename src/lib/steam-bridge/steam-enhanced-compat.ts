@@ -254,6 +254,7 @@ interface PopupLike {
 
 interface PopupManagerLike {
   GetPopups?: () => Iterable<PopupLike>;
+  m_mapPopups?: { values?: () => Iterable<PopupLike> };
   AddPopupCreatedCallback?: (cb: (popup: PopupLike) => void) => {
     Unregister?: () => void;
   };
@@ -306,8 +307,14 @@ export function startSteamEnhancedCompat(): () => void {
       });
       popupUnsub = reg?.Unregister ?? null;
     }
-    if (typeof pm.GetPopups === "function") {
-      for (const popup of pm.GetPopups()) {
+    const popups =
+      typeof pm.GetPopups === "function"
+        ? pm.GetPopups()
+        : typeof pm.m_mapPopups?.values === "function"
+        ? pm.m_mapPopups.values()
+        : null;
+    if (popups) {
+      for (const popup of popups) {
         try {
           syncPopupStyle(popup);
         } catch {

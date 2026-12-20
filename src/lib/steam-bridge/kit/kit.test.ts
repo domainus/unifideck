@@ -222,8 +222,20 @@ describe("navigation", () => {
       GetFocusedWindowInstance: () => null,
       WindowStore: {
         SteamUIWindows: [
-          { IsMainDesktopWindow: () => false, Navigate: vi.fn() },
-          { IsMainDesktopWindow: () => true, Navigate: desktopNav },
+          {
+            params: { eUIMode: 4 },
+            IsMainDesktopWindow(this: { params: { eUIMode: number } }) {
+              return this.params.eUIMode === 7;
+            },
+            Navigate: vi.fn(),
+          },
+          {
+            params: { eUIMode: 7 },
+            IsMainDesktopWindow(this: { params: { eUIMode: number } }) {
+              return this.params.eUIMode === 7;
+            },
+            Navigate: desktopNav,
+          },
         ],
       },
     };
