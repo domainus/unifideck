@@ -226,12 +226,13 @@ class IrohClient:
         self._proc = None
         if proc is None or proc.poll() is not None:
             return
-        with contextlib.suppress(OSError):
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
             proc.terminate()
             await asyncio.to_thread(proc.wait, 3.0)
         if proc.poll() is None:
-            with contextlib.suppress(OSError):
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                 proc.kill()
+                await asyncio.to_thread(proc.wait, 2.0)
 
     async def status(self) -> dict[str, Any]:
         st = self.settings()
