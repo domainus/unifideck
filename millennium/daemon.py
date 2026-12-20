@@ -199,6 +199,61 @@ def _discover_rpc_methods(plugin: Any) -> dict[str, Any]:
     return methods
 
 
+def _resolve_desktop_browser(plugin: Any) -> Any:
+    """Return the shared EdgeBrowser singleton if wired, else a fresh instance."""
+    registry = getattr(plugin, "registry", None)
+    ms_store = registry.get("microsoft") if registry is not None else None
+    browser = getattr(ms_store, "_edge", None)
+    if browser is not None:
+        return browser
+    from unifideck.auth.edge_browser import EdgeBrowser
+
+    return EdgeBrowser()
+
+
+def _read_desktop_launch_url(store: str, action: str) -> str:
+    """Read the persisted OAuth or storefront URL written for ``store``."""
+    if action == "storefront":
+        from unifideck.core.store_urls import storefront_target_path
+
+        target = Path(storefront_target_path(store)).expanduser()
+        url = target.read_text(encoding="utf-8").strip() if target.is_file() else ""
+        if not url:
+            raise ValueError(f"Storefront URL not found for {store}")
+        return url
+    from unifideck.launcher.flows.auth import read_auth_url
+
+    return read_auth_url(store)
+
+
+def _launch_desktop_auth_browser(
+    plugin: Any, store: str, action: str,
+) -> dict[str, Any]:
+    """Open the CDP auth/storefront browser directly on Desktop Steam.
+
+    Bypasses the Gaming Mode Steam-shortcut ``RunGame`` detour: Desktop Steam
+    on Linux (Bazzite/KDE/GNOME) and macOS has a normal window manager, so the
+    daemon can spawn the windowed Chromium directly while ``OAuthBrowserMonitor``
+    captures OAuth codes / HttpOnly cookies / API keys over CDP port 9222.
+    """
+    browser = _resolve_desktop_browser(plugin)
+    if not getattr(browser, "is_installed", False):
+        return {"success": False, "error": "edge_not_installed"}
+    try:
+        url = _read_desktop_launch_url(store, action)
+    except Exception as exc:
+        logger.warning("[DesktopAuth:%s] failed to read %s URL: %s", store, action, exc)
+        return {"success": False, "error": str(exc), "_status": 400}
+    launcher = (
+        browser.launch_storefront if action == "storefront" else browser.launch_auth
+    )
+    started = bool(launcher(url))
+    if not started:
+        return {"success": False, "error": "edge_auth_launch_failed"}
+    logger.info("[DesktopAuth:%s] launched %s browser window directly", store, action)
+    return {"success": True}
+
+
 class UnifideckDaemonServer:
     """Loopback aiohttp server wrapping a ``main.Plugin`` instance."""
 
@@ -218,6 +273,7 @@ class UnifideckDaemonServer:
         self.port = port
         self.token = token or secrets.token_hex(32)
         self.version = version
+        os.environ.setdefault("UNIFIDECK_RUNTIME", "millennium")
         self.methods = _discover_rpc_methods(plugin)
         self.info_path = runtime_dir / "daemon.json"
         self.bound_port: int | None = None
@@ -250,6 +306,7 @@ class UnifideckDaemonServer:
         app.router.add_get("/health", self._handle_health)
         app.router.add_post("/rpc", self._handle_rpc)
         app.router.add_post("/fs/list", self._handle_fs_list)
+        app.router.add_post("/auth/launch", self._handle_auth_launch)
         return app
 
     async def _handle_health(self, _request: web.Request) -> web.Response:
@@ -325,6 +382,29 @@ class UnifideckDaemonServer:
             body = {}
         listing = await asyncio.to_thread(_list_directory_entries, body)
         return web.json_response(listing)
+
+    async def _handle_auth_launch(self, request: web.Request) -> web.Response:
+        if not self._check_auth(request):
+            return web.json_response(
+                {"success": False, "error": "Unauthorized"}, status=401,
+            )
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        store = str(body.get("store") or "").strip().lower()
+        action = str(body.get("action") or "auth").strip().lower()
+        if not store:
+            return web.json_response(
+                {"success": False, "error": "Missing store"}, status=400,
+            )
+        result = await asyncio.to_thread(
+            _launch_desktop_auth_browser, self.plugin, store, action,
+        )
+        status = 200 if result.get("success") else int(result.pop("_status", 200))
+        return web.json_response(result, status=status)
 
     async def start(self) -> int:
         """Bind the loopback HTTP server and publish ``daemon.json``."""

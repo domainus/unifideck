@@ -150,6 +150,13 @@ def _spawn_edge_process(
             stderr_fh.close()
 
 
+def _platform_base_flags(base_flags: list[str]) -> list[str]:
+    """Strip Linux X11 ozone flags on macOS where Chrome uses Cocoa/Metal."""
+    if str(sys.platform) == "darwin":
+        return [f for f in base_flags if not f.startswith("--ozone-platform=")]
+    return list(base_flags)
+
+
 def _is_desktop_session(env: Mapping[str, str]) -> bool:
     """True when running in a windowed desktop session rather than Gaming Mode.
 
@@ -207,7 +214,7 @@ def launch_auth(browser: EdgeBrowser, auth_url: str) -> bool:
         "--class=unifideck-auth",
         f"--remote-debugging-port={browser.cdp_port}",
         f"--user-data-dir={PROFILE_DIR}",
-        *_BASE_FLAGS,
+        *_platform_base_flags(_BASE_FLAGS),
         *window_mode_flags,
         f"--lang={browser.locale_fn().split('-')[0]}",
     ]
@@ -252,7 +259,7 @@ def launch_storefront(browser: EdgeBrowser, url: str) -> bool:
 
     env = clean_env()
     window_flags = auth_window_flags(env)
-    args = [*cmd, "--class=unifideck-store", f"--remote-debugging-port={browser.storefront_cdp_port()}", f"--user-data-dir={PROFILE_DIR}", *_BASE_FLAGS, "--start-maximized", "--enable-touch-events", *window_flags, f"--lang={browser.locale_fn().split('-')[0]}", url]
+    args = [*cmd, "--class=unifideck-store", f"--remote-debugging-port={browser.storefront_cdp_port()}", f"--user-data-dir={PROFILE_DIR}", *_platform_base_flags(_BASE_FLAGS), "--start-maximized", "--enable-touch-events", *window_flags, f"--lang={browser.locale_fn().split('-')[0]}", url]
     logger.info("[Edge] Launching storefront: %s", url[:80])
     return _spawn_edge_process(
         browser, args, log_mode="a", label="Storefront", env=env,

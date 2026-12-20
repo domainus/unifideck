@@ -152,9 +152,10 @@ def test_launch_auth_windowed_on_desktop_steam(
 def test_launch_auth_windowed_on_macos(
     captured: dict[str, Any], monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """macOS always opens a normal desktop auth window."""
+    """macOS always opens a normal desktop auth window without Linux ozone flags."""
     monkeypatch.setattr(launch_mod.sys, "platform", "darwin")
     monkeypatch.setattr(launch_mod, "clean_env", dict)
     assert launch_mod.launch_auth(_FakeBrowser(), _URL) is True
     assert "--start-fullscreen" not in captured["args"]
     assert "--window-size=1100,820" in captured["args"]
+    assert not any(a.startswith("--ozone-platform=") for a in captured["args"])
