@@ -29,6 +29,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 import urllib.request
 from pathlib import Path
@@ -55,6 +56,39 @@ NETWORK_FAILURE = "microsoft.chromiumInstallTimeout"
 _MARKER = ".verified"
 _CHUNK = 1 << 20
 
+#: macOS Chromium-family browser executables that support ``--remote-debugging-port``.
+_MACOS_BROWSER_APPS: tuple[tuple[str, str], ...] = (
+    ("Google Chrome.app", "Contents/MacOS/Google Chrome"),
+    ("Chromium.app", "Contents/MacOS/Chromium"),
+    ("Microsoft Edge.app", "Contents/MacOS/Microsoft Edge"),
+    ("Brave Browser.app", "Contents/MacOS/Brave Browser"),
+    ("Vivaldi.app", "Contents/MacOS/Vivaldi"),
+)
+
+
+def _host_platform() -> str:
+    """Return ``sys.platform`` as a plain ``str`` for cross-platform typing."""
+    return sys.platform
+
+
+def find_system_browser() -> Path | None:
+    """Locate an installed Chromium-family browser on macOS, or ``None``.
+
+    Linux uses the pinned portable ``ungoogled-chromium`` archive so SteamOS
+    has zero flatpak/system dependencies. That archive is Linux ``x86_64``
+    only, so macOS reuses an installed Chromium-family app bundle for CDP
+    store sign-in.
+    """
+    if _host_platform() != "darwin":
+        return None
+    roots = (Path("/Applications"), Path.home() / "Applications")
+    for root in roots:
+        for app_name, rel_exec in _MACOS_BROWSER_APPS:
+            candidate = root / app_name / rel_exec
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return candidate
+    return None
+
 
 def browser_root() -> Path:
     """Where the plugin's browser lives (resolved at call time)."""
@@ -72,7 +106,9 @@ def chrome_binary(version: str = CHROME_VERSION) -> Path:
 
 
 def is_ready(version: str = CHROME_VERSION) -> bool:
-    """True when the pinned build was verified and is still executable."""
+    """True when a runnable browser is ready (pinned Linux build or macOS system browser)."""
+    if _host_platform() == "darwin":
+        return find_system_browser() is not None
     binary = chrome_binary(version)
     return (install_dir(version) / _MARKER).is_file() and os.access(binary, os.X_OK)
 
@@ -169,6 +205,12 @@ def install_blocking() -> dict[str, Any]:
     """
     if is_ready():
         return {"success": True, "message": "microsoft.browserAlreadyInstalled"}
+    if _host_platform() != "linux":
+        logger.warning(
+            "[Browser] portable Chromium archive is Linux x86_64 only; "
+            "install Google Chrome, Chromium, Edge, or Brave in /Applications",
+        )
+        return {"success": False, "error": "microsoft.browserInstallFailed"}
     root = browser_root()
     archive = root / f".chromium-{CHROME_VERSION}.tar.xz.part"
     staging = root / f".chromium-{CHROME_VERSION}.unpacking"
@@ -198,6 +240,9 @@ class ChromeInstaller:
 
     def find_cmd(self) -> list[str] | None:
         """The browser command, or None until it is installed."""
+        if _host_platform() == "darwin":
+            sys_browser = find_system_browser()
+            return [str(sys_browser)] if sys_browser else None
         return [str(chrome_binary())] if is_ready() else None
 
     @property

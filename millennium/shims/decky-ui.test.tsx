@@ -12,6 +12,8 @@
  *     does not exist in Desktop Steam; our shim renders a plain `<div>` and
  *     strips gamepad-only props.
  */
+import fs from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dropdown, Field, Focusable, Toggle, ToggleField } from "./decky-ui";
 
@@ -143,5 +145,36 @@ describe("Millennium @decky/ui shims", () => {
     expect("noFocusRing" in tree.props).toBe(false);
     expect("focusWithinClassName" in tree.props).toBe(false);
     expect(tree.props.onClick).toBe(onActivate);
+  });
+
+  it("shift-left gate: no shim outside decky-ui.tsx reads raw GamepadUI api.Focusable/ToggleField/Dropdown", () => {
+    const shimsDir = path.dirname(new URL(import.meta.url).pathname);
+    const files = fs
+      .readdirSync(shimsDir)
+      .filter(
+        (f) =>
+          (f.endsWith(".ts") || f.endsWith(".tsx")) &&
+          !f.includes(".test.") &&
+          f !== "decky-ui.tsx",
+      );
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const src = fs.readFileSync(path.join(shimsDir, file), "utf8");
+      expect(src, `${file} must use Desktop-safe Focusable from ./decky-ui`).not.toMatch(
+        /\bapi\.Focusable\b/,
+      );
+      expect(src, `${file} must use controlled ToggleField from ./decky-ui`).not.toMatch(
+        /\bapi\.ToggleField\b/,
+      );
+      expect(src, `${file} must use controlled Dropdown from ./decky-ui`).not.toMatch(
+        /\bapi\.Dropdown\b/,
+      );
+      expect(src, `${file} must use fallback-capable DialogButton from ./decky-ui`).not.toMatch(
+        /\bapi\.DialogButton\b/,
+      );
+      expect(src, `${file} must avoid RTL-unsafe textAlign: "left"`).not.toMatch(
+        /textAlign:\s*["']left["']/,
+      );
+    }
   });
 });

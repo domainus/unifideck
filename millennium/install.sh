@@ -202,6 +202,35 @@ for item in pkg.get("remote_binary", []):
     except Exception as exc:
         print(f"  WARNING: failed to download {name}: {exc}", file=sys.stderr)
         tmp.unlink(missing_ok=True)
+
+# Pinned itch.io butler archive (matches build-plugin.sh; includes 7z.so + libc7zip.so)
+butler_dir = bin_dir / "butler"
+butler_bin = butler_dir / "butler"
+if not (butler_bin.exists() and (butler_dir / "7z.so").exists() and (butler_dir / "libc7zip.so").exists()):
+    import shutil, tempfile, zipfile
+    butler_url = "https://broth.itch.zone/butler/linux-amd64/15.31.0/archive/default"
+    butler_sha = "4f2a3f22b12f870923504d4b6935535cad377b45859f5fe9419e3adc0611a48c"
+    print("  Downloading butler 15.31.0...")
+    tmp_dir = pathlib.Path(tempfile.mkdtemp(prefix=".butler-", dir=bin_dir))
+    try:
+        zpath = tmp_dir / "butler.zip"
+        urllib.request.urlretrieve(butler_url, zpath)
+        digest = hashlib.sha256(zpath.read_bytes()).hexdigest().lower()
+        if digest != butler_sha:
+            print("  WARNING: checksum mismatch for butler, skipping", file=sys.stderr)
+        else:
+            out_dir = tmp_dir / "out"
+            with zipfile.ZipFile(zpath) as zf:
+                zf.extractall(out_dir)
+            extracted_bin = out_dir / "butler"
+            extracted_bin.chmod(extracted_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            if butler_dir.exists():
+                shutil.rmtree(butler_dir)
+            out_dir.replace(butler_dir)
+    except Exception as exc:
+        print(f"  WARNING: failed to download butler: {exc}", file=sys.stderr)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 PY
 fi
 

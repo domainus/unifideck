@@ -84,11 +84,12 @@ MAX_REPAIR_PER_COMPONENT = 400
 # ``MetadataService.enrich`` is a bare per-game call, so it needs one here.
 METADATA_REPAIR_CONCURRENCY = 8
 
-# Host used for the reachability probe. The 02:23:48 boot in the log above
-# failed DNS outright ("Temporary failure in name resolution"), and a pass
-# that burns its one shot while offline would report zero gaps repaired
-# and look like success.
-_PROBE_HOST = "api.steamgriddb.com"
+# Host used for the reachability probe (must match artwork.steamgriddb_api_base
+# in defaults/config.json — ``api.steamgriddb.com`` does not exist in DNS).
+# The 02:23:48 boot in the log above failed DNS outright ("Temporary failure in
+# name resolution"), and a pass that burns its one shot while offline would
+# report zero gaps repaired and look like success.
+_PROBE_HOST = "www.steamgriddb.com"
 _PROBE_TIMEOUT_SECONDS = 5.0
 
 

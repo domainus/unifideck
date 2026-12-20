@@ -47,7 +47,7 @@ def captured(monkeypatch) -> dict[str, Any]:
     seen: dict[str, Any] = {}
 
     monkeypatch.setattr(launch_mod, "_prepare_for_launch", lambda b: ["edge"])
-    monkeypatch.setattr(launch_mod, "clean_env", lambda: {})
+    monkeypatch.setattr(launch_mod, "clean_env", dict)
     # Display detection shells out to xrandr/xdpyinfo; pin it so the test
     # neither spawns subprocesses nor depends on the host's monitor.
     monkeypatch.setattr(
@@ -119,3 +119,42 @@ def test_the_port_offsets_agree_with_the_browser() -> None:
     browser = _FakeBrowser()
     assert browser.browser_game_cdp_port() == 9223
     assert browser.storefront_cdp_port() == 9224
+
+
+def test_launch_auth_fullscreen_in_gaming_mode(
+    captured: dict[str, Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Gaming Mode (gamescope) keeps fullscreen + scaled window flags."""
+    monkeypatch.setattr(launch_mod.sys, "platform", "linux")
+    monkeypatch.delenv("UNIFIDECK_RUNTIME", raising=False)
+    monkeypatch.setattr(
+        launch_mod, "clean_env", lambda: {"GAMESCOPE_WAYLAND_DISPLAY": "gamescope-0"},
+    )
+    assert launch_mod.launch_auth(_FakeBrowser(), _URL) is True
+    assert "--start-fullscreen" in captured["args"]
+    assert "--window-size=1280,800" in captured["args"]
+
+
+def test_launch_auth_windowed_on_desktop_steam(
+    captured: dict[str, Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Desktop Steam (Millennium/KDE/macOS) opens a normal window, not fullscreen."""
+    monkeypatch.setattr(launch_mod.sys, "platform", "linux")
+    monkeypatch.setenv("UNIFIDECK_RUNTIME", "millennium")
+    monkeypatch.setattr(
+        launch_mod, "clean_env", lambda: {"XDG_CURRENT_DESKTOP": "KDE"},
+    )
+    assert launch_mod.launch_auth(_FakeBrowser(), _URL) is True
+    assert "--start-fullscreen" not in captured["args"]
+    assert "--window-size=1100,820" in captured["args"]
+
+
+def test_launch_auth_windowed_on_macos(
+    captured: dict[str, Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """macOS always opens a normal desktop auth window."""
+    monkeypatch.setattr(launch_mod.sys, "platform", "darwin")
+    monkeypatch.setattr(launch_mod, "clean_env", dict)
+    assert launch_mod.launch_auth(_FakeBrowser(), _URL) is True
+    assert "--start-fullscreen" not in captured["args"]
+    assert "--window-size=1100,820" in captured["args"]

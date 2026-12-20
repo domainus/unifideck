@@ -12,6 +12,7 @@
  *   - `openFilePicker` renders a native-styled modal backed by `/fs/list`.
  */
 import React, { useEffect, useState } from "react";
+import { DialogButton, Focusable } from "./decky-ui";
 
 const PLUGIN_NAME = "unifideck";
 const UI_MODE_GAMEPAD = 4;
@@ -43,8 +44,6 @@ interface MillenniumGlobal {
     toast: (data: Record<string, unknown>) => unknown;
   };
   ConfirmModal?: React.ComponentType<Record<string, unknown>>;
-  DialogButton?: React.ComponentType<Record<string, unknown>>;
-  Focusable?: React.ComponentType<Record<string, unknown>>;
   showModal?: (node: React.ReactNode) => { Close?: () => void };
 }
 
@@ -388,8 +387,6 @@ const MillenniumFilePickerModal: React.FC<PickerModalProps> = ({
 }) => {
   const api = getMillenniumApi();
   const ConfirmModal = api.ConfirmModal;
-  const DialogButton = api.DialogButton;
-  const Focusable = api.Focusable;
 
   const [currentPath, setCurrentPath] = useState(startPath);
   const [parentPath, setParentPath] = useState<string | null>(null);
@@ -438,7 +435,7 @@ const MillenniumFilePickerModal: React.FC<PickerModalProps> = ({
     extensions,
   ]);
 
-  if (!ConfirmModal || !DialogButton || !Focusable) {
+  if (!ConfirmModal) {
     return null;
   }
 
@@ -527,7 +524,7 @@ const MillenniumFilePickerModal: React.FC<PickerModalProps> = ({
                 closeModal?.();
               }
             }}
-            style={{ padding: "6px 10px", textAlign: "left" }}
+            style={{ padding: "6px 10px", textAlign: "start" }}
           >
             {entry.is_dir ? `[Dir] ${entry.name}` : entry.name}
           </DialogButton>

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -28,17 +29,32 @@ CLI_OVERRIDE_KEY = "stores.ea.cli_path"
 BUNDLED_CLI = Path("bin/maxima-cli")
 
 
+def _is_runnable_cli(path: Path) -> bool:
+    """True if ``path`` is executable and not an ELF binary on macOS."""
+    if not (path.is_file() and os.access(path, os.X_OK)):
+        return False
+    platform = str(sys.platform)
+    if platform == "darwin":
+        try:
+            with path.open("rb") as fh:
+                if fh.read(4) == b"\x7fELF":
+                    return False
+        except OSError:
+            return False
+    return True
+
+
 def find_cli(plugin_dir: str | Path | None, override: str = "") -> Path | None:
     """The ``maxima-cli`` to run: ``override`` when executable, else the bundled one."""
     if override:
         path = Path(override).expanduser()
-        if path.is_file() and os.access(path, os.X_OK):
+        if _is_runnable_cli(path):
             logger.warning("[EA] using the development maxima-cli at %s", path)
             return path
         logger.warning("[EA] %s %s is not an executable file; ignoring it", CLI_OVERRIDE_KEY, path)
     if plugin_dir:
         bundled = Path(plugin_dir) / BUNDLED_CLI
-        if bundled.is_file() and os.access(bundled, os.X_OK):
+        if _is_runnable_cli(bundled):
             return bundled
     logger.warning("[EA] maxima-cli not found at %s, so EA is unavailable", BUNDLED_CLI)
     return None
