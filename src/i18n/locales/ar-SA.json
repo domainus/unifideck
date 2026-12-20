@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "يدعم Steam Cloud",
     "metricsLabel": "مساحة المزامنة",
     "metricsSummary": "{{size}} · {{snapshots}} لقطة"
+  },
+  "steamGridDB": {
+    "sectionTitle": "رسومات SteamGridDB",
+    "enableLabel": "تفعيل جلب رسومات SteamGridDB",
+    "enableDesc": "جلب الأيقونات والشعارات والخلفيات والأغلفة المفقودة من SteamGridDB.",
+    "enableRequiresKey": "قم بإعداد مفتاح SteamGridDB API أولاً للتفعيل.",
+    "apiKeyLabel": "مفتاح SteamGridDB API",
+    "apiKeyConfigured": "تم الإعداد ({{masked}})",
+    "apiKeyMissing": "غير مُعد — مطلوب قبل التفعيل",
+    "configureKey": "إعداد مفتاح API",
+    "updateKey": "تحديث مفتاح API",
+    "removeKey": "إزالة مفتاح API",
+    "modalTitle": "مفتاح SteamGridDB API",
+    "modalDescription": "أدخل مفتاح API الشخصي الخاص بك من steamgriddb.com/profile/preferences/api. يتم التحقق من المفتاح قبل الحفظ.",
+    "modalKeyLabel": "مفتاح API",
+    "modalSave": "التحقق والحفظ",
+    "modalSaving": "جارٍ التحقق…",
+    "errorKeyRequired": "يرجى إدخال مفتاح SteamGridDB API.",
+    "errorInvalidKey": "رفض SteamGridDB مفتاح API هذا. تأكد من نسخ المفتاح بالكامل.",
+    "errorNetwork": "تعذر الاتصال بـ SteamGridDB للتحقق من المفتاح. تحقق من اتصالك وحاول مرة أخرى.",
+    "storeToggleDesc": "جلب الأيقونات والشعارات والخلفيات والأغلفة لألعاب {{store}}",
+    "fetchMissingNow": "جلب الرسومات المفقودة الآن"
   }
 }

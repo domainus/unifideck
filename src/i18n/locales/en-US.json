@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Has Steam Cloud",
     "metricsLabel": "Sync Storage",
     "metricsSummary": "{{size}} · {{snapshots}} snapshots"
+  },
+  "steamGridDB": {
+    "sectionTitle": "SteamGridDB Artwork",
+    "enableLabel": "Enable SteamGridDB Retrieval",
+    "enableDesc": "Fetch missing icons, logos, heroes, and box art from SteamGridDB.",
+    "enableRequiresKey": "Configure a SteamGridDB API key first to enable.",
+    "apiKeyLabel": "SteamGridDB API Key",
+    "apiKeyConfigured": "Configured ({{masked}})",
+    "apiKeyMissing": "Not configured — required before enabling",
+    "configureKey": "Configure API Key",
+    "updateKey": "Update API Key",
+    "removeKey": "Remove API Key",
+    "modalTitle": "SteamGridDB API Key",
+    "modalDescription": "Enter your personal API key from steamgriddb.com/profile/preferences/api. The key is verified before saving.",
+    "modalKeyLabel": "API Key",
+    "modalSave": "Verify & Save",
+    "modalSaving": "Verifying…",
+    "errorKeyRequired": "Please enter a SteamGridDB API key.",
+    "errorInvalidKey": "SteamGridDB rejected this API key. Check that you copied the full key.",
+    "errorNetwork": "Could not reach SteamGridDB to verify the key. Check your connection and try again.",
+    "storeToggleDesc": "Retrieve icons, logos, heroes, and grids for {{store}} games",
+    "fetchMissingNow": "Fetch Missing Artwork Now"
   }
 }

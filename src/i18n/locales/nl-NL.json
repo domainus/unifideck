@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Met Steam Cloud",
     "metricsLabel": "Sync-opslag",
     "metricsSummary": "{{size}} · {{snapshots}} momentopnamen"
+  },
+  "steamGridDB": {
+    "sectionTitle": "SteamGridDB-artwork",
+    "enableLabel": "SteamGridDB-ophalen inschakelen",
+    "enableDesc": "Ontbrekende pictogrammen, logo's, banners en hoezen ophalen van SteamGridDB.",
+    "enableRequiresKey": "Stel eerst een SteamGridDB API-sleutel in om dit in te schakelen.",
+    "apiKeyLabel": "SteamGridDB API-sleutel",
+    "apiKeyConfigured": "Ingesteld ({{masked}})",
+    "apiKeyMissing": "Niet ingesteld — vereist vóór inschakelen",
+    "configureKey": "API-sleutel instellen",
+    "updateKey": "API-sleutel bijwerken",
+    "removeKey": "API-sleutel verwijderen",
+    "modalTitle": "SteamGridDB API-sleutel",
+    "modalDescription": "Voer je persoonlijke API-sleutel in vanaf steamgriddb.com/profile/preferences/api. De sleutel wordt vóór opslaan gecontroleerd.",
+    "modalKeyLabel": "API-sleutel",
+    "modalSave": "Controleren en opslaan",
+    "modalSaving": "Controleren…",
+    "errorKeyRequired": "Voer een SteamGridDB API-sleutel in.",
+    "errorInvalidKey": "SteamGridDB heeft deze API-sleutel geweigerd. Controleer of je de volledige sleutel hebt gekopieerd.",
+    "errorNetwork": "Kan SteamGridDB niet bereiken om de sleutel te controleren. Controleer je verbinding en probeer het opnieuw.",
+    "storeToggleDesc": "Pictogrammen, logo's, banners en hoezen ophalen voor {{store}}-spellen",
+    "fetchMissingNow": "Ontbrekend artwork nu ophalen"
   }
 }

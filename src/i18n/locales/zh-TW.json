@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "支援 Steam 雲端存檔",
     "metricsLabel": "同步儲存空間",
     "metricsSummary": "{{size}} · {{snapshots}} 個快照"
+  },
+  "steamGridDB": {
+    "sectionTitle": "SteamGridDB 封面與圖示",
+    "enableLabel": "啟用 SteamGridDB 擷取",
+    "enableDesc": "從 SteamGridDB 取得缺少的圖示、標誌、橫幅與封面。",
+    "enableRequiresKey": "請先設定 SteamGridDB API 金鑰再啟用。",
+    "apiKeyLabel": "SteamGridDB API 金鑰",
+    "apiKeyConfigured": "已設定 ({{masked}})",
+    "apiKeyMissing": "未設定 — 啟用前必須先設定",
+    "configureKey": "設定 API 金鑰",
+    "updateKey": "更新 API 金鑰",
+    "removeKey": "移除 API 金鑰",
+    "modalTitle": "SteamGridDB API 金鑰",
+    "modalDescription": "輸入來自 steamgriddb.com/profile/preferences/api 的個人 API 金鑰。儲存前會先進行驗證。",
+    "modalKeyLabel": "API 金鑰",
+    "modalSave": "驗證並儲存",
+    "modalSaving": "正在驗證…",
+    "errorKeyRequired": "請輸入 SteamGridDB API 金鑰。",
+    "errorInvalidKey": "SteamGridDB 拒絕了此 API 金鑰。請檢查是否已複製完整金鑰。",
+    "errorNetwork": "無法連線至 SteamGridDB 以驗證金鑰。請檢查網路連線後重試。",
+    "storeToggleDesc": "為 {{store}} 遊戲擷取圖示、標誌、橫幅與封面",
+    "fetchMissingNow": "立即擷取缺少的素材"
   }
 }

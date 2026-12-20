@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "支持 Steam 云存档",
     "metricsLabel": "同步存储",
     "metricsSummary": "{{size}} · {{snapshots}} 个快照"
+  },
+  "steamGridDB": {
+    "sectionTitle": "SteamGridDB 封面与图标",
+    "enableLabel": "启用 SteamGridDB 获取",
+    "enableDesc": "从 SteamGridDB 获取缺失的图标、徽标、横幅和封面。",
+    "enableRequiresKey": "请先配置 SteamGridDB API 密钥后再启用。",
+    "apiKeyLabel": "SteamGridDB API 密钥",
+    "apiKeyConfigured": "已配置 ({{masked}})",
+    "apiKeyMissing": "未配置 — 启用前必须先设置",
+    "configureKey": "配置 API 密钥",
+    "updateKey": "更新 API 密钥",
+    "removeKey": "移除 API 密钥",
+    "modalTitle": "SteamGridDB API 密钥",
+    "modalDescription": "输入来自 steamgriddb.com/profile/preferences/api 的个人 API 密钥。保存前会先进行验证。",
+    "modalKeyLabel": "API 密钥",
+    "modalSave": "验证并保存",
+    "modalSaving": "正在验证…",
+    "errorKeyRequired": "请输入 SteamGridDB API 密钥。",
+    "errorInvalidKey": "SteamGridDB 拒绝了此 API 密钥。请检查是否已复制完整密钥。",
+    "errorNetwork": "无法连接到 SteamGridDB 以验证密钥。请检查网络连接后重试。",
+    "storeToggleDesc": "为 {{store}} 游戏获取图标、徽标、横幅和封面",
+    "fetchMissingNow": "立即获取缺失素材"
   }
 }

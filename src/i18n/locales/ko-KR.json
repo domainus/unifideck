@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Steam 클라우드 지원",
     "metricsLabel": "동기화 저장소",
     "metricsSummary": "{{size}} · 스냅샷 {{snapshots}}개"
+  },
+  "steamGridDB": {
+    "sectionTitle": "SteamGridDB 아트워크",
+    "enableLabel": "SteamGridDB 가져오기 활성화",
+    "enableDesc": "누락된 아이콘, 로고, 히어로 이미지 및 커버 아트를 SteamGridDB에서 가져옵니다.",
+    "enableRequiresKey": "활성화하려면 먼저 SteamGridDB API 키를 설정하세요.",
+    "apiKeyLabel": "SteamGridDB API 키",
+    "apiKeyConfigured": "설정됨 ({{masked}})",
+    "apiKeyMissing": "설정되지 않음 — 활성화 전 필수",
+    "configureKey": "API 키 설정",
+    "updateKey": "API 키 변경",
+    "removeKey": "API 키 제거",
+    "modalTitle": "SteamGridDB API 키",
+    "modalDescription": "steamgriddb.com/profile/preferences/api에서 발급받은 개인 API 키를 입력하세요. 저장 전 유효성을 확인합니다.",
+    "modalKeyLabel": "API 키",
+    "modalSave": "확인 및 저장",
+    "modalSaving": "확인 중…",
+    "errorKeyRequired": "SteamGridDB API 키를 입력하세요.",
+    "errorInvalidKey": "SteamGridDB가 이 API 키를 거부했습니다. 전체 키를 복사했는지 확인하세요.",
+    "errorNetwork": "키 확인을 위해 SteamGridDB에 연결할 수 없습니다. 네트워크를 확인하고 다시 시도하세요.",
+    "storeToggleDesc": "{{store}} 게임의 아이콘, 로고, 히어로 및 그리드 가져오기",
+    "fetchMissingNow": "누락된 아트워크 지금 가져오기"
   }
 }

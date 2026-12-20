@@ -55,6 +55,7 @@ import {
   StoreConnections,
   XboxPcSection,
   IrohSyncSection,
+  SteamGridDBSection,
   LibrarySync,
   LanguageSelector,
   GameDetailsViewModeToggle,
@@ -198,6 +199,7 @@ export const QuickAccessPanel: FC = () => {
                     longer pass the delete button on the way. */}
                 <StoreConnections />
                 <LibrarySync />
+                <SteamGridDBSection />
                 <XboxPcSection />
                 <IrohSyncSection />
                 <LanguageSelector />

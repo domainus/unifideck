@@ -68,6 +68,8 @@ RUNTIME_REQUIRED_KEYS: tuple[str, ...] = (
     "artwork.failure_cooldown_seconds",
     "artwork.steamgriddb_api_base",
     "artwork.steamgriddb_api_key",
+    "artwork.steamgriddb_enabled",
+    "artwork.steamgriddb_stores",
     # auth
     "auth.browser_oauth_timeout_seconds",
     "auth.browser_poll_interval_seconds",

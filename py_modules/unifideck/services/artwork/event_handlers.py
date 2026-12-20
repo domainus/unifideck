@@ -113,6 +113,8 @@ _AUTH_TITLE_FOR_LOOKUP: dict[str, str] = {
     "itch": "itch.io",
     "ea": "EA",
     "dlsite": "DLsite",
+    "jastusa": "JAST USA",
+    "gamevault": "GameVault",
 }
 
 

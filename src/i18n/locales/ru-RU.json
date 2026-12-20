@@ -1513,5 +1513,27 @@
     "badgeHasSteamCloud": "Есть Steam Cloud",
     "metricsLabel": "Хранилище синхронизации",
     "metricsSummary": "{{size}} · {{snapshots}} снимков"
+  },
+  "steamGridDB": {
+    "sectionTitle": "Обложки SteamGridDB",
+    "enableLabel": "Включить загрузку из SteamGridDB",
+    "enableDesc": "Загружать недостающие значки, логотипы, фоны и обложки из SteamGridDB.",
+    "enableRequiresKey": "Сначала настройте API-ключ SteamGridDB для включения.",
+    "apiKeyLabel": "API-ключ SteamGridDB",
+    "apiKeyConfigured": "Настроен ({{masked}})",
+    "apiKeyMissing": "Не настроен — требуется перед включением",
+    "configureKey": "Настроить API-ключ",
+    "updateKey": "Обновить API-ключ",
+    "removeKey": "Удалить API-ключ",
+    "modalTitle": "API-ключ SteamGridDB",
+    "modalDescription": "Введите личный API-ключ со страницы steamgriddb.com/profile/preferences/api. Ключ проверяется перед сохранением.",
+    "modalKeyLabel": "API-ключ",
+    "modalSave": "Проверить и сохранить",
+    "modalSaving": "Проверка…",
+    "errorKeyRequired": "Введите API-ключ SteamGridDB.",
+    "errorInvalidKey": "SteamGridDB отклонил этот API-ключ. Проверьте, что ключ скопирован полностью.",
+    "errorNetwork": "Не удалось связаться со SteamGridDB для проверки ключа. Проверьте подключение и попробуйте снова.",
+    "storeToggleDesc": "Загружать значки, логотипы, фоны и обложки для игр из {{store}}",
+    "fetchMissingNow": "Загрузить недостающие обложки сейчас"
   }
 }
