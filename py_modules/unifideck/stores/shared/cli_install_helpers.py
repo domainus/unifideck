@@ -261,6 +261,9 @@ async def terminate_process_tree(
         )
         _signal_tree(survivors, signal.SIGKILL)
         await _settle(proc, grace_s)
+    transport = getattr(proc, "_transport", None)
+    if transport is not None and not transport.is_closing():
+        transport.close()
     logger.info("%s terminated process tree %s", log_prefix, pids)
 
 
@@ -276,7 +279,7 @@ async def _settle(proc: Any, grace_s: float) -> None:
     with contextlib.suppress(
         TimeoutError, ProcessLookupError, asyncio.CancelledError,
     ):
-        await asyncio.wait_for(asyncio.shield(proc.wait()), timeout=grace_s)
+        await asyncio.wait_for(proc.wait(), timeout=grace_s)
 
 
 def _pid_alive(pid: int) -> bool:

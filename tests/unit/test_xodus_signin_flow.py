@@ -157,6 +157,9 @@ def _make(
 async def _finish(signin: XboxPcSignIn) -> None:
     for _ in range(200):
         if not signin.running:
+            # Let scheduled task done_callbacks (which call on_change) run
+            # before callers assert on observed change notifications.
+            await asyncio.sleep(0)
             return
         await asyncio.sleep(0.05)
     raise AssertionError("sign-in did not finish")

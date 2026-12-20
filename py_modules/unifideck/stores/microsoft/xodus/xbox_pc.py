@@ -114,13 +114,13 @@ class XboxPc:
         self._signin = XboxPcSignIn(
             self.cli, edge, tokens, ms_auth_busy, self._on_sign_in_change, chain=signin_chain)
         self._background: set[asyncio.Task[None]] = set()
-        #: A sign-in just ended and the account is being re-read. The view
-        #: stays ``signing_in`` until then, so nobody sees the old account.
+        #: Sign-in ended; view stays ``signing_in`` until the account re-read finishes.
         self._settling_sign_in = False
         self._install_task: asyncio.Task[None] | None = None
         self._install_error: str | None = None
         self._progress: dict[str, Any] | None = None
         self._runtime: dict[str, Any] | None = None
+        self._probe_seq = 0
         self._account: AccountStatus | None = None
         self._account_error: str | None = None
         self._account_at = 0.0
@@ -189,7 +189,10 @@ class XboxPc:
     # ── Status ──────────────────────────────────────────────────────
 
     async def _probe(self) -> None:
-        self._runtime = await asyncio.to_thread(probe_runtime, self._get(XBOX_PC_SOURCE_KEY), self.enabled())
+        seq = self._probe_seq = self._probe_seq + 1
+        result = await asyncio.to_thread(probe_runtime, self._get(XBOX_PC_SOURCE_KEY), self.enabled())
+        if seq == self._probe_seq:
+            self._runtime = result
 
     def _runtime_view(self) -> dict[str, Any]:
         view = dict(self._runtime or {"state": "missing", "version": None, "source_dir": "", "degraded": []})
