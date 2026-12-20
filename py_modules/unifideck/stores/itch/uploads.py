@@ -31,12 +31,14 @@ import re
 from typing import Any
 
 _INSTALLABLE_TYPE = "default"
-_UNSUPPORTED_SUFFIXES = (".deb", ".rpm", ".dmg", ".pkg", ".msi", ".apk")
+_UNSUPPORTED_SUFFIXES = (".deb", ".rpm", ".dmg", ".pkg", ".msi", ".apk", ".aab", ".ipa")
 _ARCHIVE_SUFFIXES = (".zip", ".7z", ".rar", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar")
 _THIRTY_TWO_BIT = re.compile(r"(?<![a-z0-9])(32|x86|i[36]86|win32|linux32)(?![a-z0-9_])", re.I)
 
 
 _FILENAME_HINTS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("android", re.compile(r"(?<![a-z])(android|apk|aab)(?![a-z])|\.(apk|aab)(\.zip)?$", re.I)),
+    ("ios", re.compile(r"(?<![a-z])(ios|iphone|ipad|ipa)(?![a-z])|\.ipa(\.zip)?$", re.I)),
     ("osx", re.compile(r"(?<![a-z])(mac|macos|osx|darwin)(?![a-z])|\.(dmg|app)(\.zip)?$", re.I)),
     ("linux", re.compile(r"(?<![a-z])(linux|ubuntu|debian|steamos)(?![a-z])"
                          r"|\.(x86_64|appimage|sh)$", re.I)),
