@@ -22,6 +22,7 @@ ExeFinder), Figure 12.
 import logging
 import shutil
 import stat
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +60,40 @@ def _log_signature_mismatch(name: str, path: str) -> None:
             "plugin to restore the bundled binary.",
             name, path,
         )
+
+
+_ELF_MAGIC = b"\x7fELF"
+_MACHO_MAGICS = (
+    b"\xfe\xed\xfa\xce",  # Mach-O 32-bit BE
+    b"\xfe\xed\xfa\xcf",  # Mach-O 64-bit BE
+    b"\xce\xfa\xed\xfe",  # Mach-O 32-bit LE
+    b"\xcf\xfa\xed\xfe",  # Mach-O 64-bit LE
+    b"\xca\xfe\xba\xbe",  # Universal / fat Mach-O
+)
+
+
+def _is_host_compatible_executable(path: str) -> bool:
+    """Return True if ``path`` is executable and matches this OS's binary format.
+
+    Prevents Linux x86_64 ELF store CLIs (``nile``, ``legendary``, ``gogdl``,
+    ``comet``) bundled for SteamOS from failing with ``ENOEXEC`` on macOS,
+    allowing Tier-1 misses to fall through cleanly to PATH/Homebrew binaries.
+    """
+    if not _is_executable(path):
+        return False
+    try:
+        with Path(path).open("rb") as fh:
+            magic = fh.read(4)
+    except OSError:
+        return False
+    platform = str(sys.platform)
+    if platform == "darwin" and magic == _ELF_MAGIC:
+        logger.debug("[BinaryResolver] skipping Linux ELF on macOS: %s", path)
+        return False
+    if platform.startswith("linux") and magic in _MACHO_MAGICS:
+        logger.debug("[BinaryResolver] skipping Mach-O on Linux: %s", path)
+        return False
+    return True
 
 
 def _is_executable(path: str) -> bool:
@@ -109,7 +144,7 @@ class BinaryResolver:
             expanded = str(Path(candidate).expanduser())
             if (
                 Path(expanded).is_absolute()
-                and _is_executable(expanded)
+                and _is_host_compatible_executable(expanded)
             ):
                 logger.debug(
                     "[BinaryResolver] %s found in search_paths: "
@@ -121,7 +156,7 @@ class BinaryResolver:
 
         # Tier 2 — system PATH
         which = shutil.which(tool.name)
-        if which and _is_executable(which):
+        if which and _is_host_compatible_executable(which):
             logger.debug(
                 "[BinaryResolver] %s found in PATH: %s",
                 tool.name, which,
@@ -130,7 +165,7 @@ class BinaryResolver:
 
         # Tier 3 — user-local bin
         local = Path.home() / ".local" / "bin" / tool.name
-        if _is_executable(str(local)):
+        if _is_host_compatible_executable(str(local)):
             logger.debug(
                 "[BinaryResolver] %s found in ~/.local/bin",
                 tool.name,

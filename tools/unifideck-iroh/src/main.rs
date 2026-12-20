@@ -67,7 +67,13 @@ enum Command {
 
 fn spawn_periodic_sync(node: Arc<IrohNode>) {
     tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(30));
+        // iroh-docs already maintains live gossip subscriptions after initial
+        // join/restore. Re-triggering DirectJoin every 30s from both peers
+        // causes redundant concurrent stream closes; a 5-minute fallback tick
+        // recovers cleanly from sleep/wake or network changes without noise.
+        let mut interval = tokio::time::interval(Duration::from_secs(300));
+        // Skip immediate tick on cold boot (restore_saved_doc already syncs).
+        interval.tick().await;
         loop {
             interval.tick().await;
             node.trigger_sync().await;

@@ -331,3 +331,21 @@ async def test_still_incomplete_games_are_reported(_patch_gap_probe):
     assert report.artwork_gaps == 1
     assert report.artwork_repaired == 0
     assert report.artwork_remaining == ["stubborn"]
+
+
+def test_probe_host_matches_configured_steamgriddb_api_host() -> None:
+    """Shift-left invariant: DNS probe host must match artwork.steamgriddb_api_base.
+
+    A hardcoded typo such as ``api.steamgriddb.com`` (NXDOMAIN) silently
+    disables boot-time reconciliation on every machine forever.
+    """
+    import json
+    from pathlib import Path
+    from urllib.parse import urlparse
+
+    cfg_path = Path(__file__).resolve().parents[2] / "defaults" / "config.json"
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    api_base = cfg["artwork"]["steamgriddb_api_base"]
+    expected_host = urlparse(api_base).hostname
+    assert expected_host, f"invalid steamgriddb_api_base: {api_base!r}"
+    assert expected_host == psr._PROBE_HOST

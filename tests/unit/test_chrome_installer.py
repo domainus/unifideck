@@ -49,6 +49,7 @@ def _archive(version: str, *, mode: int = 0o755, extra: str | None = None,
 @pytest.fixture()
 def offline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     """Serve ``payload`` as the download, into ``tmp_path``; return the call log."""
+    monkeypatch.setattr(ci.sys, "platform", "linux")
     monkeypatch.setattr(ci, "browser_root", lambda: tmp_path / "browser")
     downloads: list[int] = []
 
@@ -123,6 +124,7 @@ def test_a_link_in_the_archive_is_refused(offline: Any) -> None:
 
 
 def test_no_download_leaves_no_browser(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ci.sys, "platform", "linux")
     monkeypatch.setattr(ci, "browser_root", lambda: tmp_path / "browser")
 
     def offline_download(_dest: Path) -> str:
@@ -165,3 +167,41 @@ async def test_startup_fetches_only_a_missing_browser(monkeypatch: pytest.Monkey
     assert browser._install_task is not None
     await browser._install_task
     assert calls == ["install"]
+
+
+def test_macos_discovers_installed_system_chromium_browser(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """macOS reuses an installed Chromium-family app instead of Linux tarballs."""
+    fake_chrome = tmp_path / "Google Chrome.app" / "Contents" / "MacOS" / "Google Chrome"
+    fake_chrome.parent.mkdir(parents=True)
+    fake_chrome.write_text("#!/bin/sh\n", encoding="utf-8")
+    fake_chrome.chmod(0o755)
+
+    monkeypatch.setattr(ci.sys, "platform", "darwin")
+    monkeypatch.setattr(ci, "find_system_browser", lambda: fake_chrome)
+    assert ci.is_ready() is True
+    assert ci.ChromeInstaller().find_cmd() == [str(fake_chrome)]
+    assert ci.install_blocking() == {
+        "success": True,
+        "message": "microsoft.browserAlreadyInstalled",
+    }
+
+
+def test_macos_refuses_linux_tarball_download_when_no_browser_installed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Shift-left guard: non-Linux hosts never download the Linux x86_64 archive."""
+    monkeypatch.setattr(ci.sys, "platform", "darwin")
+    monkeypatch.setattr(ci, "find_system_browser", lambda: None)
+
+    def _must_not_download(_dest: Path) -> str:
+        raise AssertionError("_download must not be called on macOS")
+
+    monkeypatch.setattr(ci, "_download", _must_not_download)
+    assert ci.is_ready() is False
+    assert ci.ChromeInstaller().find_cmd() is None
+    assert ci.install_blocking() == {
+        "success": False,
+        "error": "microsoft.browserInstallFailed",
+    }

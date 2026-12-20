@@ -70,6 +70,8 @@ jobs:
         run: |
           pip install -r requirements.txt
           pip install -r requirements-dev.txt
+      - name: Check Millennium installer script syntax
+        run: bash -n millennium/install.sh
       - name: Lint Millennium daemon & tests
         run: ruff check millennium/daemon.py tests/unit/test_millennium_daemon.py tests/unit/test_millennium_updater.py
       - name: Test Millennium daemon & iroh cloud save

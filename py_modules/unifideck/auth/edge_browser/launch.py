@@ -28,7 +28,10 @@ Functions take the ``EdgeBrowser`` instance as first argument.
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
+import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -147,12 +150,34 @@ def _spawn_edge_process(
             stderr_fh.close()
 
 
+def _is_desktop_session(env: Mapping[str, str]) -> bool:
+    """True when running in a windowed desktop session rather than Gaming Mode.
+
+    Gamescope (SteamOS Gaming Mode) has no traditional window manager, so auth
+    popups use ``--start-fullscreen`` and computed scale factors. On Desktop
+    Steam (Millennium on Bazzite/Linux or macOS), opening fullscreen hijacks
+    the whole monitor, so we open a normal resizable window instead.
+    """
+    platform = str(sys.platform)
+    if platform == "darwin":
+        return True
+    if env.get("GAMESCOPE_WAYLAND_DISPLAY"):
+        return False
+    desktop = (env.get("XDG_CURRENT_DESKTOP") or "").strip().lower()
+    if desktop == "gamescope":
+        return False
+    if os.environ.get("UNIFIDECK_RUNTIME") == "millennium":
+        return True
+    return bool(desktop or env.get("DESKTOP_SESSION"))
+
+
 def launch_auth(browser: EdgeBrowser, auth_url: str) -> bool:
     """Launch the auth browser for OAuth with remote debugging.
 
-    Opens the browser in fullscreen app mode with our CDP port.
-    Reuses the shared Unifideck profile so xCloud sessions can keep
-    their cookies, while cleaning up stale auth-browser state first.
+    Opens the browser in fullscreen app mode in Gaming Mode, or a normal
+    resizable app window on Desktop Steam, with our CDP port. Reuses the
+    shared Unifideck profile so xCloud sessions can keep their cookies,
+    while cleaning up stale auth-browser state first.
 
     Returns:
       True if the browser was launched successfully.
@@ -168,8 +193,24 @@ def launch_auth(browser: EdgeBrowser, auth_url: str) -> bool:
     # DISPLAY, then size+scale the window to the active display (Deck
     # panel vs. external monitor) for a readable login.
     env = clean_env()
-    window_flags = auth_window_flags(env)
-    args = [*cmd, f"--app={auth_url}", "--class=unifideck-auth", f"--remote-debugging-port={browser.cdp_port}", f"--user-data-dir={PROFILE_DIR}", *_BASE_FLAGS, "--start-fullscreen", "--enable-touch-events", *window_flags, f"--lang={browser.locale_fn().split('-')[0]}"]
+    if _is_desktop_session(env):
+        window_mode_flags = ["--window-size=1100,820"]
+    else:
+        window_mode_flags = [
+            "--start-fullscreen",
+            "--enable-touch-events",
+            *auth_window_flags(env),
+        ]
+    args = [
+        *cmd,
+        f"--app={auth_url}",
+        "--class=unifideck-auth",
+        f"--remote-debugging-port={browser.cdp_port}",
+        f"--user-data-dir={PROFILE_DIR}",
+        *_BASE_FLAGS,
+        *window_mode_flags,
+        f"--lang={browser.locale_fn().split('-')[0]}",
+    ]
     return _spawn_edge_process(browser, args, log_mode="w", label="Auth", env=env)
 
 
