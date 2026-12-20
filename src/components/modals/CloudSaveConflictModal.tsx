@@ -20,6 +20,7 @@ interface SaveSnapshot {
   timestamp: number;
   file_count: number;
   total_bytes: number;
+  device_id?: string;
 }
 
 interface Props {
@@ -120,7 +121,12 @@ export const CloudSaveConflictModal: FC<Props> = ({
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <FaCloud size={16} /> <span>{t("cloudSave.cloud")}</span>
+              <FaCloud size={16} />{" "}
+              <span>
+                {remote.device_id
+                  ? `${t("cloudSave.cloud")} · ${remote.device_id}`
+                  : t("cloudSave.cloud")}
+              </span>
             </div>
             <div
               style={{

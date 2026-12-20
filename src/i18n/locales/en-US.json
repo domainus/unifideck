@@ -1507,6 +1507,11 @@
     "historyEmpty": "No saved snapshots yet.",
     "restoreSnapshot": "Restore",
     "historyRestored": "Snapshot restored (local backup saved).",
-    "historyRestoreFailed": "Failed to restore snapshot."
+    "historyRestoreFailed": "Failed to restore snapshot.",
+    "filterNoSteamCloud": "No Steam Cloud only ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "No Steam Cloud",
+    "badgeHasSteamCloud": "Has Steam Cloud",
+    "metricsLabel": "Sync Storage",
+    "metricsSummary": "{{size}} · {{snapshots}} snapshots"
   }
 }

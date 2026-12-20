@@ -356,3 +356,187 @@ def test_macos_native_save_path_detection(
     assert target is not None
     assert Path(target.save_dir) == app_support
 
+
+def _pack_v29_appinfo(apps: list[tuple[int, bytes]]) -> bytes:
+    """Build a minimal Steam appinfo.vdf v29 binary file for testing."""
+    import struct
+
+    strings = ["appinfo", "ufs", "quota", "savefiles", "0"]
+    str_blob = b"".join(s.encode("utf-8") + b"\x00" for s in strings)
+
+    entries = bytearray()
+    for app_id, vdf_body in apps:
+        # 60-byte fixed header after app_id + size:
+        # info_state(4), last_updated(4), access_token(8), sha1(20), change_number(4), bin_sha1(20)
+        entry_size = 60 + len(vdf_body)
+        entries += struct.pack("<II", app_id, entry_size)
+        entries += b"\x00" * 60
+        entries += vdf_body
+    entries += struct.pack("<I", 0)  # terminator
+
+    # Header: magic (4), universe (4), string_table_offset (8)
+    str_offset = 16 + len(entries)
+    header = struct.pack("<IIQ", 0x07564429, 1, str_offset)
+    table = struct.pack("<I", len(strings)) + str_blob
+    return header + bytes(entries) + table
+
+
+def _vdf_with_ufs(*, quota: int | None = None, has_savefiles: bool = False) -> bytes:
+    import struct
+
+    # Root: appinfo(0) -> ufs(1) -> quota(2) / savefiles(3)
+    def _sub(idx: int, body: bytes) -> bytes:
+        return b"\x00" + struct.pack("<I", idx) + body + b"\x08"
+
+    ufs_body = bytearray()
+    if quota is not None:
+        ufs_body += b"\x02" + struct.pack("<II", 2, quota)
+    if has_savefiles:
+        ufs_body += _sub(3, _sub(4, b""))
+    if quota is None and not has_savefiles:
+        return _sub(0, b"") + b"\x08"
+    return _sub(0, _sub(1, bytes(ufs_body))) + b"\x08"
+
+
+def test_detect_steam_cloud_apps_v29_and_remotecache(tmp_path: Path) -> None:
+    from unifideck.services.cloud_save.iroh_steam_games import detect_steam_cloud_apps
+
+    steam_root = tmp_path / "Steam"
+    (steam_root / "appcache").mkdir(parents=True)
+    appinfo_bytes = _pack_v29_appinfo([
+        (1001, _vdf_with_ufs(quota=1048576)),
+        (1002, _vdf_with_ufs(quota=0, has_savefiles=True)),
+        (1003, _vdf_with_ufs(quota=0, has_savefiles=False)),
+        (1004, _vdf_with_ufs()),
+    ])
+    (steam_root / "appcache" / "appinfo.vdf").write_bytes(appinfo_bytes)
+
+    rc_dir = steam_root / "userdata" / "123456" / "2001"
+    rc_dir.mkdir(parents=True)
+    (rc_dir / "remotecache.vdf").write_text(
+        '"2001"\n{\n\t"ChangeNumber"\t\t"42"\n}\n', encoding="utf-8",
+    )
+
+    cloud_ids = detect_steam_cloud_apps(steam_roots=[steam_root])
+    assert cloud_ids == {"1001", "1002", "2001"}
+
+
+@pytest.mark.asyncio
+async def test_iroh_client_status_includes_metrics_and_degrades_gracefully(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unifideck.services.cloud_save.iroh_client import IrohClient
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    client = IrohClient()
+    monkeypatch.setattr(client, "binary_path", lambda: tmp_path / "unifideck-iroh")
+
+    async def _fake_request(
+        method: str, path: str, payload: dict | None = None, *, timeout_s: float = 15.0,
+    ) -> dict:
+        if path == "/status":
+            return {
+                "node_id": "node-1",
+                "paired": True,
+                "doc_id": "doc-1",
+                "peers_connected": 1,
+                "peer_ids": ["seed-1"],
+                "saved_games_count": 2,
+            }
+        if path == "/metrics":
+            return {
+                "total_save_bytes": 4096,
+                "total_archive_bytes": 1024,
+                "total_history_snapshots": 5,
+                "games": [
+                    {"updated_at": 1_700_000_000, "device_id": "macbook"},
+                    {"updated_at": 1_699_000_000, "device_id": "bazzite"},
+                ],
+            }
+        raise AssertionError(f"unexpected path {path}")
+
+    monkeypatch.setattr(client, "_request", _fake_request)
+    st = await client.status()
+    assert st["running"] is True
+    assert st["metrics"] == {
+        "total_save_bytes": 4096,
+        "total_archive_bytes": 1024,
+        "total_history_snapshots": 5,
+        "last_sync_ts": 1_700_000_000.0,
+        "devices": ["bazzite", "macbook"],
+    }
+
+    async def _failing_metrics(
+        method: str, path: str, payload: dict | None = None, *, timeout_s: float = 15.0,
+    ) -> dict:
+        if path == "/metrics":
+            raise RuntimeError("metrics unavailable")
+        return await _fake_request(method, path, payload, timeout_s=timeout_s)
+
+    monkeypatch.setattr(client, "_request", _failing_metrics)
+    st_degraded = await client.status()
+    assert st_degraded["running"] is True
+    assert st_degraded["metrics"] is None
+
+
+def test_status_merge_cloud_info_forwards_device_id() -> None:
+    from unifideck.services.cloud_save.status import _StatusMixin
+
+    result: dict = {"has_cloud_saves": False, "remote_snapshot": None}
+    _StatusMixin._merge_cloud_info(
+        result,
+        {
+            "has_saves": True,
+            "timestamp": 1_700_000_123.0,
+            "file_count": 3,
+            "total_bytes": 8192,
+            "device_id": "galileo-deck",
+        },
+        None,
+    )
+    assert result["has_cloud_saves"] is True
+    assert result["remote_snapshot"]["device_id"] == "galileo-deck"
+
+
+@pytest.mark.asyncio
+async def test_list_iroh_steam_games_marks_and_sorts_cloud_support(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unifideck.rpc.mixins.cloud_save import CloudSaveRPCMixin
+
+    monkeypatch.setattr(
+        "unifideck.services.cloud_save.iroh_steam_games.discover_installed_steam_games",
+        lambda: [
+            {"app_id": "10", "title": "Alpha Cloud", "install_path": str(tmp_path / "a"), "compatdata_path": ""},
+            {"app_id": "20", "title": "Beta NoCloud", "install_path": str(tmp_path / "b"), "compatdata_path": ""},
+            {"app_id": "30", "title": "Gamma Tracked", "install_path": str(tmp_path / "c"), "compatdata_path": ""},
+        ],
+    )
+    monkeypatch.setattr(
+        "unifideck.services.cloud_save.iroh_steam_games.load_tracked_steam_games",
+        lambda: {"30": {"title": "Gamma Tracked"}},
+    )
+    monkeypatch.setattr(
+        "unifideck.services.cloud_save.iroh_steam_games.detect_steam_cloud_apps",
+        lambda *_args, **_kwargs: {"10", "30"},
+    )
+    monkeypatch.setattr(
+        "unifideck.services.cloud_save.iroh_save_paths.resolve_iroh_save_target",
+        lambda *_args, **_kwargs: None,
+    )
+
+    from types import SimpleNamespace
+
+    mixin = CloudSaveRPCMixin()
+    mixin.services = SimpleNamespace(  # type: ignore[attr-defined]
+        cloudsave=SimpleNamespace(get_local_save_dir=lambda *_a: None),
+    )
+    res = await mixin.list_iroh_steam_games()
+    assert res["success"] is True
+    ordered = [(g["app_id"], g["tracked"], g["has_steam_cloud"]) for g in res["games"]]
+    assert ordered == [
+        ("30", True, True),
+        ("20", False, False),
+        ("10", False, True),
+    ]
+

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import stat
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -45,6 +46,12 @@ _ASYNC_START_SERVICES: tuple[str, ...] = (
 )
 
 
+# Services whose startup prefetches Linux-only binaries (GE-Proton / Linux
+# Chromium). Skipped on non-Linux hosts (e.g. macOS Millennium installs) so
+# boot never wastes bandwidth or logs broken-binary warnings.
+_LINUX_ONLY_SERVICES: frozenset[str] = frozenset({"proton", "edge_browser"})
+
+
 async def start_async_services(container: ServiceContainer) -> None:
     """Await ``start`` on each entry in ``_ASYNC_START_SERVICES``.
 
@@ -55,6 +62,12 @@ async def start_async_services(container: ServiceContainer) -> None:
     the end.
     """
     for service_name in _ASYNC_START_SERVICES:
+        if service_name in _LINUX_ONLY_SERVICES and sys.platform != "linux":
+            logger.info(
+                "[Startup] skipping Linux-only service %s on %s",
+                service_name, sys.platform,
+            )
+            continue
         instance = getattr(container, service_name, None)
         if instance is None:
             continue

@@ -1507,6 +1507,11 @@
     "historyEmpty": "لا توجد لقطات محفوظة بعد.",
     "restoreSnapshot": "استعادة",
     "historyRestored": "تمت استعادة اللقطة (تم حفظ نسخة محلية).",
-    "historyRestoreFailed": "فشلت استعادة اللقطة."
+    "historyRestoreFailed": "فشلت استعادة اللقطة.",
+    "filterNoSteamCloud": "الألعاب بدون Steam Cloud فقط ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "بدون Steam Cloud",
+    "badgeHasSteamCloud": "يدعم Steam Cloud",
+    "metricsLabel": "مساحة المزامنة",
+    "metricsSummary": "{{size}} · {{snapshots}} لقطة"
   }
 }

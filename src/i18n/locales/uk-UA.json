@@ -1507,6 +1507,11 @@
     "historyEmpty": "Збережених знімків ще немає.",
     "restoreSnapshot": "Відновити",
     "historyRestored": "Знімок відновлено (локальну копію збережено).",
-    "historyRestoreFailed": "Не вдалося відновити знімок."
+    "historyRestoreFailed": "Не вдалося відновити знімок.",
+    "filterNoSteamCloud": "Лише без Steam Cloud ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "Без Steam Cloud",
+    "badgeHasSteamCloud": "Є Steam Cloud",
+    "metricsLabel": "Сховище синхронізації",
+    "metricsSummary": "{{size}} · {{snapshots}} знімків"
   }
 }

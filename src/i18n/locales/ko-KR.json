@@ -1507,6 +1507,11 @@
     "historyEmpty": "저장된 스냅샷이 아직 없습니다.",
     "restoreSnapshot": "복원",
     "historyRestored": "스냅샷이 복원되었습니다(로컬 백업 저장됨).",
-    "historyRestoreFailed": "스냅샷 복원에 실패했습니다."
+    "historyRestoreFailed": "스냅샷 복원에 실패했습니다.",
+    "filterNoSteamCloud": "Steam 클라우드 미지원만 ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "Steam 클라우드 없음",
+    "badgeHasSteamCloud": "Steam 클라우드 지원",
+    "metricsLabel": "동기화 저장소",
+    "metricsSummary": "{{size}} · 스냅샷 {{snapshots}}개"
   }
 }

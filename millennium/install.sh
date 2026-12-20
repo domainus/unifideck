@@ -2,12 +2,53 @@
 # Install or update the Decky-compatible Unifideck Millennium plugin and its
 # local Python RPC daemon (unifideck-daemon) on Linux (Bazzite/SteamOS/desktop)
 # or macOS.
+#
+# Usage:
+#   # From a built local checkout:
+#   bash millennium/install.sh
+#
+#   # One-line remote install from the latest GitHub Release:
+#   curl -fsSL https://raw.githubusercontent.com/domainus/unifideck/main/millennium/install.sh | bash
+#
+#   # Pin a specific release tag:
+#   bash millennium/install.sh --from-release Release-0.9.3
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+GITHUB_REPO="${UNIFIDECK_GITHUB_REPO:-domainus/unifideck}"
+FROM_RELEASE=""
+FORCE_RELEASE=0
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --from-release)
+            FORCE_RELEASE=1
+            if [ $# -ge 2 ] && [[ "$2" != --* ]]; then
+                FROM_RELEASE="$2"
+                shift
+            fi
+            ;;
+        --from-release=*)
+            FORCE_RELEASE=1
+            FROM_RELEASE="${1#*=}"
+            ;;
+        *)
+            echo "Unknown option: $1" >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+SCRIPT_DIR=""
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+else
+    REPO_ROOT=""
+fi
 
 OS="$(uname -s)"
+ARCH="$(uname -m)"
 RUNTIME_DIR="${DECKY_PLUGIN_RUNTIME_DIR:-${HOME}/.local/share/unifideck}"
 APP_DIR="${RUNTIME_DIR}/app"
 VENV_DIR="${RUNTIME_DIR}/venv"
@@ -21,19 +62,103 @@ else
 fi
 
 PLUGIN_TARGET="${MILLENNIUM_PLUGINS_DIR}/unifideck"
-DIST_SRC="${SCRIPT_DIR}/dist"
+TMP_STAGE=""
+cleanup() {
+    [ -n "${TMP_STAGE}" ] && rm -rf "${TMP_STAGE}"
+}
+trap cleanup EXIT
 
-if [ ! -f "${DIST_SRC}/.millennium/Dist/index.js" ]; then
-    echo "ERROR: Built Millennium bundle missing at ${DIST_SRC}/.millennium/Dist/index.js" >&2
-    echo "Run: npx rollup -c millennium/rollup.millennium.mjs" >&2
-    exit 1
+fetch_release_stage() {
+    TMP_STAGE="$(mktemp -d)"
+    local api_url
+    if [ -n "${FROM_RELEASE}" ]; then
+        api_url="https://api.github.com/repos/${GITHUB_REPO}/releases/tags/${FROM_RELEASE}"
+    else
+        api_url="https://api.github.com/repos/${GITHUB_REPO}/releases/latest"
+    fi
+    echo "[0/5] Fetching release metadata from ${api_url}..."
+    local meta="${TMP_STAGE}/release.json"
+    curl -fsSL -H "Accept: application/vnd.github+json" "${api_url}" -o "${meta}"
+
+    local zip_url sums_url darwin_url zip_name
+    zip_url="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(next((a["browser_download_url"] for a in d.get("assets",[]) if a["name"].endswith(".zip")), ""))' "${meta}")"
+    zip_name="$(basename "${zip_url}")"
+    sums_url="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(next((a["browser_download_url"] for a in d.get("assets",[]) if a["name"]=="SHA256SUMS.txt"), ""))' "${meta}")"
+    darwin_url="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(next((a["browser_download_url"] for a in d.get("assets",[]) if a["name"]=="unifideck-iroh-darwin-arm64"), ""))' "${meta}")"
+
+    if [ -z "${zip_url}" ]; then
+        echo "ERROR: No release ZIP asset found at ${api_url}" >&2
+        exit 1
+    fi
+
+    echo "  Downloading ${zip_name}..."
+    curl -fsSL "${zip_url}" -o "${TMP_STAGE}/${zip_name}"
+    if [ -n "${sums_url}" ]; then
+        curl -fsSL "${sums_url}" -o "${TMP_STAGE}/SHA256SUMS.txt" || true
+    fi
+
+    verify_sha() {
+        local fname="$1"
+        [ -f "${TMP_STAGE}/SHA256SUMS.txt" ] || return 0
+        python3 - "${TMP_STAGE}/SHA256SUMS.txt" "${TMP_STAGE}/${fname}" "${fname}" <<'PY'
+import hashlib, pathlib, sys
+sums = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+target = pathlib.Path(sys.argv[2])
+name = sys.argv[3]
+want = ""
+for line in sums.splitlines():
+    parts = line.split(None, 1)
+    if len(parts) == 2 and pathlib.Path(parts[1].lstrip("*").strip()).name == name:
+        want = parts[0].lower()
+        break
+if want:
+    got = hashlib.sha256(target.read_bytes()).hexdigest().lower()
+    if got != want:
+        raise SystemExit(f"SHA-256 mismatch for {name}: expected {want}, got {got}")
+    print(f"  Verified SHA-256 for {name}")
+PY
+    }
+
+    verify_sha "${zip_name}"
+    unzip -q "${TMP_STAGE}/${zip_name}" -d "${TMP_STAGE}/extracted"
+    if [ -d "${TMP_STAGE}/extracted/Unifideck" ]; then
+        REPO_ROOT="${TMP_STAGE}/extracted/Unifideck"
+    else
+        REPO_ROOT="${TMP_STAGE}/extracted"
+    fi
+    SCRIPT_DIR="${REPO_ROOT}/millennium"
+
+    if [ "${OS}" = "Darwin" ] && { [ "${ARCH}" = "arm64" ] || [ "${ARCH}" = "aarch64" ]; } && [ -n "${darwin_url}" ]; then
+        echo "  Downloading native macOS arm64 unifideck-iroh..."
+        curl -fsSL "${darwin_url}" -o "${TMP_STAGE}/unifideck-iroh-darwin-arm64"
+        verify_sha "unifideck-iroh-darwin-arm64"
+        mkdir -p "${REPO_ROOT}/bin"
+        cp "${TMP_STAGE}/unifideck-iroh-darwin-arm64" "${REPO_ROOT}/bin/unifideck-iroh"
+        chmod +x "${REPO_ROOT}/bin/unifideck-iroh"
+    fi
+}
+
+if [ "${FORCE_RELEASE}" -eq 1 ] || [ -z "${SCRIPT_DIR}" ] || [ ! -f "${SCRIPT_DIR}/dist/.millennium/Dist/index.js" ]; then
+    if [ "${FORCE_RELEASE}" -eq 1 ] || [ -z "${REPO_ROOT}" ] || [ ! -f "${REPO_ROOT}/main.py" ]; then
+        fetch_release_stage
+    else
+        echo "ERROR: Built Millennium bundle missing at ${SCRIPT_DIR}/dist/.millennium/Dist/index.js" >&2
+        echo "Run: pnpm run build:millennium  (or pass --from-release)" >&2
+        exit 1
+    fi
 fi
 
+DIST_SRC="${SCRIPT_DIR}/dist"
+
 echo "[1/5] Installing Unifideck runtime into ${APP_DIR}..."
-mkdir -p "${APP_DIR}/millennium" "${RUNTIME_DIR}/logs"
+mkdir -p "${APP_DIR}/millennium" "${RUNTIME_DIR}/logs" "${APP_DIR}/defaults"
 rsync -a --delete --exclude='__pycache__' --exclude='*.pyc' \
     "${REPO_ROOT}/py_modules/" "${APP_DIR}/py_modules/"
-rsync -a --delete "${REPO_ROOT}/defaults/" "${APP_DIR}/defaults/"
+if [ -d "${REPO_ROOT}/defaults" ]; then
+    rsync -a --delete "${REPO_ROOT}/defaults/" "${APP_DIR}/defaults/"
+elif [ -f "${REPO_ROOT}/config.json" ]; then
+    cp "${REPO_ROOT}/config.json" "${APP_DIR}/defaults/config.json"
+fi
 rsync -a "${REPO_ROOT}/bin/" "${APP_DIR}/bin/"
 cp "${REPO_ROOT}/main.py" "${APP_DIR}/main.py"
 cp "${REPO_ROOT}/plugin.json" "${APP_DIR}/plugin.json"
@@ -46,7 +171,7 @@ if [ "${OS}" = "Darwin" ] && [ -x "${REPO_ROOT}/tools/unifideck-iroh/target/rele
 fi
 [ -f "${APP_DIR}/bin/unifideck-iroh" ] && chmod +x "${APP_DIR}/bin/unifideck-iroh"
 
-if [ "${OS}" = "Linux" ] && [ "$(uname -m)" = "x86_64" ]; then
+if [ "${OS}" = "Linux" ] && [ "${ARCH}" = "x86_64" ]; then
     python3 - "${APP_DIR}/package.json" "${APP_DIR}/bin" <<'PY'
 import hashlib, json, pathlib, stat, sys, urllib.request
 pkg = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))

@@ -1507,6 +1507,11 @@
     "historyEmpty": "Сохранённых снимков пока нет.",
     "restoreSnapshot": "Восстановить",
     "historyRestored": "Снимок восстановлен (создана локальная копия).",
-    "historyRestoreFailed": "Не удалось восстановить снимок."
+    "historyRestoreFailed": "Не удалось восстановить снимок.",
+    "filterNoSteamCloud": "Только без Steam Cloud ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "Без Steam Cloud",
+    "badgeHasSteamCloud": "Есть Steam Cloud",
+    "metricsLabel": "Хранилище синхронизации",
+    "metricsSummary": "{{size}} · {{snapshots}} снимков"
   }
 }

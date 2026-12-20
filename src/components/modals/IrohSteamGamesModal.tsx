@@ -18,6 +18,7 @@ export interface IrohSteamGameRow {
   title: string;
   installed: boolean;
   tracked: boolean;
+  has_steam_cloud?: boolean;
   save_path: string;
 }
 
@@ -30,6 +31,7 @@ export const IrohSteamGamesModal: FC<Props> = ({ onClose }) => {
   const [games, setGames] = useState<IrohSteamGameRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [onlyNoCloud, setOnlyNoCloud] = useState(true);
 
   const loadGames = useCallback(async () => {
     setLoading(true);
@@ -134,6 +136,12 @@ export const IrohSteamGamesModal: FC<Props> = ({ onClose }) => {
     );
   };
 
+  const noCloudCount = games.filter((g) => g.has_steam_cloud === false).length;
+  const visibleGames =
+    onlyNoCloud && noCloudCount > 0
+      ? games.filter((g) => g.tracked || g.has_steam_cloud === false)
+      : games;
+
   return (
     <ConfirmModal
       strTitle={t("irohSync.steamGamesTitle")}
@@ -154,64 +162,82 @@ export const IrohSteamGamesModal: FC<Props> = ({ onClose }) => {
         <div style={{ fontSize: 13, opacity: 0.85 }}>
           {t("irohSync.steamGamesDesc")}
         </div>
+        {!loading && games.length > 0 && noCloudCount > 0 && (
+          <ToggleField
+            label={t("irohSync.filterNoSteamCloud", {
+              count: noCloudCount,
+              total: games.length,
+            })}
+            checked={onlyNoCloud}
+            onChange={(on: boolean) => setOnlyNoCloud(on)}
+          />
+        )}
         {loading && (
           <div style={{ fontSize: 13 }}>{t("irohSync.loadingSteamGames")}</div>
         )}
-        {!loading && games.length === 0 && (
+        {!loading && visibleGames.length === 0 && (
           <div style={{ fontSize: 13, opacity: 0.75 }}>
             {t("irohSync.noSteamGames")}
           </div>
         )}
-        {games.map((game) => (
-          <div
-            key={game.app_id}
-            style={{
-              padding: "6px 8px",
-              borderRadius: "6px",
-              background: "rgba(255,255,255,0.04)",
-            }}
-          >
-            <ToggleField
-              label={game.title}
-              description={
-                game.tracked
-                  ? game.save_path || t("irohSync.savePathUnresolved")
-                  : `AppID ${game.app_id}`
-              }
-              checked={game.tracked}
-              disabled={busyId === game.app_id}
-              onChange={(on: boolean) => void toggleTracked(game, on)}
-            />
-            {game.tracked && (
-              <div style={{ display: "flex", gap: "6px", marginTop: "4px" }}>
-                <DialogButton
-                  disabled={busyId === game.app_id}
-                  onClick={() => pickSaveFolder(game)}
-                >
-                  {t("irohSync.setFolder")}
-                </DialogButton>
-                <DialogButton
-                  disabled={busyId === game.app_id || !game.save_path}
-                  onClick={() => void triggerSync(game, "pull")}
-                >
-                  {t("irohSync.pullNow")}
-                </DialogButton>
-                <DialogButton
-                  disabled={busyId === game.app_id || !game.save_path}
-                  onClick={() => void triggerSync(game, "push")}
-                >
-                  {t("irohSync.pushNow")}
-                </DialogButton>
-                <DialogButton
-                  disabled={busyId === game.app_id || !game.save_path}
-                  onClick={() => openHistory(game)}
-                >
-                  {t("irohSync.historyButton")}
-                </DialogButton>
-              </div>
-            )}
-          </div>
-        ))}
+        {visibleGames.map((game) => {
+          const cloudTag =
+            game.has_steam_cloud === false
+              ? t("irohSync.badgeNoSteamCloud")
+              : game.has_steam_cloud === true
+              ? t("irohSync.badgeHasSteamCloud")
+              : "";
+          const baseDesc = game.tracked
+            ? game.save_path || t("irohSync.savePathUnresolved")
+            : `AppID ${game.app_id}`;
+          const description = cloudTag ? `${cloudTag} · ${baseDesc}` : baseDesc;
+          return (
+            <div
+              key={game.app_id}
+              style={{
+                padding: "6px 8px",
+                borderRadius: "6px",
+                background: "rgba(255,255,255,0.04)",
+              }}
+            >
+              <ToggleField
+                label={game.title}
+                description={description}
+                checked={game.tracked}
+                disabled={busyId === game.app_id}
+                onChange={(on: boolean) => void toggleTracked(game, on)}
+              />
+              {game.tracked && (
+                <div style={{ display: "flex", gap: "6px", marginTop: "4px" }}>
+                  <DialogButton
+                    disabled={busyId === game.app_id}
+                    onClick={() => pickSaveFolder(game)}
+                  >
+                    {t("irohSync.setFolder")}
+                  </DialogButton>
+                  <DialogButton
+                    disabled={busyId === game.app_id || !game.save_path}
+                    onClick={() => void triggerSync(game, "pull")}
+                  >
+                    {t("irohSync.pullNow")}
+                  </DialogButton>
+                  <DialogButton
+                    disabled={busyId === game.app_id || !game.save_path}
+                    onClick={() => void triggerSync(game, "push")}
+                  >
+                    {t("irohSync.pushNow")}
+                  </DialogButton>
+                  <DialogButton
+                    disabled={busyId === game.app_id || !game.save_path}
+                    onClick={() => openHistory(game)}
+                  >
+                    {t("irohSync.historyButton")}
+                  </DialogButton>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </ConfirmModal>
   );

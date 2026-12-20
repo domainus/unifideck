@@ -236,6 +236,7 @@ class IrohClient:
             "peers_connected": 0,
             "peer_ids": [],
             "saved_games_count": 0,
+            "metrics": None,
         }
         if not out["available"]:
             return out
@@ -251,8 +252,35 @@ class IrohClient:
                 "peer_ids": list(live.get("peer_ids") or []),
                 "saved_games_count": int(live.get("saved_games_count") or 0),
             })
+            if out["paired"]:
+                out["metrics"] = await self._fetch_metrics_summary()
             self._sync_live_status_settings(st, out)
         return out
+
+    async def _fetch_metrics_summary(self) -> dict[str, Any] | None:
+        """Best-effort compact summary from ``/metrics`` for the settings panel."""
+        try:
+            raw = await self._request("GET", "/metrics", timeout_s=3.0)
+        except Exception:
+            return None
+        raw_games = raw.get("games")
+        games: list[Any] = raw_games if isinstance(raw_games, list) else []
+        last_sync_ts = max(
+            (float(g.get("updated_at") or 0.0) for g in games if isinstance(g, dict)),
+            default=0.0,
+        )
+        devices = sorted({
+            str(g.get("device_id") or "").strip()
+            for g in games
+            if isinstance(g, dict) and str(g.get("device_id") or "").strip()
+        })
+        return {
+            "total_save_bytes": int(raw.get("total_save_bytes") or 0),
+            "total_archive_bytes": int(raw.get("total_archive_bytes") or 0),
+            "total_history_snapshots": int(raw.get("total_history_snapshots") or 0),
+            "last_sync_ts": last_sync_ts,
+            "devices": devices,
+        }
 
     async def set_config(
         self,
