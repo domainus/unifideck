@@ -58,11 +58,7 @@ SESSION_CAPTURE = ContentCapture(
     cookie_urls=("https://www.dlsite.com/", "https://play.dlsite.com/"),
 )
 
-_LOGIN_PATHS = (
-    "/home/login",
-    "/home/regist",
-    "/login",
-)
+_LOGIN_SEGMENTS = frozenset({"login", "regist"})
 _STEER_POLL_S = 2.0
 _STEER_MAX = 3
 _STEER_DEADLINE_S = 600.0
@@ -73,7 +69,8 @@ def should_steer_to_play(url: str) -> bool:
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname != "www.dlsite.com":
         return False
-    return not any(parsed.path.startswith(prefix) for prefix in _LOGIN_PATHS)
+    segments = {seg for seg in parsed.path.lower().split("/") if seg}
+    return segments.isdisjoint(_LOGIN_SEGMENTS)
 
 
 class DlsiteAuthFlow:
@@ -168,6 +165,7 @@ class DlsiteAuthFlow:
                 poll_seconds=_STEER_POLL_S,
                 max_steers=_STEER_MAX,
                 deadline_seconds=_STEER_DEADLINE_S,
+                is_active=lambda: bool(getattr(self._orch, "is_running", True)),
             ),
             name="dlsite-auth-steer",
         )

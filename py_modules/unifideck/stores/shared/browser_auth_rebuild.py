@@ -131,7 +131,9 @@ async def steer_auth_tab(
     log_prefix: str,
     poll_seconds: float = 2.0,
     max_steers: int = 3,
+    max_failures: int = 10,
     deadline_seconds: float = 600.0,
+    is_active: Any | None = None,
 ) -> None:
     """Poll CDP tabs and redirect a signed-in landing page to *target_url*."""
     import asyncio
@@ -140,15 +142,20 @@ async def steer_auth_tab(
     loop = asyncio.get_running_loop()
     deadline = loop.time() + deadline_seconds
     steered = 0
-    while steered < max_steers and loop.time() < deadline:
+    failures = 0
+    while steered < max_steers and failures < max_failures and loop.time() < deadline:
         await asyncio.sleep(poll_seconds)
+        if is_active is not None and not is_active():
+            return
         edge = edge_getter()
         if edge is None:
             return
         with contextlib.suppress(Exception):
             targets = await asyncio.to_thread(edge.list_targets)
             pages = [t for t in targets if t.get("type") == "page"]
-            if pages and should_steer(str(pages[0].get("url") or "")):
-                steered += 1
+            if any(should_steer(str(p.get("url") or "")) for p in pages):
                 logger.info("%s navigating signed-in tab to %s", log_prefix, target_url)
-                await edge.navigate_tab(target_url)
+                if await edge.navigate_tab(target_url):
+                    steered += 1
+                else:
+                    failures += 1

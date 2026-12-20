@@ -266,6 +266,21 @@ def launch_storefront(browser: EdgeBrowser, url: str) -> bool:
     )
 
 
+def _resolve_browser_game_profile(kind: str) -> str:
+    """Return the browser profile directory for a browser game (isolated for web)."""
+    from .edge import (
+        PROFILE_DIR,
+        WEB_GAME_PROFILE_DIR,
+        _make_web_game_profile_manager,
+    )
+
+    if kind == "stream":
+        return PROFILE_DIR
+    Path(WEB_GAME_PROFILE_DIR).mkdir(parents=True, exist_ok=True)
+    _make_web_game_profile_manager().cleanup_stale_state()
+    return WEB_GAME_PROFILE_DIR
+
+
 def launch_browser_game(browser: EdgeBrowser, url: str, *, kind: str) -> bool:
     """Launch Edge in kiosk mode on a browser game's URL.
 
@@ -309,18 +324,9 @@ def launch_browser_game(browser: EdgeBrowser, url: str, *, kind: str) -> bool:
         logger.warning("[Edge] No compatible browser found for a browser game")
         return False
     from .display import auth_window_flags
-    from .edge import (
-        _BASE_FLAGS,
-        PROFILE_DIR,
-        WEB_GAME_PROFILE_DIR,
-        _make_web_game_profile_manager,
-    )
+    from .edge import _BASE_FLAGS
 
-    profile_dir = PROFILE_DIR
-    if kind != "stream":
-        profile_dir = WEB_GAME_PROFILE_DIR
-        Path(profile_dir).mkdir(parents=True, exist_ok=True)
-        _make_web_game_profile_manager().cleanup_stale_state()
+    profile_dir = _resolve_browser_game_profile(kind)
 
     # xCloud uses a distinct CDP port so the auth browser (on
     # browser.cdp_port, typically 9222) and the xCloud session
@@ -333,7 +339,7 @@ def launch_browser_game(browser: EdgeBrowser, url: str, *, kind: str) -> bool:
     # handheld scaling.
     env = clean_env()
     window_flags = auth_window_flags(env)
-    args = [*cmd, "--kiosk", "--class=unifideck-browser-game", f"--remote-debugging-port={game_cdp_port}", f"--user-data-dir={profile_dir}", *_BASE_FLAGS, "--autoplay-policy=no-user-gesture-required", *window_flags, f"--lang={browser.locale_fn().split('-')[0]}", url]
+    args = [*cmd, "--kiosk", "--class=unifideck-browser-game", f"--remote-debugging-port={game_cdp_port}", f"--user-data-dir={profile_dir}", *_platform_base_flags(_BASE_FLAGS), "--autoplay-policy=no-user-gesture-required", *window_flags, f"--lang={browser.locale_fn().split('-')[0]}", url]
     logger.info("[Edge] Launching browser game kiosk (%s): %s", kind, url[:80])
     return _spawn_edge_process(
         browser, args, log_mode="a", label="Browser game", env=env,

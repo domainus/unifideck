@@ -44,6 +44,8 @@ def test_apply_extracted_update_replaces_backend_and_millennium_frontend(
     extracted = tmp_path / "extracted" / "Unifideck"
     (extracted / "py_modules" / "unifideck").mkdir(parents=True)
     (extracted / "py_modules" / "unifideck" / "marker.py").write_text("V = '0.9.3'\n")
+    (extracted / "py_modules" / "websockets").mkdir(parents=True)
+    (extracted / "py_modules" / "websockets" / "proxy.py").write_text("# proxy\n")
     (extracted / "millennium" / "dist" / ".millennium" / "Dist").mkdir(parents=True)
     (extracted / "millennium" / "dist" / ".millennium" / "Dist" / "index.js").write_text(
         "console.log('0.9.3');\n",
@@ -66,6 +68,7 @@ def test_apply_extracted_update_replaces_backend_and_millennium_frontend(
     assert res["updated_frontend"] is True
     assert (app_dir / "py_modules" / "unifideck" / "marker.py").is_file()
     assert not (app_dir / "py_modules" / "unifideck" / "old.py").exists()
+    assert (app_dir / "py_modules" / "websockets" / "proxy.py").is_file()
     assert (app_dir / "defaults" / "config.json").is_file()
     assert (plugin_target / ".millennium" / "Dist" / "index.js").is_file()
 

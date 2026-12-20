@@ -133,9 +133,50 @@ def test_parse_split_and_serial_html() -> None:
 def test_should_steer_to_play() -> None:
     assert should_steer_to_play("https://www.dlsite.com/home/") is True
     assert should_steer_to_play("https://www.dlsite.com/home/mypage") is True
+    assert should_steer_to_play("https://www.dlsite.com/eng/mypage") is True
+    assert should_steer_to_play("https://www.dlsite.com/maniax/mypage") is True
     assert should_steer_to_play("https://www.dlsite.com/home/login/=/skip_register/1") is False
+    assert should_steer_to_play("https://www.dlsite.com/eng/login/=/skip_register/1") is False
+    assert should_steer_to_play("https://www.dlsite.com/maniax/login/") is False
+    assert should_steer_to_play("https://www.dlsite.com/home/regist/user") is False
     assert should_steer_to_play("https://login.dlsite.com/login") is False
     assert should_steer_to_play("https://play.dlsite.com/") is False
+
+
+@pytest.mark.asyncio
+async def test_steer_auth_tab_retries_failed_navigate_and_stops_when_inactive() -> None:
+    from unifideck.stores.shared.browser_auth_rebuild import steer_auth_tab
+
+    attempts: list[str] = []
+    outcomes = [False, True]
+    active = True
+
+    class _Edge:
+        def list_targets(self) -> list[dict[str, Any]]:
+            return [
+                {"type": "page", "url": "about:blank"},
+                {"type": "page", "url": "https://www.dlsite.com/home/mypage"},
+            ]
+
+        async def navigate_tab(self, url: str) -> bool:
+            nonlocal active
+            attempts.append(url)
+            ok = outcomes.pop(0) if outcomes else True
+            if ok:
+                active = False
+            return ok
+
+    await steer_auth_tab(
+        _Edge,
+        should_steer_to_play,
+        "https://play.dlsite.com/",
+        log_prefix="[dlsite]",
+        poll_seconds=0.01,
+        max_steers=3,
+        deadline_seconds=2.0,
+        is_active=lambda: active,
+    )
+    assert attempts == ["https://play.dlsite.com/", "https://play.dlsite.com/"]
 
 
 def test_detect_format_recognizes_rar_sfx_stub(tmp_path: Path) -> None:

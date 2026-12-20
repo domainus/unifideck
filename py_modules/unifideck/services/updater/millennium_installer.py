@@ -240,6 +240,12 @@ def apply_extracted_update(
 
     _replace_tree(src_pkg, app_dir / "py_modules" / "unifideck")
 
+    # Sync pure-Python vendored ``websockets`` too so in-app self-updates heal
+    # earlier installs that shipped a partial vendored copy.
+    src_websockets = extracted_root / "py_modules" / "websockets"
+    if src_websockets.is_dir():
+        _replace_tree(src_websockets, app_dir / "py_modules" / "websockets")
+
     if (extracted_root / "defaults").is_dir():
         _replace_tree(extracted_root / "defaults", app_dir / "defaults")
     elif (extracted_root / "config.json").is_file():

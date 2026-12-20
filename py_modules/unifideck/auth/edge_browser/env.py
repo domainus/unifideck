@@ -19,6 +19,7 @@ import contextlib
 import logging
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -268,19 +269,20 @@ def clean_env() -> dict[str, Any]:
     """Return a clean environment for launching the plugin's browser.
 
     - Strips ``LD_LIBRARY_PATH`` / ``LD_PRELOAD``.
-    - Detects the real Steam/gamescope session env when Decky lacks it.
+    - Detects the real Steam/gamescope session env when Decky lacks it (Linux).
     - Seeds Steam window env defaults so gaming mode can surface the window.
     - Clears ``GTK_MODULES`` to suppress canberra-gtk-module warnings.
     - Drops the input-method variables (see ``_INPUT_METHOD_KEYS``).
     """
-    home = str(Path.home())
-    uid = Path(home).stat().st_uid
     env = {
         k: v for k, v in os.environ.items()
         if k not in ("LD_LIBRARY_PATH", "LD_PRELOAD")
     }
-    env.update(_detect_session_env(uid, home))
-    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
+    if str(sys.platform) != "darwin":
+        home = str(Path.home())
+        uid = Path(home).stat().st_uid
+        env.update(_detect_session_env(uid, home))
+        env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
     env.setdefault("SteamGameId", "0")
     env.setdefault("STEAM_COMPAT_APP_ID", "0")
     env.setdefault("SteamAppId", "0")

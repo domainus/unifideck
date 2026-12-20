@@ -122,3 +122,11 @@ def test_orig_twins_are_dropped_not_restored(_poisoned):
 
 def test_scrubbed_vars_is_the_documented_set():
     assert set(SCRUBBED_VARS) == set(_POISON)
+
+
+def test_clean_cli_env_suppresses_system_browser_by_default(_poisoned, monkeypatch):
+    """Store CLIs must never pop open the user's default desktop browser."""
+    monkeypatch.setenv("BROWSER", "firefox")
+    env = clean_cli_env()
+    assert env["BROWSER"] == "true"
+    assert clean_cli_env({"BROWSER": "/custom/browser"})["BROWSER"] == "/custom/browser"

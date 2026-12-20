@@ -154,7 +154,13 @@ DIST_SRC="${SCRIPT_DIR}/dist"
 
 echo "[1/5] Installing Unifideck runtime into ${APP_DIR}..."
 mkdir -p "${APP_DIR}/millennium" "${RUNTIME_DIR}/logs" "${APP_DIR}/defaults"
-rsync -a --delete --exclude='__pycache__' --exclude='*.pyc' \
+PY_MODS_EXCLUDES=(--exclude='__pycache__' --exclude='*.pyc' --exclude='pip' --exclude='pip-*.dist-info')
+if [ "${OS}" = "Darwin" ]; then
+    # Never let Linux manylinux .so extensions from a Decky release ZIP shadow
+    # native macOS arm64 wheels installed in ${VENV_DIR}.
+    PY_MODS_EXCLUDES+=(--exclude='*.so')
+fi
+rsync -a --delete "${PY_MODS_EXCLUDES[@]}" \
     "${REPO_ROOT}/py_modules/" "${APP_DIR}/py_modules/"
 if [ -d "${REPO_ROOT}/defaults" ]; then
     rsync -a --delete "${REPO_ROOT}/defaults/" "${APP_DIR}/defaults/"
@@ -165,6 +171,9 @@ rsync -a "${REPO_ROOT}/bin/" "${APP_DIR}/bin/"
 cp "${REPO_ROOT}/main.py" "${APP_DIR}/main.py"
 cp "${REPO_ROOT}/plugin.json" "${APP_DIR}/plugin.json"
 cp "${REPO_ROOT}/package.json" "${APP_DIR}/package.json"
+if [ -f "${REPO_ROOT}/requirements.txt" ]; then
+    cp "${REPO_ROOT}/requirements.txt" "${APP_DIR}/requirements.txt"
+fi
 cp "${SCRIPT_DIR}/daemon.py" "${APP_DIR}/millennium/daemon.py"
 chmod +x "${APP_DIR}/millennium/daemon.py"
 chmod +x "${APP_DIR}/bin/unifideck-launcher" "${APP_DIR}/bin/unifideck-launcher.py" "${APP_DIR}/bin/unifideck-runner" 2>/dev/null || true
@@ -254,12 +263,16 @@ if [ ! -x "${VENV_DIR}/bin/python" ]; then
     fi
 fi
 
-if ! "${VENV_DIR}/bin/python" -c "import aiohttp, aiofiles, cryptography, jsonschema" >/dev/null 2>&1; then
-    DEPS=("aiohttp>=3.8.0" "aiofiles>=23.0.0" "cryptography>=42.0.0" "jsonschema>=4.20.0")
-    if command -v uv >/dev/null 2>&1; then
-        uv pip install --python "${VENV_DIR}/bin/python" "${DEPS[@]}"
+if ! "${VENV_DIR}/bin/python" -c "import aiohttp, aiofiles, attrs, cryptography, jsonschema, websockets, websockets.asyncio.client, websockets.proxy" >/dev/null 2>&1; then
+    if [ -f "${APP_DIR}/requirements.txt" ]; then
+        INSTALL_ARGS=(-r "${APP_DIR}/requirements.txt" "aiofiles>=23.0.0")
     else
-        "${VENV_DIR}/bin/python" -m pip install --upgrade "${DEPS[@]}"
+        INSTALL_ARGS=("aiohttp>=3.10.11,<4.0" "aiofiles>=23.0.0" "attrs>=23.2.0,<24.0" "cryptography>=50.0.0,<51.0" "jsonschema>=4.17,<4.24" "websockets>=13.1,<17")
+    fi
+    if command -v uv >/dev/null 2>&1; then
+        uv pip install --python "${VENV_DIR}/bin/python" "${INSTALL_ARGS[@]}"
+    else
+        "${VENV_DIR}/bin/python" -m pip install --upgrade "${INSTALL_ARGS[@]}"
     fi
 fi
 

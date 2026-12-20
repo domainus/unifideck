@@ -49,15 +49,25 @@ export const SteamRestartModal: FC<Props> = ({ closeModal, store, reason }) => {
       strOKButtonText={t("restart.confirm")}
       strCancelButtonText={t("restart.later")}
       onOK={() => {
-        // SteamClient.User.StartShutdown is observed-not-typed
-        const sc = (
+        // Prefer StartRestart(false) so Desktop Steam (Linux/macOS/Windows)
+        // actually relaunches; StartShutdown(false) only restarts under
+        // SteamOS Gaming Mode's gamescope-session supervisor and otherwise
+        // exits Steam cleanly without restarting.
+        const user = (
           window as {
             SteamClient?: {
-              User?: { StartShutdown?: (force: boolean) => void };
+              User?: {
+                StartRestart?: (force: boolean) => void;
+                StartShutdown?: (force: boolean) => void;
+              };
             };
           }
-        ).SteamClient;
-        sc?.User?.StartShutdown?.(false);
+        ).SteamClient?.User;
+        if (user?.StartRestart) {
+          user.StartRestart(false);
+        } else {
+          user?.StartShutdown?.(false);
+        }
         closeModal?.();
       }}
       onCancel={() => closeModal?.()}

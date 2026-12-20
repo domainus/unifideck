@@ -75,6 +75,10 @@ def clean_cli_env(
       to call from the long-lived backend process.
     """
     env = {k: v for k, v in os.environ.items() if k not in SCRUBBED_VARS}
+    # Prevent store CLIs (e.g. legendary, nile, gogdl) from opening the host's
+    # default browser via Python's ``webbrowser.open`` or ``xdg-open``: all
+    # auth flows open inside Unifideck's own CDP-monitored browser window.
+    env["BROWSER"] = "true"
     if overrides:
         env.update(overrides)
     return env

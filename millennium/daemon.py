@@ -202,7 +202,16 @@ def _discover_rpc_methods(plugin: Any) -> dict[str, Any]:
 def _resolve_desktop_browser(plugin: Any) -> Any:
     """Return the shared EdgeBrowser singleton if wired, else a fresh instance."""
     registry = getattr(plugin, "registry", None)
-    ms_store = registry.get("microsoft") if registry is not None else None
+    ms_store: Any = None
+    if registry is not None:
+        get_store = getattr(registry, "get_store", None)
+        if callable(get_store):
+            ms_store = get_store("microsoft")
+        else:
+            try:
+                ms_store = registry.get("microsoft")
+            except KeyError:
+                ms_store = None
     browser = getattr(ms_store, "_edge", None)
     if browser is not None:
         return browser
@@ -214,10 +223,9 @@ def _resolve_desktop_browser(plugin: Any) -> Any:
 def _read_desktop_launch_url(store: str, action: str) -> str:
     """Read the persisted OAuth or storefront URL written for ``store``."""
     if action == "storefront":
-        from unifideck.core.store_urls import storefront_target_path
+        from unifideck.core.store_urls import storefront_url, take_storefront_target
 
-        target = Path(storefront_target_path(store)).expanduser()
-        url = target.read_text(encoding="utf-8").strip() if target.is_file() else ""
+        url = take_storefront_target(store) or storefront_url(store)
         if not url:
             raise ValueError(f"Storefront URL not found for {store}")
         return url

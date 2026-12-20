@@ -195,7 +195,38 @@ def _reexec_on_modern_python() -> None:
     # existing fallback behaviour and still get surfaced to the user.
 
 
+def _reexec_on_millennium_venv() -> None:
+    """Prefer a sibling Millennium runtime venv Python when present.
+
+    Millennium installs place the plugin under ``<runtime>/app`` with an
+    isolated venv at ``<runtime>/venv/bin/python`` containing native
+    dependencies (``aiohttp``, ``cryptography``, ``websockets``, etc.) that
+    host ``/usr/bin/python3`` on Bazzite or macOS lacks. Decky Loader installs
+    under ``~/homebrew/plugins/Unifideck`` have no sibling ``../venv``, so this
+    is a no-op on SteamOS.
+    """
+    if os.environ.get(_REEXEC_GUARD_ENV):
+        return
+    plugin_dir = Path(__file__).resolve().parent.parent
+    venv_python = plugin_dir.parent / "venv" / "bin" / "python"
+    if not (venv_python.is_file() and os.access(venv_python, os.X_OK)):
+        return
+    try:
+        if os.path.realpath(sys.executable) == os.path.realpath(str(venv_python)):
+            return
+    except OSError:
+        return
+    env = dict(os.environ)
+    env[_REEXEC_GUARD_ENV] = "1"
+    script_path = os.path.abspath(__file__)
+    try:
+        os.execve(str(venv_python), [str(venv_python), script_path, *sys.argv[1:]], env)
+    except OSError:
+        return
+
+
 _escape_pressure_vessel()
+_reexec_on_millennium_venv()
 _reexec_on_modern_python()
 
 
