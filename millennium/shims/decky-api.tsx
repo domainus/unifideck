@@ -176,6 +176,60 @@ export interface DeckyPluginReturn {
   alwaysRender?: boolean;
 }
 
+/**
+ * Scoped compatibility CSS for Desktop Steam themes (including Steam Enhanced's
+ * Library Manager `.MillenniumDesktopSidebar[data-se-lmx]` rules).
+ *
+ * Uses an ID root (`#unifideck-millennium-root`) so Unifideck's compact icon
+ * buttons, destructive Sign-out button, and multi-line action buttons are not
+ * crushed or recolored by high-specificity `.DialogButton` rules while
+ * inheriting the active theme's `--se-*` tokens everywhere else.
+ */
+export const MILLENNIUM_THEME_COMPAT_CSS = `
+#unifideck-millennium-root {
+  color: var(--se-text, inherit);
+}
+#unifideck-millennium-root .DialogButton {
+  height: auto !important;
+  min-height: var(--se-control-h, 34px) !important;
+  line-height: 1.35 !important;
+  padding-block: 6px !important;
+}
+#unifideck-millennium-root .unifideck-store-row-options {
+  flex: 0 0 32px !important;
+  width: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+#unifideck-millennium-root .unifideck-store-auth-button {
+  flex: 0 0 auto !important;
+  width: fit-content !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+#unifideck-millennium-root .unifideck-store-auth-button.connected {
+  background: var(--se-danger, #d94141) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+#unifideck-millennium-root .unifideck-store-auth-button.connected:hover,
+#unifideck-millennium-root .unifideck-store-auth-button.connected:focus {
+  background: #ffffff !important;
+  color: var(--se-danger, #d94141) !important;
+}
+`;
+
 /** Adapt Decky's `definePlugin` return contract to Millennium's Desktop Sidebar. */
 export function definePlugin(
   fn: () => DeckyPluginReturn | Promise<DeckyPluginReturn>,
@@ -186,6 +240,15 @@ export function definePlugin(
     return {
       ...result,
       title: result.title ?? result.name ?? "Unifideck",
+      content: (
+        <div
+          id="unifideck-millennium-root"
+          className="unifideck-millennium-root"
+        >
+          <style>{MILLENNIUM_THEME_COMPAT_CSS}</style>
+          {result.content}
+        </div>
+      ),
     };
   };
 }

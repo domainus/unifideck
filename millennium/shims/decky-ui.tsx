@@ -86,13 +86,19 @@ const FallbackButton: React.FC<AnyRecord> = ({
     onClick={onClick as React.MouseEventHandler<HTMLButtonElement> | undefined}
     className={className as string | undefined}
     style={{
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
       padding: "6px 12px",
-      borderRadius: 4,
-      border: "1px solid rgba(255,255,255,0.16)",
-      background: "rgba(255,255,255,0.1)",
-      color: "#fff",
+      minHeight: "var(--se-control-h, 34px)",
+      borderRadius: "var(--se-radius-md, 4px)",
+      border: "1px solid var(--se-hairline, rgba(255,255,255,0.16))",
+      background: "var(--se-field, rgba(255,255,255,0.1))",
+      color: "var(--se-text, #fff)",
       cursor: disabled ? "default" : "pointer",
       opacity: disabled ? 0.5 : 1,
+      fontSize: "var(--se-fs-base, 13px)",
       ...(style as React.CSSProperties | undefined),
     }}
     {...domProps(rest)}
@@ -105,6 +111,7 @@ const FallbackField: React.FC<AnyRecord> = ({
   label,
   description,
   children,
+  bottomSeparator,
   style,
 }) => (
   <div
@@ -112,7 +119,11 @@ const FallbackField: React.FC<AnyRecord> = ({
       display: "flex",
       flexDirection: "column",
       gap: 4,
-      padding: "6px 4px",
+      padding: "10px 6px",
+      boxShadow:
+        bottomSeparator === "none"
+          ? undefined
+          : "var(--se-rule-bottom, inset 0 -1px 0 rgba(255,255,255,0.08))",
       ...(style as React.CSSProperties | undefined),
     }}
   >
@@ -121,17 +132,31 @@ const FallbackField: React.FC<AnyRecord> = ({
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: 8,
+        gap: 12,
       }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
         {label != null && (
-          <div style={{ fontSize: 13, fontWeight: 500, color: "#fff" }}>
+          <div
+            style={{
+              fontSize: "var(--se-fs-md, 14px)",
+              fontWeight: 600,
+              lineHeight: 1.35,
+              color: "var(--se-text-strong, #fff)",
+            }}
+          >
             {label as React.ReactNode}
           </div>
         )}
         {description != null && (
-          <div style={{ fontSize: 12, opacity: 0.72 }}>
+          <div
+            style={{
+              marginTop: 2,
+              fontSize: "var(--se-fs-sm, 12px)",
+              lineHeight: 1.4,
+              color: "var(--se-text-muted, rgba(255,255,255,0.72))",
+            }}
+          >
             {description as React.ReactNode}
           </div>
         )}
@@ -153,6 +178,7 @@ const FallbackToggle: React.FC<AnyRecord> = ({
     <button
       type="button"
       role="switch"
+      className="unifideck-toggle-switch"
       aria-checked={isOn}
       disabled={isDisabled}
       onClick={() => {
@@ -162,28 +188,37 @@ const FallbackToggle: React.FC<AnyRecord> = ({
       }}
       style={{
         position: "relative",
-        width: 40,
-        height: 22,
-        borderRadius: 11,
+        width: "var(--se-switch-w, 38px)",
+        minWidth: "var(--se-switch-w, 38px)",
+        height: "var(--se-switch-h, 22px)",
+        borderRadius: "var(--se-radius-pill, 999px)",
         border: "none",
         padding: 0,
         flexShrink: 0,
         cursor: isDisabled ? "default" : "pointer",
         opacity: isDisabled ? 0.5 : 1,
-        background: isOn ? "#1a9fff" : "rgba(255,255,255,0.22)",
+        background: isOn
+          ? "var(--se-accent, #1a9fff)"
+          : "var(--se-selected, rgba(255,255,255,0.22))",
         transition: "background 120ms ease",
       }}
     >
       <span
         style={{
           position: "absolute",
-          top: 3,
-          insetInlineStart: isOn ? 21 : 3,
-          width: 16,
-          height: 16,
+          top: "calc((var(--se-switch-h, 22px) - var(--se-switch-knob, 16px)) / 2)",
+          insetInlineStart:
+            "calc((var(--se-switch-h, 22px) - var(--se-switch-knob, 16px)) / 2)",
+          width: "var(--se-switch-knob, 16px)",
+          height: "var(--se-switch-knob, 16px)",
           borderRadius: "50%",
-          background: "#ffffff",
-          transition: "inset-inline-start 120ms ease",
+          background: isOn
+            ? "var(--se-bg-ink, #ffffff)"
+            : "var(--se-text-muted, #ffffff)",
+          transform: isOn
+            ? "translateX(calc(var(--se-switch-w, 38px) - var(--se-switch-h, 22px)))"
+            : "none",
+          transition: "transform 120ms ease, background 120ms ease",
         }}
       />
     </button>
@@ -383,7 +418,8 @@ export const ToggleField = React.forwardRef<unknown, AnyRecord>(
         description,
         icon,
         disabled: isDisabled,
-        bottomSeparator,
+        bottomSeparator: bottomSeparator ?? "standard",
+        inlineWrap: "keep-inline",
         className,
         indentLevel,
         padding,
