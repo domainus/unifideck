@@ -279,3 +279,29 @@ async def test_smart_skip_rechecks_once_when_sgdb_newly_enabled(tmp_path):
     # Second run with SGDB enabled smartly skips the already-checked game.
     await svc.fetch_artwork(_APP, "gog", "99", "Shenmue 3")
     assert calls["n"] == 1
+
+
+@pytest.mark.asyncio
+async def test_sgdb_preferred_over_store_metadata_when_enabled(tmp_path):
+    svc = _service(tmp_path)
+    order: list[str] = []
+
+    async def fake_sgdb(title, app_id, result, sources, only_kinds=None):
+        order.append("sgdb")
+        result["grid"] = True
+        sources["grid"] = "SGDB"
+
+    async def fake_store(store, game_id, extras, app_id, result, sources):
+        order.append("store")
+        if not result["grid"]:
+            result["grid"] = True
+            sources["grid"] = store.upper()
+        result["hero"] = True
+        sources["hero"] = store.upper()
+
+    svc._fill_from_sgdb = fake_sgdb  # type: ignore[method-assign]
+    svc._fill_from_store = fake_store  # type: ignore[method-assign]
+
+    res = await svc.fetch_artwork(_APP, "gog", "42", "Control")
+    assert order == ["sgdb", "store"]
+    assert res["grid"] is True and res["hero"] is True

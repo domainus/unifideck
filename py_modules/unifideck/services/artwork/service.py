@@ -352,17 +352,19 @@ class ArtworkService(_EventHandlersMixin):
             title, "+".join(sorted(target)),
         )
         sources: dict[str, str] = {}
-        # Phase 1 — store metadata (authoritative).
-        await self._fill_from_store(
-            store, game_id, extras, app_id, result, sources,
-        )
-        # Phase 2 — optional SGDB fallback for any kind still missing (icons,
-        # logos, heroes, grids). Requires user API key + opt-in + store enabled.
+        # Phase 1 — when the user has enabled SteamGridDB for this store,
+        # prefer SteamGridDB artwork over original store art for missing kinds.
         sgdb_enabled = self._sgdb_allowed_for(store)
-        if not all(result.values()) and sgdb_enabled:
+        if sgdb_enabled and not all(result.values()):
             remaining = {k for k in target if not result.get(k)}
             await self._fill_from_sgdb(
                 title, app_id, result, sources, only_kinds=remaining or target,
+            )
+        # Phase 2 — store metadata fallback for anything SGDB didn't fill
+        # (or primary source when SteamGridDB is disabled).
+        if not all(result.values()):
+            await self._fill_from_store(
+                store, game_id, extras, app_id, result, sources,
             )
         # Phase 3 — Steam CDN.
         if not all(result.values()):
