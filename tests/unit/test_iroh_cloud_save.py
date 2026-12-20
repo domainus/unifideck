@@ -203,3 +203,83 @@ async def test_cloud_save_service_dispatches_all_stores_when_iroh_active(
     assert svc.iroh_active_for("gog", "123") is False
     assert svc._strategy_for("gog", "123") is svc._strategies["gog"]
     await svc.stop()
+
+
+@pytest.mark.asyncio
+async def test_native_steam_game_discovery_tracking_and_idle_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unifideck.rpc.mixins.launch import LaunchRPCMixin
+    from unifideck.services.cloud_save.iroh_steam_games import (
+        discover_installed_steam_games,
+        is_tracked_steam_game,
+        set_tracked_steam_game,
+    )
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / ".local" / "share"))
+
+    steamapps = tmp_path / ".local" / "share" / "Steam" / "steamapps"
+    game_dir = steamapps / "common" / "DarkSoulsPTDE"
+    (game_dir / "savedata").mkdir(parents=True)
+    (game_dir / "savedata" / "DRAKS0005.sl2").write_bytes(b"souls-save")
+    pfx_dir = steamapps / "compatdata" / "211420" / "pfx" / "drive_c"
+    pfx_dir.mkdir(parents=True)
+
+    (steamapps / "appmanifest_211420.acf").write_text(
+        '"AppState"\n{\n  "appid" "211420"\n  "name" "DARK SOULS: Prepare To Die"\n  "installdir" "DarkSoulsPTDE"\n}\n',
+        encoding="utf-8",
+    )
+    # Proton runtime tool should be filtered out
+    (steamapps / "appmanifest_1070560.acf").write_text(
+        '"AppState"\n{\n  "appid" "1070560"\n  "name" "Steam Linux Runtime 1.0 (scout)"\n  "installdir" "SteamLinuxRuntime"\n}\n',
+        encoding="utf-8",
+    )
+
+    installed = discover_installed_steam_games()
+    assert [g["app_id"] for g in installed] == ["211420"]
+
+    rec = set_tracked_steam_game("211420", True)
+    assert rec["tracked"] is True
+    assert is_tracked_steam_game(211420) is not None
+
+    # Save path resolves to the game's savedata dir
+    target = resolve_iroh_save_target(
+        "steam", "211420", local_save_root=str(tmp_path / "saves"),
+    )
+    assert target is not None
+    assert Path(target.save_dir) == game_dir / "savedata"
+
+    # LaunchRPCMixin falls back to tracked native Steam apps
+    mixin = LaunchRPCMixin()
+    mixin.sync_service = MagicMock()  # type: ignore[attr-defined]
+    mixin.sync_service.get_game_info.return_value = None  # type: ignore[attr-defined]
+    assert mixin._resolve_app_id(211420, None, None) == (
+        "steam", "211420", "DARK SOULS: Prepare To Die",
+    )
+    assert mixin._resolve_app_id(999999, None, None) == (None, None, None)
+
+    # CloudSaveService skips racing sync_down on steam launch and pulls when idle
+    cfg = _DictConfig({"cloud.enabled": True})
+    save_iroh_settings({"enabled": True, "paired": True, "scope": "all"}, cfg)
+    svc = CloudSaveService(bus=EventBus(), local_save_root=str(tmp_path / "saves"), config=cfg)
+    svc.sync_down = AsyncMock(return_value=MagicMock(success=True))  # type: ignore[method-assign]
+
+    await svc._on_game_launched(store="steam", game_id="211420")
+    assert "211420" in svc._running_steam_apps
+    svc.sync_down.assert_not_awaited()
+
+    # While running, idle sync skips it
+    assert await svc.sync_idle_steam_games() == 0
+
+    # Once stopped, idle sync pulls when cloud has newer saves
+    svc._running_steam_apps.discard("211420")
+    strat = svc._get_iroh_strategy("steam")
+    strat.get_cloud_save_info = AsyncMock(return_value={"has_saves": True, "timestamp": 500.0})  # type: ignore[method-assign]
+    strat.sync_verdict = AsyncMock(return_value="cloud_newer")  # type: ignore[method-assign]
+    assert await svc.sync_idle_steam_games() == 1
+    svc.sync_down.assert_awaited_once_with("steam", "211420", force=False)
+
+    set_tracked_steam_game("211420", False)
+    assert is_tracked_steam_game(211420) is None
+    await svc.stop()

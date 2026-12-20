@@ -137,6 +137,12 @@ export const rpcRoutes = {
   createIrohPairing: "create_iroh_pairing",
   joinIrohPairing: "join_iroh_pairing",
   leaveIrohPairing: "leave_iroh_pairing",
+  discoverIrohPeers: "discover_iroh_peers",
+  openIrohPinPairing: "open_iroh_pin_pairing",
+  joinIrohByPin: "join_iroh_by_pin",
+  openIrohWebPairing: "open_iroh_web_pairing",
+  listIrohSteamGames: "list_iroh_steam_games",
+  setIrohSteamGameTracked: "set_iroh_steam_game_tracked",
   // Launch executable override (ExecutableRPCMixin)
   listGameExecutables: "list_game_executables",
   setGameExecutable: "set_game_executable",

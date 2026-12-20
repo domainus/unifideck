@@ -199,7 +199,7 @@ The `Plugin` class in `main.py` is composed from the RPC mixin classes enumerate
 | `ActionRPCMixin`           | `dispatch_unifideck_action` (URI dispatch)                                      |
 | `AccountRPCMixin`          | `check_account_switch`, `migrate_account_data`                                  |
 | `AchievementsRPCMixin`     | `get_game_achievements`, `get_last_session_achievements` (stores in `ACHIEVEMENT_STORES`: gog, epic, microsoft) |
-| `CloudSaveRPCMixin`        | `get_cloud_save_status`, `cloud_save_pull`, `cloud_save_push`, `set_game_save_path`, `get_iroh_sync_status`, `set_iroh_sync_config`, `create_iroh_pairing`, `join_iroh_pairing`, `leave_iroh_pairing` |
+| `CloudSaveRPCMixin`        | `get_cloud_save_status`, `cloud_save_pull`, `cloud_save_push`, `set_game_save_path`, `get_iroh_sync_status`, `set_iroh_sync_config`, `create_iroh_pairing`, `join_iroh_pairing`, `leave_iroh_pairing`, `discover_iroh_peers`, `open_iroh_pin_pairing`, `join_iroh_by_pin`, `open_iroh_web_pairing`, `list_iroh_steam_games`, `set_iroh_steam_game_tracked` |
 | `UIRPCMixin`               | `get_game_metadata_display`, `get_language_preference`, `set_language_preference`, `get_device_type` |
 | `UpdaterRPCMixin`          | `check_plugin_update`, `get_available_versions`, `log_update_event`              |
 | `XboxPcRPCMixin`           | `get_xbox_pc_status`, `set_xbox_pc_enabled`, `install_xbox_pc_runtime`, `refresh_xbox_pc_status`, `start_xbox_pc_sign_in`, `cancel_xbox_pc_sign_in`, `repair_xbox_pc_game`, `get_xbox_pc_save_status`, `get_uninstall_save_warning` (thin proxy to the `XboxPc` facade on the Microsoft store; the repair queues through `DownloadRPCMixin._queue_install`) |

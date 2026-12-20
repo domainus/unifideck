@@ -3,6 +3,7 @@
 mod archive;
 mod http_api;
 mod node;
+mod pairing;
 
 use std::fs;
 use std::net::SocketAddr;
@@ -18,6 +19,7 @@ use tracing_subscriber::EnvFilter;
 
 use crate::http_api::{build_health_router, build_router};
 use crate::node::IrohNode;
+use crate::pairing::{load_or_create_seed_pin, PairingManager, DEFAULT_PAIR_PORT};
 
 #[derive(Parser, Debug)]
 #[command(name = "unifideck-iroh", version, about)]
@@ -54,6 +56,12 @@ enum Command {
         /// Localhost-only health/status HTTP port for Docker HEALTHCHECK (0 = disabled).
         #[arg(long, default_value_t = 9876, env = "UNIFIDECK_IROH_HEALTH_PORT")]
         health_port: u16,
+        /// TCP port for 6-digit PIN pairing handoff (0 = disabled).
+        #[arg(long, default_value_t = DEFAULT_PAIR_PORT, env = "UNIFIDECK_IROH_PAIR_PORT")]
+        pair_port: u16,
+        /// Optional fixed 6-digit pairing PIN (otherwise persisted at <data_dir>/pairing-pin.txt).
+        #[arg(long, env = "UNIFIDECK_IROH_PAIR_PIN")]
+        pair_pin: Option<String>,
     },
 }
 
@@ -90,6 +98,8 @@ async fn shutdown_signal() {
 
 async fn run_daemon(data_dir: PathBuf, socket: PathBuf, port: u16) -> Result<()> {
     let node = IrohNode::start(data_dir, false, port).await?;
+    let pairing = PairingManager::new(node.clone());
+    pairing.spawn_discovery_responder();
     spawn_periodic_sync(node.clone());
 
     if let Some(parent) = socket.parent() {
@@ -107,12 +117,14 @@ async fn run_daemon(data_dir: PathBuf, socket: PathBuf, port: u16) -> Result<()>
     }
 
     info!(socket = %socket.display(), "listening on unix socket");
-    let app = build_router(node.clone());
+    let app = build_router(node.clone(), pairing.clone());
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("unix socket server error")?;
 
+    pairing.close_pin_pairing().await;
+    pairing.close_web_pairing().await;
     let _ = fs::remove_file(&socket);
     node.shutdown().await;
     Ok(())
@@ -123,6 +135,8 @@ async fn run_seed(
     join: Option<String>,
     port: u16,
     health_port: u16,
+    pair_port: u16,
+    pair_pin: Option<String>,
 ) -> Result<()> {
     let node = IrohNode::start(data_dir.clone(), true, port).await?;
     let (doc_id, ticket) = node.ensure_seed_doc(join.as_deref()).await?;
@@ -133,6 +147,21 @@ async fn run_seed(
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(&ticket_file, fs::Permissions::from_mode(0o600));
+    }
+
+    let pairing = PairingManager::new(node.clone());
+    pairing.spawn_discovery_responder();
+    if pair_port > 0 {
+        let pin = load_or_create_seed_pin(&data_dir, pair_pin.as_deref())?;
+        pairing
+            .open_pin_pairing(Some(pin), pair_port, None)
+            .await
+            .context("open seed PIN pairing listener")?;
+        info!(
+            pair_port,
+            pin_file = %data_dir.join("pairing-pin.txt").display(),
+            "seed 6-digit PIN pairing enabled"
+        );
     }
 
     info!(
@@ -148,7 +177,7 @@ async fn run_seed(
             .await
             .with_context(|| format!("bind health port {addr}"))?;
         info!(%addr, "seed health endpoint listening");
-        let app = build_health_router(node.clone());
+        let app = build_health_router(node.clone(), pairing.clone());
         axum::serve(listener, app)
             .with_graceful_shutdown(shutdown_signal())
             .await
@@ -158,6 +187,7 @@ async fn run_seed(
     }
 
     warn!("shutting down seed node");
+    pairing.close_pin_pairing().await;
     node.shutdown().await;
     Ok(())
 }
@@ -179,6 +209,8 @@ async fn main() -> Result<()> {
             join,
             port,
             health_port,
-        } => run_seed(data_dir, join, port, health_port).await,
+            pair_port,
+            pair_pin,
+        } => run_seed(data_dir, join, port, health_port, pair_port, pair_pin).await,
     }
 }

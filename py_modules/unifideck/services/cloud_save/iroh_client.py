@@ -326,6 +326,48 @@ class IrohClient:
         save_iroh_settings({"paired": False, "doc_id": ""}, self._config)
         return await self.status()
 
+    async def discover_peers(self) -> list[dict[str, Any]]:
+        if not await self.ensure_daemon():
+            raise RuntimeError("unifideck-iroh daemon is not available")
+        res = await self._request("GET", "/pair/discover", timeout_s=10.0)
+        peers = res.get("peers")
+        return list(peers) if isinstance(peers, list) else []
+
+    async def open_pin_pairing(self) -> dict[str, Any]:
+        if not await self.ensure_daemon():
+            raise RuntimeError("unifideck-iroh daemon is not available")
+        res = await self._request("POST", "/pair/pin/open", timeout_s=10.0)
+        session = res.get("session")
+        return dict(session) if isinstance(session, dict) else res
+
+    async def join_by_pin(
+        self, host: str, port: int, pin: str,
+    ) -> dict[str, Any]:
+        cleaned_host = host.strip()
+        cleaned_pin = "".join(ch for ch in pin if ch.isdigit())
+        if not cleaned_host or len(cleaned_pin) != 6:
+            raise ValueError("Host and 6-digit PIN are required")
+        if not await self.ensure_daemon():
+            raise RuntimeError("unifideck-iroh daemon is not available")
+        res = await self._request(
+            "POST",
+            "/pair/join-pin",
+            json_body={"host": cleaned_host, "port": int(port), "pin": cleaned_pin},
+            timeout_s=25.0,
+        )
+        save_iroh_settings(
+            {"enabled": True, "paired": True, "doc_id": str(res.get("doc_id") or "")},
+            self._config,
+        )
+        return res
+
+    async def open_web_pairing(self) -> dict[str, Any]:
+        if not await self.ensure_daemon():
+            raise RuntimeError("unifideck-iroh daemon is not available")
+        res = await self._request("POST", "/pair/web/open", timeout_s=10.0)
+        web = res.get("web")
+        return dict(web) if isinstance(web, dict) else res
+
     async def get_save_info(self, store: str, game_id: str) -> dict[str, Any]:
         if not await self.ensure_daemon():
             raise ConnectionError("unifideck-iroh daemon is not running")

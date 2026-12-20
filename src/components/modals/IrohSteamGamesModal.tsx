@@ -1,0 +1,200 @@
+/**
+ * IrohSteamGamesModal — select installed native Steam games (without Steam Cloud)
+ * to sync via iroh, inspect/override their save folders, and trigger manual Pull/Push.
+ */
+import { FC, useCallback, useEffect, useState } from "react";
+import { call } from "@decky/api";
+import {
+  ConfirmModal,
+  DialogButton,
+  ToggleField,
+  showModal,
+} from "@decky/ui";
+import { useTranslation } from "react-i18next";
+
+import { rpcRoutes } from "../../api/rpc-routes";
+import { unwrapRpcEnvelope } from "../../api/useRPC";
+import { StoragePathPicker } from "./StoragePathPicker";
+
+export interface IrohSteamGameRow {
+  app_id: string;
+  title: string;
+  installed: boolean;
+  tracked: boolean;
+  save_path: string;
+}
+
+interface Props {
+  onClose: () => void;
+}
+
+export const IrohSteamGamesModal: FC<Props> = ({ onClose }) => {
+  const { t } = useTranslation();
+  const [games, setGames] = useState<IrohSteamGameRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const loadGames = useCallback(async () => {
+    setLoading(true);
+    try {
+      const raw = await call<[], unknown>(rpcRoutes.listIrohSteamGames);
+      const res = unwrapRpcEnvelope<{ games?: IrohSteamGameRow[] }>(raw, {
+        route: rpcRoutes.listIrohSteamGames,
+        throwing: false,
+      });
+      setGames(res?.games ?? []);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadGames();
+  }, [loadGames]);
+
+  const toggleTracked = async (game: IrohSteamGameRow, tracked: boolean) => {
+    setBusyId(game.app_id);
+    try {
+      await call<[string, boolean, string, string], unknown>(
+        rpcRoutes.setIrohSteamGameTracked,
+        game.app_id,
+        tracked,
+        game.title,
+        game.save_path,
+      );
+      await loadGames();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const pickSaveFolder = (game: IrohSteamGameRow) => {
+    const startPath = game.save_path || "/home/deck";
+    const handle = showModal(
+      <ConfirmModal
+        strTitle={t("irohSync.pickFolderTitle", { title: game.title })}
+        strCancelButtonText={t("common.cancel")}
+        bHideCloseIcon={false}
+        onCancel={() => handle?.Close()}
+      >
+        <StoragePathPicker
+          startPath={startPath}
+          onConfirm={(chosen) => {
+            handle?.Close();
+            void (async () => {
+              setBusyId(game.app_id);
+              try {
+                await call<[string, boolean, string, string], unknown>(
+                  rpcRoutes.setIrohSteamGameTracked,
+                  game.app_id,
+                  true,
+                  game.title,
+                  chosen,
+                );
+                await loadGames();
+              } finally {
+                setBusyId(null);
+              }
+            })();
+          }}
+        />
+      </ConfirmModal>,
+    );
+  };
+
+  const triggerSync = async (game: IrohSteamGameRow, dir: "pull" | "push") => {
+    setBusyId(game.app_id);
+    try {
+      if (dir === "pull") {
+        await call<[string, string, boolean], unknown>(
+          rpcRoutes.cloudSavePull,
+          "steam",
+          game.app_id,
+          true,
+        );
+      } else {
+        await call<[string, string], unknown>(
+          rpcRoutes.cloudSavePush,
+          "steam",
+          game.app_id,
+        );
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <ConfirmModal
+      strTitle={t("irohSync.steamGamesTitle")}
+      strOKButtonText={t("common.ok")}
+      bAlertDialog
+      onOK={onClose}
+      onCancel={onClose}
+    >
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: "8px",
+          maxHeight: "360px",
+          overflowY: "auto",
+        }}
+      >
+        <div style={{ fontSize: 13, opacity: 0.85 }}>
+          {t("irohSync.steamGamesDesc")}
+        </div>
+        {loading && <div style={{ fontSize: 13 }}>{t("irohSync.loadingSteamGames")}</div>}
+        {!loading && games.length === 0 && (
+          <div style={{ fontSize: 13, opacity: 0.75 }}>
+            {t("irohSync.noSteamGames")}
+          </div>
+        )}
+        {games.map((game) => (
+          <div
+            key={game.app_id}
+            style={{
+              padding: "6px 8px",
+              borderRadius: "6px",
+              background: "rgba(255,255,255,0.04)",
+            }}
+          >
+            <ToggleField
+              label={game.title}
+              description={
+                game.tracked
+                  ? game.save_path || t("irohSync.savePathUnresolved")
+                  : `AppID ${game.app_id}`
+              }
+              checked={game.tracked}
+              disabled={busyId === game.app_id}
+              onChange={(on: boolean) => void toggleTracked(game, on)}
+            />
+            {game.tracked && (
+              <div style={{ display: "flex", gap: "6px", marginTop: "4px" }}>
+                <DialogButton
+                  disabled={busyId === game.app_id}
+                  onClick={() => pickSaveFolder(game)}
+                >
+                  {t("irohSync.setFolder")}
+                </DialogButton>
+                <DialogButton
+                  disabled={busyId === game.app_id || !game.save_path}
+                  onClick={() => void triggerSync(game, "pull")}
+                >
+                  {t("irohSync.pullNow")}
+                </DialogButton>
+                <DialogButton
+                  disabled={busyId === game.app_id || !game.save_path}
+                  onClick={() => void triggerSync(game, "push")}
+                >
+                  {t("irohSync.pushNow")}
+                </DialogButton>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </ConfirmModal>
+  );
+};

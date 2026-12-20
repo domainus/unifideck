@@ -165,6 +165,68 @@ def _detect_in_roots(roots: list[Path]) -> SaveTarget | None:
     return None
 
 
+def _steam_paths_for(game_id: str) -> tuple[str, str, str, str]:
+    """Return ``(manual_save_path, install_path, compat_pfx, title)``."""
+    from .iroh_steam_games import (
+        discover_installed_steam_games,
+        is_tracked_steam_game,
+    )
+
+    tracked = is_tracked_steam_game(game_id) or {}
+    manual = str(tracked.get("save_path") or "")
+    install_path = str(tracked.get("install_path") or "")
+    compat_pfx = str(tracked.get("compatdata_path") or "")
+    title = str(tracked.get("title") or "")
+    if install_path or compat_pfx:
+        return manual, install_path, compat_pfx, title
+    found = next(
+        (g for g in discover_installed_steam_games() if g["app_id"] == str(game_id)),
+        None,
+    )
+    if not found:
+        return manual, "", "", title
+    return (
+        manual,
+        str(found.get("install_path") or ""),
+        str(found.get("compatdata_path") or ""),
+        title or str(found.get("title") or ""),
+    )
+
+
+def _detect_steam_compat_save(compat_pfx: str, title: str) -> SaveTarget | None:
+    if not compat_pfx:
+        return None
+    drive_c = Path(compat_pfx) / "drive_c"
+    if not drive_c.is_dir():
+        return None
+    renpy = _detect_renpy_save_dir(drive_c, title)
+    if renpy:
+        return SaveTarget(renpy)
+    by_title = find_save_dir_by_title(drive_c, title) if title else None
+    return SaveTarget(by_title) if by_title else None
+
+
+def _resolve_steam_target(
+    game_id: str, config: Any, cache: Any,
+) -> SaveTarget | None:
+    """Resolve save folder for an opted-in native Steam game."""
+    manual, install_path, compat_pfx, title = _steam_paths_for(game_id)
+    if manual:
+        return SaveTarget(manual)
+    enriched = resolve_save_dir(
+        "steam",
+        game_id,
+        prefix_path=compat_pfx,
+        install_path=install_path,
+        config=config,
+        cache=cache,
+    )
+    if enriched:
+        return SaveTarget(enriched)
+    in_install = _detect_in_install_dir(Path(install_path)) if install_path else None
+    return in_install or _detect_steam_compat_save(compat_pfx, title)
+
+
 def resolve_iroh_save_target(
     store: str,
     game_id: str,
@@ -177,6 +239,9 @@ def resolve_iroh_save_target(
     """Resolve the best local save folder (and optional globs) for any store."""
     if config and config.get(f"games.{game_id}.save_path"):
         return SaveTarget(str(config.get(f"games.{game_id}.save_path")))
+
+    if store == "steam":
+        return _resolve_steam_target(game_id, config, cache)
 
     if native_strategy is not None:
         native_dir = native_strategy.get_local_save_dir(game_id)

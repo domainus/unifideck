@@ -126,3 +126,109 @@ class CloudSaveRPCMixin:
             return {"success": True, "status": status}
         except Exception as exc:
             return {"success": False, "error": str(exc)}
+
+    async def discover_iroh_peers(self) -> Any:
+        """Scan the LAN for nearby paired iroh peers (TrueNAS seed or other Decks)."""
+        try:
+            peers = await self._cloudsave().iroh_client().discover_peers()
+            return {"success": True, "peers": peers}
+        except Exception as exc:
+            return {"success": False, "peers": [], "error": str(exc)}
+
+    async def open_iroh_pin_pairing(self) -> Any:
+        """Open a temporary 3-minute 6-digit PIN pairing window on this device."""
+        try:
+            session = await self._cloudsave().iroh_client().open_pin_pairing()
+            return {"success": True, "session": session}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    async def join_iroh_by_pin(
+        self, host: str, port: int = 9877, pin: str = "",
+    ) -> Any:
+        """Join a nearby or remote iroh peer using its 6-digit pairing PIN."""
+        try:
+            res = await self._cloudsave().iroh_client().join_by_pin(host, port, pin)
+            status = await self._cloudsave().iroh_client().status()
+            return {"success": True, **res, "status": status}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    async def open_iroh_web_pairing(self) -> Any:
+        """Open a 3-minute QR/browser companion pairing page on this device."""
+        try:
+            web = await self._cloudsave().iroh_client().open_web_pairing()
+            return {"success": True, "web": web}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    async def list_iroh_steam_games(self) -> Any:
+        """List installed native Steam games alongside their iroh tracking state."""
+        from unifideck.services.cloud_save.iroh_steam_games import (
+            discover_installed_steam_games,
+            load_tracked_steam_games,
+        )
+
+        cloudsave = self._cloudsave()
+
+        def _collect() -> list[dict[str, Any]]:
+            installed = discover_installed_steam_games()
+            tracked = load_tracked_steam_games()
+            rows: list[dict[str, Any]] = []
+            seen: set[str] = set()
+            for game in installed:
+                aid = str(game["app_id"])
+                seen.add(aid)
+                t_rec = tracked.get(aid)
+                save_path = (
+                    cloudsave.get_local_save_dir("steam", aid) if t_rec else ""
+                )
+                rows.append({
+                    "app_id": aid,
+                    "title": str(game["title"]),
+                    "installed": True,
+                    "tracked": t_rec is not None,
+                    "save_path": save_path or str((t_rec or {}).get("save_path") or ""),
+                })
+            for aid, t_rec in tracked.items():
+                if aid not in seen:
+                    rows.append({
+                        "app_id": aid,
+                        "title": str(t_rec.get("title") or f"Steam App {aid}"),
+                        "installed": False,
+                        "tracked": True,
+                        "save_path": str(t_rec.get("save_path") or ""),
+                    })
+            return rows
+
+        games = await asyncio.to_thread(_collect)
+        return {"success": True, "games": games}
+
+    async def set_iroh_steam_game_tracked(
+        self,
+        app_id: str,
+        tracked: bool,
+        title: str = "",
+        save_path: str = "",
+    ) -> Any:
+        """Enable/disable iroh save sync for a manually selected native Steam game."""
+        from unifideck.services.cloud_save.iroh_steam_games import (
+            set_tracked_steam_game,
+        )
+
+        record = await asyncio.to_thread(
+            set_tracked_steam_game,
+            app_id,
+            tracked,
+            title=title,
+            save_path=save_path,
+            config=self.config,
+        )
+        resolved = (
+            await asyncio.to_thread(
+                self._cloudsave().get_local_save_dir, "steam", str(app_id),
+            )
+            if tracked
+            else ""
+        )
+        return {"success": True, **record, "save_path": resolved or record.get("save_path", "")}
