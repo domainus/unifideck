@@ -111,6 +111,62 @@ describe("EventBusClient first-poll priming", () => {
     await vi.advanceTimersByTimeAsync(POLL_FAST_MS);
     expect(started).toHaveBeenCalledTimes(1);
   });
+
+  it("primes past prior-session toasts and install/uninstall transitions on reload, then delivers live ones", async () => {
+    const { EventBusClient } = await import("./event-bus-client");
+    const stage = vi.fn();
+    const dlDone = vi.fn();
+    const dlFail = vi.fn();
+    const stateFlip = vi.fn();
+    const uninstalled = vi.fn();
+    EventBusClient.subscribe("launcher_stage", stage);
+    EventBusClient.subscribe("download_complete", dlDone);
+    EventBusClient.subscribe("download_failed", dlFail);
+    EventBusClient.subscribe("shortcut_install_state_changed", stateFlip);
+    EventBusClient.subscribe("game_uninstalled", uninstalled);
+
+    // Prior-session backlog still sitting in the running daemon's replay buffer.
+    mockCall.mockResolvedValueOnce([
+      {
+        event: "launcher_stage",
+        kwargs: { i18n_key: "toasts.installReady", game_title: "Part 3" },
+        timestamp: 500,
+      },
+      { event: "download_complete", kwargs: { item: { id: "dlsite:RJ115697" } }, timestamp: 501 },
+      { event: "download_failed", kwargs: { error: "old_err" }, timestamp: 502 },
+      {
+        event: "shortcut_install_state_changed",
+        kwargs: { app_id: 123, installed: false },
+        timestamp: 503,
+      },
+      { event: "game_uninstalled", kwargs: { app_id: 123 }, timestamp: 504 },
+    ]);
+    await vi.advanceTimersByTimeAsync(POLL_SLOW_MS);
+
+    expect(stage).not.toHaveBeenCalled();
+    expect(dlDone).not.toHaveBeenCalled();
+    expect(dlFail).not.toHaveBeenCalled();
+    expect(stateFlip).not.toHaveBeenCalled();
+    expect(uninstalled).not.toHaveBeenCalled();
+
+    // Live events emitted after priming still fire normally.
+    mockCall.mockResolvedValueOnce([
+      {
+        event: "launcher_stage",
+        kwargs: { i18n_key: "toasts.installReady", game_title: "New Game" },
+        timestamp: 600,
+      },
+      {
+        event: "shortcut_install_state_changed",
+        kwargs: { app_id: 456, installed: true },
+        timestamp: 601,
+      },
+    ]);
+    await vi.advanceTimersByTimeAsync(POLL_FAST_MS);
+
+    expect(stage).toHaveBeenCalledTimes(1);
+    expect(stateFlip).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("EventBusClient server-side watermark", () => {

@@ -165,11 +165,11 @@ function cloudSaveTarget(appId: number): {
 function openSteamP2pModal(appId: number): void {
   const ov = appOverviewFor(appId);
   const title = String(ov?.display_name ?? `Steam App ${appId}`);
-  const handle = showModal(
+  showModal(
     createElement(IrohSteamGameModal, {
       appId,
       gameTitle: title,
-      closeModal: () => handle?.Close(),
+      closeModal: () => {},
     }),
   );
 }
@@ -177,12 +177,12 @@ function openSteamP2pModal(appId: number): void {
 function openCloudSaveMenuModal(appId: number): void {
   const target = cloudSaveTarget(appId);
   if (!target) return;
-  const handle = showModal(
+  showModal(
     createElement(CloudSaveMenuModal, {
       store: target.store,
       gameId: target.gameId,
       gameTitle: target.title,
-      closeModal: () => handle?.Close(),
+      closeModal: () => {},
     }),
   );
 }

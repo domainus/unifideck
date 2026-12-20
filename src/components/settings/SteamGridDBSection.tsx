@@ -267,14 +267,14 @@ export const SteamGridDBSection: FC = () => {
               layout="below"
               disabled={busy || sync.isSyncing || enabledStoreIds.length === 0}
               onClick={() => {
-                const handle = showModal(
+                showModal(
                   <ReplaceImagesConfirmModal
                     store={t("steamGridDB.sectionTitle")}
                     onConfirm={() => {
                       setFetchDone(false);
                       void sync.syncImages(enabledStoreIds, { replace: true });
                     }}
-                    closeModal={() => handle?.Close()}
+                    closeModal={() => {}}
                   />,
                 );
               }}

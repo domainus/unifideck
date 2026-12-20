@@ -490,12 +490,19 @@ function resolveDesktopModalWindow(): Window {
 /**
  * Desktop-safe `showModal` wrapper for Millennium v3.
  *
- * Millennium's `showModal(content, parentWindow, options)` calls `findSP()`
- * when `parentWindow` is omitted, which looks up GamepadUI's `"root_1_"`
- * navigation tree and crashes in Desktop Steam with
- * `TypeError: Cannot read properties of undefined (reading 'Root')`.
- * Defaulting `parentWindow` to Steam's main Desktop window prevents the crash
- * across every modal (store credentials, Iroh pairing, options, file picker).
+ * Two Desktop-Steam guards:
+ * 1. Millennium's `showModal(content, parentWindow, options)` calls `findSP()`
+ *    when `parentWindow` is omitted, which looks up GamepadUI's `"root_1_"`
+ *    navigation tree and crashes in Desktop Steam with
+ *    `TypeError: Cannot read properties of undefined (reading 'Root')`.
+ *    Defaulting `parentWindow` to Steam's main Desktop window prevents the crash.
+ * 2. Steam Desktop's `ShowLegacyPopupModal` wires `fnOnClose` to invoke the
+ *    original `content.props.closeModal` when `handle.Close()` runs. If a
+ *    caller passed `closeModal={() => handle?.Close()}`, closing the modal
+ *    triggers `handle.Close() → fnOnClose → closeModal() → handle.Close()`
+ *    and throws `RangeError: Maximum call stack size exceeded` before confirm
+ *    handlers even execute. A shared once-only `closed` latch across both
+ *    `content.props.closeModal` and `handle.Close()` makes every modal safe.
  */
 export function showModal(
   content: unknown,
@@ -503,7 +510,57 @@ export function showModal(
   ...rest: unknown[]
 ): unknown {
   const fn = api().showModal as ((...a: unknown[]) => unknown) | undefined;
-  return fn?.(content, parentWindow ?? resolveDesktopModalWindow(), ...rest);
+  if (!fn) return undefined;
+  let closed = false;
+  let guardedContent = content;
+  const isElement =
+    typeof React.isValidElement === "function"
+      ? React.isValidElement(content)
+      : Boolean(
+          content &&
+            typeof content === "object" &&
+            "type" in (content as Record<string, unknown>) &&
+            "props" in (content as Record<string, unknown>),
+        );
+  if (isElement) {
+    const el = content as React.ReactElement<{
+      closeModal?: (...a: unknown[]) => unknown;
+    }>;
+    const props = el.props;
+    if (typeof props?.closeModal === "function") {
+      const origCloseModal = props.closeModal;
+      const guardedCloseModal = (...args: unknown[]) => {
+        if (closed) return;
+        closed = true;
+        return origCloseModal(...args);
+      };
+      guardedContent =
+        typeof React.cloneElement === "function"
+          ? React.cloneElement(el, { closeModal: guardedCloseModal })
+          : { ...el, props: { ...props, closeModal: guardedCloseModal } };
+    }
+  }
+  const handle = fn(
+    guardedContent,
+    parentWindow ?? resolveDesktopModalWindow(),
+    ...rest,
+  ) as { Close?: () => unknown } | null | undefined;
+  if (
+    handle &&
+    typeof handle === "object" &&
+    typeof handle.Close === "function"
+  ) {
+    const origClose = handle.Close.bind(handle);
+    return {
+      ...handle,
+      Close: () => {
+        if (closed) return;
+        closed = true;
+        return origClose();
+      },
+    };
+  }
+  return handle;
 }
 
 export function showContextMenu(...args: unknown[]): unknown {

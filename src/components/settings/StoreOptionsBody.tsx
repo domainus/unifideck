@@ -55,11 +55,11 @@ export const StoreOptionsBody: FC<Props> = ({
 
   const askToReplace = (): void => {
     close();
-    const handle = showModal(
+    showModal(
       <ReplaceImagesConfirmModal
         store={displayName}
         onConfirm={() => onSyncImages(true)}
-        closeModal={() => handle.Close()}
+        closeModal={() => {}}
       />,
     );
   };

@@ -98,7 +98,7 @@ const IMPERATIVE_EVENTS = new Set<string>([
  *  ``syncStore.start()`` → ``get_sync_progress``, so prime past these on the
  *  first poll after load; events emitted live during the session still fire
  *  normally (their timestamps exceed the watermark). */
-const STALE_ON_RELOAD_EVENTS = new Set<string>([
+export const STALE_ON_RELOAD_EVENTS = new Set<string>([
   // A failure from a PRIOR session, replayed from timestamp 0, re-applies a
   // store status of "error" that the authoritative restore (`authStore.start()`
   // → `check_store_status`) had just answered correctly. That status is sticky
@@ -117,6 +117,24 @@ const STALE_ON_RELOAD_EVENTS = new Set<string>([
   // would overwrite the fresh status that `xbox-pc-store` fetches on start
   // (a runtime install that ended long ago would show as running again).
   "xbox_pc_state_changed",
+  // Ephemeral toast/notification and point-in-time state transition events
+  // from a prior Steam session (the daemon stays alive across Steam restarts
+  // and keeps them in its in-memory EventReplayBuffer). Replaying them on
+  // boot fires duplicate "Ready to play" / failure toasts and replays stale
+  // install/uninstall flips over the fresh library cache. Live events still
+  // fire normally once the first poll advances the watermark.
+  "launcher_stage",
+  "download_complete",
+  "download_failed",
+  "download_cancelled",
+  "shortcut_install_state_changed",
+  "game_uninstalled",
+  "cloud_sync_down_complete",
+  "cloud_sync_down_failed",
+  "cloud_sync_up_complete",
+  "cloud_sync_up_failed",
+  "game_launched",
+  "game_stopped",
 ]);
 
 type Handler = (payload: Record<string, unknown>) => void;
