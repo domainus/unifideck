@@ -1507,6 +1507,11 @@
     "historyEmpty": "保存されたスナップショットはまだありません。",
     "restoreSnapshot": "復元",
     "historyRestored": "スナップショットを復元しました（ローカルバックアップ保存済み）。",
-    "historyRestoreFailed": "スナップショットの復元に失敗しました。"
+    "historyRestoreFailed": "スナップショットの復元に失敗しました。",
+    "filterNoSteamCloud": "Steam クラウド非対応のみ ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "Steam クラウド非対応",
+    "badgeHasSteamCloud": "Steam クラウド対応",
+    "metricsLabel": "同期ストレージ",
+    "metricsSummary": "{{size}} · {{snapshots}} スナップショット"
   }
 }

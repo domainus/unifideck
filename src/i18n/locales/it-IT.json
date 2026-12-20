@@ -1507,6 +1507,11 @@
     "historyEmpty": "Nessuna istantanea salvata finora.",
     "restoreSnapshot": "Ripristina",
     "historyRestored": "Istantanea ripristinata (backup locale salvato).",
-    "historyRestoreFailed": "Impossibile ripristinare l'istantanea."
+    "historyRestoreFailed": "Impossibile ripristinare l'istantanea.",
+    "filterNoSteamCloud": "Solo senza Steam Cloud ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "Senza Steam Cloud",
+    "badgeHasSteamCloud": "Con Steam Cloud",
+    "metricsLabel": "Archivio sincronizzazione",
+    "metricsSummary": "{{size}} · {{snapshots}} istantanee"
   }
 }

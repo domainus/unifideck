@@ -6,6 +6,7 @@ import contextlib
 import json
 import logging
 import re
+import struct
 from pathlib import Path
 from typing import Any
 
@@ -117,6 +118,151 @@ def _find_compatdata_pfx(app_id: str, preferred_lib: Path) -> Path | None:
         if pfx.is_dir():
             return pfx
     return None
+
+
+_APPINFO_MAGIC_V29 = 0x07564429
+_APPINFO_ENTRY_HEADER_BYTES = 60
+
+
+def _read_appinfo_strings(raw: bytes, str_off: int) -> list[str]:
+    if str_off <= 0 or str_off + 4 > len(raw):
+        return []
+    count = struct.unpack_from("<I", raw, str_off)[0]
+    pos = str_off + 4
+    strings: list[str] = []
+    for _ in range(count):
+        end = raw.find(b"\x00", pos)
+        if end < 0:
+            break
+        strings.append(raw[pos:end].decode("utf-8", "replace"))
+        pos = end + 1
+    return strings
+
+
+def _parse_bin_vdf(
+    buf: bytes, pos: int, end: int, strings: list[str],
+) -> tuple[dict[str, Any], int]:
+    out: dict[str, Any] = {}
+    while pos < end:
+        tag = buf[pos]
+        pos += 1
+        if tag == 0x08:
+            return out, pos
+        if pos + 4 > end:
+            return out, end
+        kidx = struct.unpack_from("<I", buf, pos)[0]
+        pos += 4
+        key = strings[kidx] if kidx < len(strings) else ""
+        val, pos = _read_bin_vdf_value(buf, pos, end, tag, strings)
+        if val is _BIN_VDF_STOP:
+            return out, end
+        out[key] = val
+    return out, pos
+
+
+_BIN_VDF_STOP = object()
+
+
+def _read_bin_vdf_value(
+    buf: bytes, pos: int, end: int, tag: int, strings: list[str],
+) -> tuple[Any, int]:
+    if tag == 0x00:
+        return _parse_bin_vdf(buf, pos, end, strings)
+    if tag == 0x01:
+        z = buf.find(b"\x00", pos, end)
+        if z < 0:
+            return _BIN_VDF_STOP, end
+        return buf[pos:z].decode("utf-8", "replace"), z + 1
+    if tag == 0x02 and pos + 4 <= end:
+        return struct.unpack_from("<i", buf, pos)[0], pos + 4
+    if tag == 0x03 and pos + 4 <= end:
+        return 0.0, pos + 4
+    if tag == 0x07 and pos + 8 <= end:
+        return 0, pos + 8
+    return _BIN_VDF_STOP, end
+
+
+def _ufs_has_cloud(ufs: Any) -> bool:
+    if not isinstance(ufs, dict) or not ufs:
+        return False
+    try:
+        if int(str(ufs.get("quota") or "0")) > 0:
+            return True
+    except ValueError:
+        pass
+    savefiles = ufs.get("savefiles")
+    return isinstance(savefiles, dict) and bool(savefiles)
+
+
+def _scan_appinfo_cloud_apps(
+    appinfo_path: Path, target_ids: set[int] | None,
+) -> set[str]:
+    try:
+        raw = appinfo_path.read_bytes()
+    except OSError:
+        return set()
+    if len(raw) < 16:
+        return set()
+    magic = struct.unpack_from("<I", raw, 0)[0]
+    if magic != _APPINFO_MAGIC_V29:
+        return set()
+    strings = _read_appinfo_strings(raw, struct.unpack_from("<Q", raw, 8)[0])
+    if not strings:
+        return set()
+    return _walk_appinfo_entries(raw, 16, strings, target_ids)
+
+
+def _walk_appinfo_entries(
+    raw: bytes, start: int, strings: list[str], target_ids: set[int] | None,
+) -> set[str]:
+    cloud_ids: set[str] = set()
+    pos = start
+    limit = len(raw)
+    while pos + 8 <= limit:
+        app_id, size = struct.unpack_from("<II", raw, pos)
+        pos += 8
+        if app_id == 0:
+            break
+        entry_end = pos + size
+        if entry_end > limit:
+            break
+        if target_ids is None or app_id in target_ids:
+            kv, _ = _parse_bin_vdf(raw, pos + _APPINFO_ENTRY_HEADER_BYTES, entry_end, strings)
+            appinfo = kv.get("appinfo", kv)
+            if isinstance(appinfo, dict) and _ufs_has_cloud(appinfo.get("ufs")):
+                cloud_ids.add(str(app_id))
+        pos = entry_end
+    return cloud_ids
+
+
+def _scan_remotecache_apps(root: Path) -> set[str]:
+    found: set[str] = set()
+    userdata = root / "userdata"
+    if not userdata.is_dir():
+        return found
+    with contextlib.suppress(OSError):
+        for cache_file in userdata.glob("*/*/remotecache.vdf"):
+            if cache_file.is_file() and cache_file.stat().st_size > 20:
+                aid = cache_file.parent.name
+                if aid.isdigit():
+                    found.add(aid)
+    return found
+
+
+def detect_steam_cloud_apps(
+    app_ids: list[str] | None = None,
+    steam_roots: list[Path] | None = None,
+) -> set[str]:
+    """Return Steam AppIDs that support Steam Cloud (via ``appinfo.vdf`` + ``remotecache.vdf``)."""
+    roots = steam_roots if steam_roots is not None else steam_library_roots()
+    target_ids = {int(a) for a in app_ids if str(a).isdigit()} if app_ids else None
+    cloud: set[str] = set()
+    for root in roots:
+        appinfo = root / "appcache" / "appinfo.vdf"
+        if appinfo.is_file():
+            cloud.update(_scan_appinfo_cloud_apps(appinfo, target_ids))
+        cloud.update(_scan_remotecache_apps(root))
+    return cloud
 
 
 def find_steam_compatdata_dir(app_id: str) -> Path | None:

@@ -1507,6 +1507,11 @@
     "historyEmpty": "Noch keine Schnappschüsse vorhanden.",
     "restoreSnapshot": "Wiederherstellen",
     "historyRestored": "Schnappschuss wiederhergestellt (lokales Backup gespeichert).",
-    "historyRestoreFailed": "Wiederherstellung fehlgeschlagen."
+    "historyRestoreFailed": "Wiederherstellung fehlgeschlagen.",
+    "filterNoSteamCloud": "Nur ohne Steam Cloud ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "Kein Steam Cloud",
+    "badgeHasSteamCloud": "Mit Steam Cloud",
+    "metricsLabel": "Sync-Speicher",
+    "metricsSummary": "{{size}} · {{snapshots}} Schnappschüsse"
   }
 }

@@ -1507,6 +1507,11 @@
     "historyEmpty": "尚無已儲存的快照。",
     "restoreSnapshot": "還原",
     "historyRestored": "快照已還原（已建立本機備份）。",
-    "historyRestoreFailed": "還原快照失敗。"
+    "historyRestoreFailed": "還原快照失敗。",
+    "filterNoSteamCloud": "僅顯示無 Steam 雲端存檔 ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "無 Steam 雲端存檔",
+    "badgeHasSteamCloud": "支援 Steam 雲端存檔",
+    "metricsLabel": "同步儲存空間",
+    "metricsSummary": "{{size}} · {{snapshots}} 個快照"
   }
 }

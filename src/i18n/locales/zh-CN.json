@@ -1507,6 +1507,11 @@
     "historyEmpty": "暂无已保存的快照。",
     "restoreSnapshot": "恢复",
     "historyRestored": "快照已恢复（已保存本地备份）。",
-    "historyRestoreFailed": "恢复快照失败。"
+    "historyRestoreFailed": "恢复快照失败。",
+    "filterNoSteamCloud": "仅显示无 Steam 云存档 ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "无 Steam 云存档",
+    "badgeHasSteamCloud": "支持 Steam 云存档",
+    "metricsLabel": "同步存储",
+    "metricsSummary": "{{size}} · {{snapshots}} 个快照"
   }
 }

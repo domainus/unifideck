@@ -165,6 +165,7 @@ class CloudSaveRPCMixin:
     async def list_iroh_steam_games(self) -> Any:
         """List installed native Steam games alongside their iroh tracking state."""
         from unifideck.services.cloud_save.iroh_steam_games import (
+            detect_steam_cloud_apps,
             discover_installed_steam_games,
             load_tracked_steam_games,
         )
@@ -174,6 +175,8 @@ class CloudSaveRPCMixin:
         def _collect() -> list[dict[str, Any]]:
             installed = discover_installed_steam_games()
             tracked = load_tracked_steam_games()
+            installed_ids = [str(g["app_id"]) for g in installed]
+            cloud_ids = detect_steam_cloud_apps(installed_ids)
             rows: list[dict[str, Any]] = []
             seen: set[str] = set()
             for game in installed:
@@ -188,6 +191,7 @@ class CloudSaveRPCMixin:
                     "title": str(game["title"]),
                     "installed": True,
                     "tracked": t_rec is not None,
+                    "has_steam_cloud": aid in cloud_ids,
                     "save_path": save_path or str((t_rec or {}).get("save_path") or ""),
                 })
             for aid, t_rec in tracked.items():
@@ -197,8 +201,16 @@ class CloudSaveRPCMixin:
                         "title": str(t_rec.get("title") or f"Steam App {aid}"),
                         "installed": False,
                         "tracked": True,
+                        "has_steam_cloud": aid in cloud_ids,
                         "save_path": str(t_rec.get("save_path") or ""),
                     })
+            rows.sort(
+                key=lambda r: (
+                    not bool(r["tracked"]),
+                    bool(r["has_steam_cloud"]),
+                    str(r["title"]).lower(),
+                ),
+            )
             return rows
 
         games = await asyncio.to_thread(_collect)

@@ -111,7 +111,7 @@ pub fn pack_save_dir(local_dir: &Path, include_globs: &[String]) -> Result<Packe
 
             hasher.update(rel_unix.as_bytes());
             hasher.update(b"\0");
-            hasher.update(&size.to_le_bytes());
+            hasher.update(size.to_le_bytes());
             total_bytes += size;
 
             // Stream through a 64 KiB buffer for hashing without double-statting.

@@ -1507,6 +1507,11 @@
     "historyEmpty": "Aucun instantané enregistré pour le moment.",
     "restoreSnapshot": "Restaurer",
     "historyRestored": "Instantané restauré (sauvegarde locale créée).",
-    "historyRestoreFailed": "Échec de la restauration de l'instantané."
+    "historyRestoreFailed": "Échec de la restauration de l'instantané.",
+    "filterNoSteamCloud": "Sans Steam Cloud uniquement ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "Sans Steam Cloud",
+    "badgeHasSteamCloud": "Avec Steam Cloud",
+    "metricsLabel": "Stockage de synchronisation",
+    "metricsSummary": "{{size}} · {{snapshots}} instantanés"
   }
 }

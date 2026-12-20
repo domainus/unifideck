@@ -37,6 +37,11 @@ _ALLOWED_DOWNLOAD_HOSTS: frozenset[str] = frozenset(
 _USER_AGENT = "Unifideck-Millennium-Updater/1.0"
 _CHUNK_BYTES = 131_072
 _ELF_MAGIC = b"\x7fELF"
+_MACHO_MAGICS: frozenset[bytes] = frozenset(
+    {b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe"},
+)
+_DARWIN_IROH_ASSET = "unifideck-iroh-darwin-arm64"
+_SHA256SUMS_ASSET = "SHA256SUMS.txt"
 
 
 def is_millennium_install(app_dir: Path) -> bool:
@@ -94,6 +99,83 @@ def _is_elf_binary(path: Path) -> bool:
         with path.open("rb") as fh:
             return fh.read(4) == _ELF_MAGIC
     except OSError:
+        return False
+
+
+def _is_macho_binary(path: Path) -> bool:
+    try:
+        with path.open("rb") as fh:
+            return fh.read(4) in _MACHO_MAGICS
+    except OSError:
+        return False
+
+
+def parse_sha256sums(text: str) -> dict[str, str]:
+    """Parse ``sha256sum`` output lines into ``{filename: sha256_hex}``."""
+    out: dict[str, str] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 1)
+        if len(parts) != 2:
+            continue
+        digest, name = parts[0].lower(), parts[1].lstrip("*").strip()
+        if len(digest) == 64 and name:
+            out[Path(name).name] = digest
+    return out
+
+
+def _sibling_asset_url(asset_url: str, filename: str) -> str:
+    base = asset_url.rsplit("/", 1)[0]
+    return validate_asset_url(f"{base}/{filename}")
+
+
+async def _fetch_release_sha256sums(
+    asset_url: str,
+    ssl_ctx: ssl.SSLContext,
+) -> dict[str, str]:
+    """Best-effort fetch of sibling ``SHA256SUMS.txt`` from the same release."""
+    try:
+        sums_url = _sibling_asset_url(asset_url, _SHA256SUMS_ASSET)
+    except ValueError:
+        return {}
+    timeout = aiohttp.ClientTimeout(total=30, sock_read=15)
+    try:
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.get(
+                sums_url, headers={"User-Agent": _USER_AGENT}, ssl=ssl_ctx,
+            ) as resp:
+                if resp.status != 200:
+                    return {}
+                return parse_sha256sums(await resp.text())
+    except Exception as exc:
+        logger.debug("[Updater] SHA256SUMS.txt unavailable: %s", exc)
+        return {}
+
+
+async def _update_darwin_iroh_binary(
+    asset_url: str,
+    app_dir: Path,
+    ssl_ctx: ssl.SSLContext,
+    sums: dict[str, str],
+    tmp_dir: Path,
+) -> bool:
+    """Download & verify native macOS arm64 ``unifideck-iroh`` when on Apple Silicon."""
+    if platform.system() != "Darwin" or platform.machine().lower() not in {"arm64", "aarch64"}:
+        return False
+    try:
+        iroh_url = _sibling_asset_url(asset_url, _DARWIN_IROH_ASSET)
+        expected = sums.get(_DARWIN_IROH_ASSET, "")
+        dl_path = tmp_dir / _DARWIN_IROH_ASSET
+        await _download_release_zip(iroh_url, dl_path, ssl_ctx, expected_sha256=expected)
+        if not _is_macho_binary(dl_path):
+            raise ValueError("Downloaded macOS unifideck-iroh is not a Mach-O binary")
+        _copy_if_present(dl_path, app_dir / "bin" / "unifideck-iroh", executable=True)
+        logger.info("[Updater] updated native macOS arm64 unifideck-iroh binary")
+        return True
+    except Exception as exc:
+        logger.warning("[Updater] macOS unifideck-iroh binary update skipped: %s", exc)
         return False
 
 
@@ -240,6 +322,35 @@ async def _download_release_zip(
     return digest
 
 
+async def _stage_and_apply_release(
+    *,
+    safe_url: str,
+    app_dir: Path,
+    ssl_ctx: ssl.SSLContext,
+    expected_sha256: str,
+    millennium_plugin_dir: Path | None,
+) -> tuple[dict[str, Any], str]:
+    with tempfile.TemporaryDirectory(prefix="unifideck-update-") as tmp_str:
+        tmp_dir = Path(tmp_str)
+        sums = await _fetch_release_sha256sums(safe_url, ssl_ctx)
+        zip_name = Path(urlparse(safe_url).path).name
+        want_sha = expected_sha256.strip() or sums.get(zip_name, "")
+        zip_path = tmp_dir / "release.zip"
+        digest = await _download_release_zip(
+            safe_url, zip_path, ssl_ctx, expected_sha256=want_sha,
+        )
+        extracted = await asyncio.to_thread(
+            _safe_extract_zip, zip_path, tmp_dir / "extract",
+        )
+        result = await asyncio.to_thread(
+            apply_extracted_update, extracted, app_dir, millennium_plugin_dir,
+        )
+        result["updated_darwin_iroh"] = await _update_darwin_iroh_binary(
+            safe_url, app_dir, ssl_ctx, sums, tmp_dir,
+        )
+        return result, digest
+
+
 async def install_millennium_release(
     *,
     asset_url: str,
@@ -256,19 +367,13 @@ async def install_millennium_release(
             "Self-install RPC is only available for Millennium daemon installs",
         )
 
-    with tempfile.TemporaryDirectory(prefix="unifideck-update-") as tmp_str:
-        tmp_dir = Path(tmp_str)
-        zip_path = tmp_dir / "release.zip"
-        digest = await _download_release_zip(
-            safe_url, zip_path, ssl_ctx, expected_sha256=expected_sha256,
-        )
-        extracted = await asyncio.to_thread(
-            _safe_extract_zip, zip_path, tmp_dir / "extract",
-        )
-        result = await asyncio.to_thread(
-            apply_extracted_update, extracted, app_dir, millennium_plugin_dir,
-        )
-
+    result, digest = await _stage_and_apply_release(
+        safe_url=safe_url,
+        app_dir=app_dir,
+        ssl_ctx=ssl_ctx,
+        expected_sha256=expected_sha256,
+        millennium_plugin_dir=millennium_plugin_dir,
+    )
     restarted = schedule_daemon_restart() if restart else False
     result["sha256"] = digest
     result["restart_scheduled"] = restarted

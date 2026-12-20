@@ -1507,6 +1507,11 @@
     "historyEmpty": "Henüz kayıtlı anlık görüntü yok.",
     "restoreSnapshot": "Geri Yükle",
     "historyRestored": "Anlık görüntü geri yüklendi (yerel yedek alındı).",
-    "historyRestoreFailed": "Anlık görüntü geri yüklenemedi."
+    "historyRestoreFailed": "Anlık görüntü geri yüklenemedi.",
+    "filterNoSteamCloud": "Yalnızca Steam Cloud olmayanlar ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "Steam Cloud yok",
+    "badgeHasSteamCloud": "Steam Cloud destekli",
+    "metricsLabel": "Eşitleme Depolaması",
+    "metricsSummary": "{{size}} · {{snapshots}} anlık görüntü"
   }
 }

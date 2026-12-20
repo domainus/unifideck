@@ -229,11 +229,15 @@ class _StatusMixin:
                 # ONLY what the real cloud reported — never backfill from the
                 # local mirror (a stale/wrong size is worse than no size). 0
                 # means "unknown" and the UI omits that field.
-                status["remote_snapshot"] = {
+                remote_snap: dict[str, Any] = {
                     "timestamp": ts,
                     "file_count": int(cloud_info.get("file_count") or 0),
                     "total_bytes": int(cloud_info.get("total_bytes") or 0),
                 }
+                device_id = str(cloud_info.get("device_id") or "").strip()
+                if device_id:
+                    remote_snap["device_id"] = device_id
+                status["remote_snapshot"] = remote_snap
                 status["last_sync_ts"] = ts
         elif remote and remote.get("file_count"):
             status["remote_snapshot"] = remote

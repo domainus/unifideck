@@ -19,6 +19,15 @@ import {
 import { IrohSteamGamesModal } from "../modals/IrohSteamGamesModal";
 import { IrohTicketModal } from "../modals/IrohTicketModal";
 import { PanelSection, PanelSectionRow } from "../shared/QamSection";
+import { formatBytes, formatTimestamp } from "../../utils/format";
+
+export interface IrohMetricsSummary {
+  total_save_bytes: number;
+  total_archive_bytes: number;
+  total_history_snapshots: number;
+  last_sync_ts: number;
+  devices: string[];
+}
 
 export interface IrohSyncStatus {
   available: boolean;
@@ -32,6 +41,7 @@ export interface IrohSyncStatus {
   peers_connected: number;
   peer_ids: string[];
   saved_games_count: number;
+  metrics?: IrohMetricsSummary | null;
 }
 
 interface IrohActionResult {
@@ -277,6 +287,31 @@ export const IrohSyncSection: FC = () => {
               <Field
                 label={t("irohSync.nodeIdLabel")}
                 description={status.node_id.slice(0, 16)}
+                bottomSeparator="none"
+              />
+            </PanelSectionRow>
+          )}
+          {status.paired && status.metrics && (
+            <PanelSectionRow>
+              <Field
+                label={t("irohSync.metricsLabel")}
+                description={[
+                  t("irohSync.metricsSummary", {
+                    size: formatBytes(
+                      status.metrics.total_archive_bytes ||
+                        status.metrics.total_save_bytes,
+                    ),
+                    snapshots: status.metrics.total_history_snapshots,
+                  }),
+                  status.metrics.devices.length > 0
+                    ? status.metrics.devices.join(", ")
+                    : null,
+                  status.metrics.last_sync_ts > 0
+                    ? formatTimestamp(status.metrics.last_sync_ts)
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
                 bottomSeparator="none"
               />
             </PanelSectionRow>

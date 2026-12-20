@@ -1507,6 +1507,11 @@
     "historyEmpty": "Nog geen opgeslagen momentopnamen.",
     "restoreSnapshot": "Herstellen",
     "historyRestored": "Momentopname hersteld (lokale back-up opgeslagen).",
-    "historyRestoreFailed": "Herstellen van momentopname mislukt."
+    "historyRestoreFailed": "Herstellen van momentopname mislukt.",
+    "filterNoSteamCloud": "Alleen zonder Steam Cloud ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "Geen Steam Cloud",
+    "badgeHasSteamCloud": "Met Steam Cloud",
+    "metricsLabel": "Sync-opslag",
+    "metricsSummary": "{{size}} · {{snapshots}} momentopnamen"
   }
 }

@@ -24,6 +24,7 @@ export interface SaveSnapshot {
   timestamp: number;
   file_count: number;
   total_bytes: number;
+  device_id?: string;
 }
 
 export interface CloudSaveStatus {

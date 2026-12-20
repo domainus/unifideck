@@ -1507,6 +1507,11 @@
     "historyEmpty": "Brak zapisanych migawek.",
     "restoreSnapshot": "Przywróć",
     "historyRestored": "Migawka przywrócona (zapisano lokalną kopię).",
-    "historyRestoreFailed": "Nie udało się przywrócić migawki."
+    "historyRestoreFailed": "Nie udało się przywrócić migawki.",
+    "filterNoSteamCloud": "Tylko bez Steam Cloud ({{count}}/{{total}})",
+    "badgeNoSteamCloud": "Brak Steam Cloud",
+    "badgeHasSteamCloud": "Obsługuje Steam Cloud",
+    "metricsLabel": "Pamięć synchronizacji",
+    "metricsSummary": "{{size}} · {{snapshots}} migawek"
   }
 }

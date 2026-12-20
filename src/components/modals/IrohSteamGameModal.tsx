@@ -438,7 +438,12 @@ export const IrohSteamGameModal: FC<SteamGameModalProps> = ({
               </div>
               <div style={rowStyle}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <FaCloud size={15} /> <span>{t("irohSync.peerCopy")}</span>
+                  <FaCloud size={15} />{" "}
+                  <span>
+                    {remote?.device_id
+                      ? `${t("irohSync.peerCopy")} · ${remote.device_id}`
+                      : t("irohSync.peerCopy")}
+                  </span>
                 </div>
                 <span style={{ fontSize: 12, color: UI.subtle }}>
                   {remote
