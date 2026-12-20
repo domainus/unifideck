@@ -480,9 +480,30 @@ export const GamepadButton = new Proxy(
   },
 );
 
-export function showModal(...args: unknown[]): unknown {
+function resolveDesktopModalWindow(): Window {
+  const win = window as unknown as {
+    PLUGIN_LIST?: { core?: { mainWindow?: Window } };
+  };
+  return win.PLUGIN_LIST?.core?.mainWindow ?? window;
+}
+
+/**
+ * Desktop-safe `showModal` wrapper for Millennium v3.
+ *
+ * Millennium's `showModal(content, parentWindow, options)` calls `findSP()`
+ * when `parentWindow` is omitted, which looks up GamepadUI's `"root_1_"`
+ * navigation tree and crashes in Desktop Steam with
+ * `TypeError: Cannot read properties of undefined (reading 'Root')`.
+ * Defaulting `parentWindow` to Steam's main Desktop window prevents the crash
+ * across every modal (store credentials, Iroh pairing, options, file picker).
+ */
+export function showModal(
+  content: unknown,
+  parentWindow?: unknown,
+  ...rest: unknown[]
+): unknown {
   const fn = api().showModal as ((...a: unknown[]) => unknown) | undefined;
-  return fn?.(...args);
+  return fn?.(content, parentWindow ?? resolveDesktopModalWindow(), ...rest);
 }
 
 export function showContextMenu(...args: unknown[]): unknown {

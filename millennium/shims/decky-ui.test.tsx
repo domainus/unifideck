@@ -15,7 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Dropdown, Field, Focusable, Toggle, ToggleField } from "./decky-ui";
+import { Dropdown, Field, Focusable, showModal, Toggle, ToggleField } from "./decky-ui";
 import { definePlugin, MILLENNIUM_THEME_COMPAT_CSS } from "./decky-api";
 
 type ForwardRefComponent = {
@@ -208,6 +208,34 @@ describe("Millennium @decky/ui shims", () => {
       expect(src, `${file} must avoid RTL-unsafe textAlign: "left"`).not.toMatch(
         /textAlign:\s*["']left["']/,
       );
+      expect(
+        src,
+        `${file} must call Desktop-safe showModal from ./decky-ui, not raw api.showModal`,
+      ).not.toMatch(/\bapi\.showModal\s*\(/);
     }
+  });
+
+  it("showModal always passes a Desktop parentWindow to prevent Millennium findSP() .Root crashes", () => {
+    const mockShowModal = vi.fn(() => ({ Close: vi.fn() }));
+    const fakeMainWin = { name: "steam-main-window" };
+    (
+      g.window as unknown as {
+        MILLENNIUM_API?: Record<string, unknown>;
+        PLUGIN_LIST?: { core?: { mainWindow?: unknown } };
+      }
+    ).MILLENNIUM_API = { showModal: mockShowModal };
+    (
+      g.window as unknown as {
+        PLUGIN_LIST?: { core?: { mainWindow?: unknown } };
+      }
+    ).PLUGIN_LIST = { core: { mainWindow: fakeMainWin } };
+
+    showModal("modal-node");
+    expect(mockShowModal).toHaveBeenCalledWith("modal-node", fakeMainWin);
+
+    mockShowModal.mockClear();
+    delete (g.window as unknown as { PLUGIN_LIST?: unknown }).PLUGIN_LIST;
+    showModal("modal-node-2");
+    expect(mockShowModal).toHaveBeenCalledWith("modal-node-2", g.window);
   });
 });

@@ -11,6 +11,7 @@ from typing import Any
 import aiohttp
 import pytest
 
+import millennium.daemon as daemon
 from millennium.daemon import (
     UnifideckDaemonServer,
     _discover_rpc_methods,
@@ -155,7 +156,73 @@ async def test_daemon_server_rpc_auth_cors_and_cleanup(tmp_path: Path) -> None:
                 assert resp.status == 200
                 fs_data = await resp.json()
                 assert any(e["name"] == "sample.exe" for e in fs_data["entries"])
+
+            # /auth/launch rejects unauthenticated requests
+            async with session.post(
+                f"{info['url']}/auth/launch",
+                json={"store": "dlsite", "action": "auth"},
+            ) as resp:
+                assert resp.status == 401
+
+            # /auth/launch rejects missing store
+            async with session.post(
+                f"{info['url']}/auth/launch",
+                headers=headers,
+                json={"action": "auth"},
+            ) as resp:
+                assert resp.status == 400
     finally:
         await server.stop()
 
     assert not (tmp_path / "daemon.json").exists()
+
+
+def test_launch_desktop_auth_browser_uses_shared_browser(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Direct Desktop browser launch reads the URL file and spawns auth/storefront."""
+    launched: list[tuple[str, str]] = []
+
+    class _FakeBrowser:
+        is_installed = True
+
+        def launch_auth(self, url: str) -> bool:
+            launched.append(("auth", url))
+            return True
+
+        def launch_storefront(self, url: str) -> bool:
+            launched.append(("storefront", url))
+            return True
+
+    class _FakeMs:
+        _edge = _FakeBrowser()
+
+    class _FakeRegistry:
+        def get(self, name: str) -> object | None:
+            return _FakeMs() if name == "microsoft" else None
+
+    class _Plugin:
+        registry = _FakeRegistry()
+
+    monkeypatch.setattr(
+        daemon,
+        "_read_desktop_launch_url",
+        lambda store, action: f"https://example.test/{store}/{action}",
+    )
+
+    assert daemon._launch_desktop_auth_browser(_Plugin(), "dlsite", "auth") == {
+        "success": True,
+    }
+    assert daemon._launch_desktop_auth_browser(_Plugin(), "gog", "storefront") == {
+        "success": True,
+    }
+    assert launched == [
+        ("auth", "https://example.test/dlsite/auth"),
+        ("storefront", "https://example.test/gog/storefront"),
+    ]
+
+    _FakeBrowser.is_installed = False
+    assert daemon._launch_desktop_auth_browser(_Plugin(), "dlsite", "auth") == {
+        "success": False,
+        "error": "edge_not_installed",
+    }

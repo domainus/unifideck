@@ -12,7 +12,11 @@
  *   - `openFilePicker` renders a native-styled modal backed by `/fs/list`.
  */
 import React, { useEffect, useState } from "react";
-import { DialogButton, Focusable } from "./decky-ui";
+import {
+  DialogButton,
+  Focusable,
+  showModal as safeShowModal,
+} from "./decky-ui";
 
 const PLUGIN_NAME = "unifideck";
 const UI_MODE_GAMEPAD = 4;
@@ -103,8 +107,8 @@ async function resolveDaemonInfo(forceRefresh = false): Promise<DaemonInfo> {
 }
 
 async function postDaemon(
-  endpoint: "/rpc" | "/fs/list",
-  luaMethod: "rpc_call" | "fs_list",
+  endpoint: "/rpc" | "/fs/list" | "/auth/launch",
+  luaMethod: "rpc_call" | "fs_list" | "auth_launch",
   payload: Record<string, unknown>,
 ): Promise<unknown> {
   const serialized = JSON.stringify(payload);
@@ -236,6 +240,7 @@ export function definePlugin(
 ): () => Promise<DeckyPluginReturn> {
   return async () => {
     installMillenniumUpdaterBridge();
+    installMillenniumAuthLaunchBridge();
     const result = await fn();
     return {
       ...result,
@@ -249,6 +254,28 @@ export function definePlugin(
           {result.content}
         </div>
       ),
+    };
+  };
+}
+
+function installMillenniumAuthLaunchBridge(): void {
+  const win = window as unknown as {
+    __UNIFIDECK_MILLENNIUM_AUTH_LAUNCH__?: (
+      store: string,
+      action: string,
+    ) => Promise<{ success?: boolean; error?: string }>;
+  };
+  win.__UNIFIDECK_MILLENNIUM_AUTH_LAUNCH__ = async (
+    store: string,
+    action: string,
+  ) => {
+    const raw = await postDaemon("/auth/launch", "auth_launch", {
+      store,
+      action,
+    });
+    return (raw ?? { success: false, error: "Empty auth launch response" }) as {
+      success?: boolean;
+      error?: string;
     };
   };
 }
@@ -610,13 +637,12 @@ export function openFilePicker(
   showHidden = false,
   allowAllFiles = true,
 ): Promise<FilePickerRes> {
-  const showModal = getMillenniumApi().showModal;
-  if (!showModal) {
+  if (!getMillenniumApi().showModal) {
     return Promise.reject(new Error("Modal API unavailable"));
   }
   return new Promise<FilePickerRes>((resolve, reject) => {
     let settled = false;
-    const handle = showModal(
+    const handle = safeShowModal(
       <MillenniumFilePickerModal
         selectionType={selectionType}
         startPath={startPath}
@@ -638,6 +664,6 @@ export function openFilePicker(
           reject(new Error("File picker cancelled"));
         }}
       />,
-    );
+    ) as { Close?: () => void } | undefined;
   });
 }

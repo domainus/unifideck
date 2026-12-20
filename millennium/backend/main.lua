@@ -125,6 +125,11 @@ function fs_list(payload_json)
     return forward_post("/fs/list", payload_json, 30)
 end
 
+--- Launch a Desktop auth/storefront browser window directly via the daemon.
+function auth_launch(payload_json)
+    return forward_post("/auth/launch", payload_json, 30)
+end
+
 --- Health-check the local Python daemon.
 function health_check()
     local info, err = load_daemon_info(true)

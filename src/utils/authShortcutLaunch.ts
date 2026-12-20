@@ -247,6 +247,28 @@ export async function launchAuthViaShortcut(
   action: ShortcutAction = "auth",
 ): Promise<AuthShortcutLaunchResult> {
   const tag = logTag(config);
+  const directLaunch = (
+    window as unknown as {
+      __UNIFIDECK_MILLENNIUM_AUTH_LAUNCH__?: (
+        store: string,
+        act: ShortcutAction,
+      ) => Promise<{ success?: boolean; error?: string }>;
+    }
+  ).__UNIFIDECK_MILLENNIUM_AUTH_LAUNCH__;
+  if (directLaunch) {
+    console.log(
+      `${tag} Launching Desktop ${action} browser via Millennium daemon`,
+    );
+    const res = await directLaunch(config.store, action);
+    if (res?.success) {
+      return { success: true };
+    }
+    return {
+      success: false,
+      error:
+        res?.error || `${config.store} desktop auth browser failed to launch`,
+    };
+  }
   const { appName, idPrefix } = nameAndPrefix(config, action);
   console.log(`${tag} Starting ${action} shortcut launch flow`);
   const raw = await call<[], unknown>(config.contextRpcMethod);
