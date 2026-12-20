@@ -10,10 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@decky/api", () => ({ call: vi.fn() }));
 
 import { call } from "@decky/api";
-import {
-  resetShortcutIconSyncState,
-  syncShortcutIcons,
-} from "./shortcut-icon-sync";
+import { resetShortcutIconSyncState, syncShortcutIcons } from "./shortcut-icon-sync";
 
 const callMock = vi.mocked(call);
 const NON_STEAM = 1073741824;

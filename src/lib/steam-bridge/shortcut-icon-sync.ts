@@ -49,7 +49,9 @@ const appliedIconByAppId = new Map<number, string>();
 let inFlight: Promise<ShortcutIconSyncResult> | null = null;
 
 function getAppStore(): IconSyncAppStore | null {
-  return (window as unknown as { appStore?: IconSyncAppStore }).appStore ?? null;
+  return (
+    (window as unknown as { appStore?: IconSyncAppStore }).appStore ?? null
+  );
 }
 
 function getAppsApi(): IconSyncAppsApi | null {
@@ -79,7 +81,11 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
       route: rpcRoutes.getShortcutIcons,
       throwing: false,
     });
-    if (unwrapped && typeof unwrapped === "object" && !Array.isArray(unwrapped)) {
+    if (
+      unwrapped &&
+      typeof unwrapped === "object" &&
+      !Array.isArray(unwrapped)
+    ) {
       icons = unwrapped as Record<string, string>;
     }
   } catch {
@@ -89,7 +95,8 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
     return { applied: 0, attempted: 0, supported: true };
   }
 
-  const pending: Array<{ appId: number; unsignedId: number; path: string }> = [];
+  const pending: Array<{ appId: number; unsignedId: number; path: string }> =
+    [];
   for (const ov of appMap.values()) {
     if (!ov || ov.app_type !== NON_STEAM_APP_TYPE) continue;
     const unsignedId = toUnsignedAppId(ov.appid);
@@ -124,7 +131,9 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
   }
 
   if (applied > 0) {
-    console.log(`[Unifideck] Applied live shortcut icons for ${applied} shortcuts`);
+    console.log(
+      `[Unifideck] Applied live shortcut icons for ${applied} shortcuts`,
+    );
   }
   return { applied, attempted: pending.length, supported: true };
 }
