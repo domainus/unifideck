@@ -129,6 +129,42 @@ def _should_retry_status(status: int, attempt: int, max_retries: int) -> bool:
     return attempt < max_retries and (status == HTTP_TOO_MANY or status in HTTP_RETRYABLE_5XX)
 
 
+def _retry_delay_for_status(
+    status: int,
+    retry_after: str | None,
+    attempt: int,
+    max_retries: int,
+    log_tag: str,
+) -> float | None:
+    """Log non-200 status and return backoff delay if retryable, else None."""
+    if status in HTTP_AUTH_FAIL:
+        logger.warning("%s → HTTP %d (API key rejected)", log_tag, status)
+        return None
+    if not _should_retry_status(status, attempt, max_retries):
+        level = logging.WARNING if status == HTTP_TOO_MANY or status >= 500 else logging.DEBUG
+        logger.log(level, "%s → HTTP %d", log_tag, status)
+        return None
+    return _compute_backoff(status, retry_after, attempt)
+
+
+def _retry_delay_for_error(
+    exc: Exception,
+    attempt: int,
+    max_retries: int,
+    log_tag: str,
+) -> float | None:
+    """Log transport error and return backoff delay if retryable, else None."""
+    if attempt >= min(2, max_retries):
+        logger.warning("%s failed: %s: %s", log_tag, type(exc).__name__, exc)
+        return None
+    delay = _compute_backoff(0, None, attempt)
+    logger.debug(
+        "%s transient error (%s), retry %d in %.1fs",
+        log_tag, type(exc).__name__, attempt + 1, delay,
+    )
+    return delay
+
+
 async def sgdb_get_json(
     session: aiohttp.ClientSession,
     url: str,
@@ -157,28 +193,19 @@ async def sgdb_get_json(
                 session, url, headers, params, timeout, gate,
             )
         except (TimeoutError, aiohttp.ClientError, OSError, ValueError) as exc:
-            if attempt >= min(2, max_retries):
-                logger.warning("%s failed: %s: %s", log_tag, type(exc).__name__, exc)
+            delay = _retry_delay_for_error(exc, attempt, max_retries, log_tag)
+            if delay is None:
                 return None
-            delay = _compute_backoff(0, None, attempt)
-            logger.debug(
-                "%s transient error (%s), retry %d in %.1fs",
-                log_tag, type(exc).__name__, attempt + 1, delay,
-            )
             await asyncio.sleep(delay)
             continue
 
         if status == HTTP_OK:
             return payload
-        if status in HTTP_AUTH_FAIL:
-            logger.warning("%s → HTTP %d (API key rejected)", log_tag, status)
-            return None
-        if not _should_retry_status(status, attempt, max_retries):
-            level = logging.WARNING if status == HTTP_TOO_MANY or status >= 500 else logging.DEBUG
-            logger.log(level, "%s → HTTP %d", log_tag, status)
+
+        delay = _retry_delay_for_status(status, retry_after, attempt, max_retries, log_tag)
+        if delay is None:
             return None
 
-        delay = _compute_backoff(status, retry_after, attempt)
         gate.trip(delay)
         logger.warning(
             "%s rate-limited/throttled (HTTP %d); backing off %.1fs (retry %d/%d)",
