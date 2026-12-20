@@ -37,12 +37,31 @@ def _settings_path() -> Path:
     return iroh_data_dir() / "settings.json"
 
 
+def _pair_state_path() -> Path:
+    return iroh_data_dir() / "pair_state.json"
+
+
 def _default_device_id() -> str:
     return socket.gethostname() or "unifideck"
 
 
 def load_iroh_settings(config: Any = None) -> dict[str, Any]:
-    """Read persisted iroh sync settings (works both in plugin and launcher)."""
+    """Read persisted iroh sync settings (works both in plugin and launcher).
+
+    Precedence (lowest → highest):
+      1. Hardcoded fallback defaults.
+      2. ``config`` (``defaults/config.json`` + user overrides) as fallback when
+         ``settings.json`` has not recorded a value yet. Reading ``config``
+         before ``settings.json`` prevents shipped ``defaults/config.json``
+         (``cloud.iroh_enabled: false``) from clobbering a paired device's
+         persisted ``settings.json`` across plugin updates.
+      3. ``$XDG_DATA_HOME/unifideck/iroh/settings.json`` (authoritative state
+         written by ``save_iroh_settings``).
+      4. ``$XDG_DATA_HOME/unifideck/iroh/pair_state.json`` recovery: if the
+         daemon holds a persisted ``doc_id`` while ``settings.json`` lacks it
+         (e.g. after web pairing or if ``settings.json`` was absent), hydrate
+         ``paired=True`` and ``doc_id`` from ``pair_state.json``.
+    """
     defaults: dict[str, Any] = {
         "enabled": False,
         "scope": "all",
@@ -50,12 +69,6 @@ def load_iroh_settings(config: Any = None) -> dict[str, Any]:
         "doc_id": "",
         "device_id": _default_device_id(),
     }
-    path = _settings_path()
-    if path.is_file():
-        with contextlib.suppress(OSError, ValueError):
-            raw = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(raw, dict):
-                defaults.update(raw)
     if config is not None:
         cfg_enabled = config.get("cloud.iroh_enabled", None)
         if isinstance(cfg_enabled, bool):
@@ -63,6 +76,29 @@ def load_iroh_settings(config: Any = None) -> dict[str, Any]:
         cfg_scope = config.get("cloud.iroh_scope", None)
         if cfg_scope in _VALID_SCOPES:
             defaults["scope"] = cfg_scope
+    path = _settings_path()
+    has_settings_file = False
+    if path.is_file():
+        with contextlib.suppress(OSError, ValueError):
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                defaults.update(raw)
+                has_settings_file = True
+    if not defaults.get("paired") or not defaults.get("doc_id"):
+        pair_path = _pair_state_path()
+        if pair_path.is_file():
+            with contextlib.suppress(OSError, ValueError):
+                pair_raw = json.loads(pair_path.read_text(encoding="utf-8"))
+                doc_id = (
+                    str(pair_raw.get("doc_id") or "").strip()
+                    if isinstance(pair_raw, dict)
+                    else ""
+                )
+                if doc_id:
+                    defaults["paired"] = True
+                    defaults["doc_id"] = doc_id
+                    if not has_settings_file:
+                        defaults["enabled"] = True
     if defaults.get("scope") not in _VALID_SCOPES:
         defaults["scope"] = "all"
     return defaults
@@ -267,11 +303,15 @@ class IrohClient:
                     "peer_ids": list(live.get("peer_ids") or []),
                     "saved_games_count": int(live.get("saved_games_count") or 0),
                 })
-                if bool(st.get("paired")) != out["paired"]:
-                    save_iroh_settings(
-                        {"paired": out["paired"], "doc_id": out["doc_id"]},
-                        self._config,
-                    )
+                if bool(st.get("paired")) != out["paired"] or str(st.get("doc_id") or "") != out["doc_id"]:
+                    updates: dict[str, Any] = {
+                        "paired": out["paired"],
+                        "doc_id": out["doc_id"],
+                    }
+                    if out["paired"] and not bool(st.get("paired")):
+                        updates["enabled"] = True
+                        out["enabled"] = True
+                    save_iroh_settings(updates, self._config)
             except Exception as exc:
                 logger.debug("%s status probe failed: %s", _LOG_PREFIX, exc)
         return out
