@@ -57,6 +57,12 @@ export function patchSlot<F extends AnyFn>(
  * Replace a prototype accessor's getter. `makeGetter` receives the original
  * getter. The original descriptor is stashed on the prototype so a reload
  * restores the real one, not a previous instance's wrapper.
+ *
+ * Prototype-level reads (e.g. another plugin inspecting `cls.prototype[key]` or
+ * a subclass's `Sub.prototype[key]`) bypass `makeGetter` and run `original.get`
+ * against a throwaway `Object.create(proto)` shim, so inspecting a prototype
+ * never overwrites the prototype accessor with a data property bound to the
+ * prototype itself.
  */
 export function patchGetter(
   proto: object,
@@ -73,7 +79,20 @@ export function patchGetter(
   if (!original?.get || !original.configurable) {
     throw new Error(`${key} is not a configurable accessor`);
   }
-  const getter = makeGetter(original.get);
+  const originalGet = original.get;
+  const instanceGet = makeGetter(originalGet);
+  const getter = function (this: unknown) {
+    if (
+      this == null ||
+      typeof this !== "object" ||
+      this === proto ||
+      (this as { constructor?: { prototype?: unknown } }).constructor
+        ?.prototype === this
+    ) {
+      return originalGet.call(Object.create(proto));
+    }
+    return instanceGet.call(this);
+  };
   Object.defineProperty(p, stash, {
     value: original,
     configurable: true,
