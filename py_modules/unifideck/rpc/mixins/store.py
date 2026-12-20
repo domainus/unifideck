@@ -202,12 +202,22 @@ class StoreRPCMixin:
         """Return the static metadata (id, name, icon) for every store.
 
         Synchronous on the registry side — pulled from the
-        bundled store descriptors at registration time.
+        bundled store descriptors at registration time. When iroh peer
+        save sync is active, every store advertises cloud-save support.
 
         Returns:
             List of store-info dicts.
         """
-        return self.registry.get_store_infos()
+        infos = self.registry.get_store_infos()
+        cloudsave = getattr(getattr(self, "services", None), "cloudsave", None)
+        iroh_active = bool(
+            cloudsave is not None
+            and hasattr(cloudsave, "iroh_client")
+            and cloudsave.iroh_client().is_active()
+        )
+        if not iroh_active:
+            return infos
+        return [{**info, "supports_cloud_saves": True} for info in infos]
 
     async def prepare_store_web_session(self, store_id: str) -> Any:
         """Give the browser a signed-in session for ``store_id``, if it can.

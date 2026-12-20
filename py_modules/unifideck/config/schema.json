@@ -313,6 +313,15 @@
           "type": "boolean",
           "description": "Automatically upload local saves when a game stops. Default true. An automatic upload never overwrites a cloud copy that changed since this device's last sync; it raises the save-conflict dialog instead."
         },
+        "iroh_enabled": {
+          "type": "boolean",
+          "description": "Enable peer-to-peer save synchronization via unifideck-iroh."
+        },
+        "iroh_scope": {
+          "type": "string",
+          "enum": ["all", "fallback"],
+          "description": "Whether iroh sync handles all stores ('all') or only stores/games without vendor cloud saves ('fallback')."
+        },
         "tolerance_seconds": {
           "$ref": "#/$defs/positiveInt"
         },

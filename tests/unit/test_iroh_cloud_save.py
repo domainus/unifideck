@@ -1,0 +1,205 @@
+"""Unit tests for iroh P2P save sync (client, save paths, strategy, service)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from unifideck.event_bus.event_bus import EventBus
+from unifideck.services.cloud_save.iroh_client import (
+    IrohClient,
+    load_iroh_settings,
+    save_iroh_settings,
+)
+from unifideck.services.cloud_save.iroh_save_paths import (
+    RGSS_SAVE_GLOBS,
+    resolve_iroh_save_target,
+)
+from unifideck.services.cloud_save.iroh_strategy import IrohCloudSaveStrategy
+from unifideck.services.cloud_save.safety import SaveConflictError
+from unifideck.services.cloud_save.service import CloudSaveService
+from unifideck.services.shortcut.games_map import GameMapEntry, format_games_map
+
+
+class _DictConfig:
+    def __init__(self, initial: dict[str, Any] | None = None) -> None:
+        self._data: dict[str, Any] = dict(initial or {})
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._data.get(key, default)
+
+    def get_bool(self, key: str, default: bool = False) -> bool:
+        return bool(self._data.get(key, default))
+
+    def set(self, key: str, value: Any) -> None:
+        self._data[key] = value
+
+
+def test_iroh_settings_persistence_and_permissions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    cfg = _DictConfig()
+
+    initial = load_iroh_settings(cfg)
+    assert initial["enabled"] is False
+    assert initial["scope"] == "all"
+
+    saved = save_iroh_settings(
+        {"enabled": True, "scope": "fallback", "paired": True, "doc_id": "abc123"},
+        cfg,
+    )
+    assert saved["enabled"] is True
+    assert saved["scope"] == "fallback"
+    assert cfg.get("cloud.iroh_enabled") is True
+    assert cfg.get("cloud.iroh_scope") == "fallback"
+
+    settings_file = tmp_path / "data" / "unifideck" / "iroh" / "settings.json"
+    assert settings_file.is_file()
+    assert (settings_file.stat().st_mode & 0o777) == 0o600
+
+    reloaded = load_iroh_settings(None)
+    assert reloaded["enabled"] is True
+    assert reloaded["paired"] is True
+    assert reloaded["doc_id"] == "abc123"
+
+
+def test_resolve_iroh_save_target_detects_rgss_and_dedicated_subdirs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    games_map = tmp_path / "data" / "unifideck" / "games.map"
+    games_map.parent.mkdir(parents=True, exist_ok=True)
+
+    # 1. RGSS game (saves live in root alongside Game.rgss3a)
+    rgss_dir = tmp_path / "Games" / "KingExit"
+    rgss_dir.mkdir(parents=True)
+    rgss_exe = rgss_dir / "Game.exe"
+    rgss_exe.write_bytes(b"MZ")
+    (rgss_dir / "Game.rgss3a").write_bytes(b"RGSSAD")
+
+    # 2. RPG Maker MV game (dedicated www/save subdir)
+    mv_dir = tmp_path / "Games" / "MVGame"
+    (mv_dir / "www" / "save").mkdir(parents=True)
+    mv_exe = mv_dir / "Game.exe"
+    mv_exe.write_bytes(b"MZ")
+
+    games_map.write_text(
+        format_games_map({
+            "dlsite:RJ1": GameMapEntry(str(rgss_exe), str(rgss_dir), -1),
+            "jastusa:42": GameMapEntry(str(mv_exe), str(mv_dir), -2),
+        }),
+        encoding="utf-8",
+    )
+    cfg = _DictConfig({"paths.games_map": str(games_map)})
+
+    t_rgss = resolve_iroh_save_target(
+        "dlsite", "RJ1", local_save_root=str(tmp_path / "saves"), config=cfg,
+    )
+    assert t_rgss is not None
+    assert Path(t_rgss.save_dir) == rgss_dir
+    assert t_rgss.include_globs == RGSS_SAVE_GLOBS
+
+    t_mv = resolve_iroh_save_target(
+        "jastusa", "42", local_save_root=str(tmp_path / "saves"), config=cfg,
+    )
+    assert t_mv is not None
+    assert Path(t_mv.save_dir) == mv_dir / "www" / "save"
+    assert t_mv.include_globs == ()
+
+    # 3. Manual override wins over auto-detection
+    custom = tmp_path / "custom_saves"
+    custom.mkdir()
+    cfg.set("games.RJ1.save_path", str(custom))
+    t_override = resolve_iroh_save_target(
+        "dlsite", "RJ1", local_save_root=str(tmp_path / "saves"), config=cfg,
+    )
+    assert t_override is not None
+    assert t_override.save_dir == str(custom)
+    assert t_override.include_globs == ()
+
+
+@pytest.mark.asyncio
+async def test_iroh_strategy_globbed_push_pull_and_empty_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    games_map = tmp_path / "data" / "unifideck" / "games.map"
+    games_map.parent.mkdir(parents=True, exist_ok=True)
+
+    rgss_dir = tmp_path / "Games" / "KingExit"
+    rgss_dir.mkdir(parents=True)
+    exe = rgss_dir / "Game.exe"
+    exe.write_bytes(b"MZ")
+    (rgss_dir / "Game.rgss3a").write_bytes(b"RGSSAD")
+    games_map.write_text(
+        format_games_map({"dlsite:RJ1": GameMapEntry(str(exe), str(rgss_dir), -1)}),
+        encoding="utf-8",
+    )
+    cfg = _DictConfig({"paths.games_map": str(games_map)})
+
+    iroh = MagicMock(spec=IrohClient)
+    iroh.is_active.return_value = True
+    iroh.push_save = AsyncMock(return_value={"ok": True})
+    iroh.pull_save = AsyncMock(return_value={"ok": True, "extracted_files": 1})
+    iroh.get_save_info = AsyncMock(
+        return_value={"has_saves": True, "timestamp": 1000.0, "file_count": 1, "total_bytes": 12},
+    )
+
+    strat = IrohCloudSaveStrategy(
+        "dlsite", str(tmp_path / "saves"), iroh, config=cfg,
+    )
+
+    # Empty RGSS dir refuses upload with hard SaveConflictError (never wipes cloud)
+    with pytest.raises(SaveConflictError) as exc_info:
+        await strat.sync_up("RJ1", auto=True)
+    assert exc_info.value.hard is True
+    iroh.push_save.assert_not_awaited()
+
+    # Create a real save file -> pushes ONLY with RGSS_SAVE_GLOBS
+    (rgss_dir / "Save01.rvdata2").write_bytes(b"progress-data")
+    assert await strat.sync_up("RJ1", auto=False) is True
+    iroh.push_save.assert_awaited_once_with(
+        "dlsite", "RJ1", str(rgss_dir), include_globs=RGSS_SAVE_GLOBS,
+    )
+
+    # Pull succeeds
+    assert await strat.sync_down("RJ1", force=True) is True
+    iroh.pull_save.assert_awaited_once_with("dlsite", "RJ1", str(rgss_dir))
+
+
+@pytest.mark.asyncio
+async def test_cloud_save_service_dispatches_all_stores_when_iroh_active(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    cfg = _DictConfig({"cloud.enabled": True})
+    bus = EventBus()
+    svc = CloudSaveService(
+        bus=bus, local_save_root=str(tmp_path / "saves"), config=cfg,
+    )
+
+    # Inactive by default: dlsite is unsupported, gog uses native strategy
+    assert svc.iroh_active_for("dlsite", "RJ1") is False
+    assert svc._strategy_for("dlsite", "RJ1") is None
+    assert svc._strategy_for("gog", "123") is svc._strategies["gog"]
+
+    # Enable + pair with scope="all": EVERY store routes through IrohCloudSaveStrategy
+    save_iroh_settings(
+        {"enabled": True, "paired": True, "scope": "all", "doc_id": "doc1"}, cfg,
+    )
+    assert svc.iroh_active_for("dlsite", "RJ1") is True
+    assert svc.iroh_active_for("gog", "123") is True
+    assert isinstance(svc._strategy_for("dlsite", "RJ1"), IrohCloudSaveStrategy)
+    assert isinstance(svc._strategy_for("gog", "123"), IrohCloudSaveStrategy)
+
+    # Switch to scope="fallback": dlsite uses iroh, gog with native cloud keeps GOG strategy
+    save_iroh_settings({"scope": "fallback"}, cfg)
+    monkeypatch.setattr(svc, "_cloud_supported", lambda s, g: s == "gog")
+    assert svc.iroh_active_for("dlsite", "RJ1") is True
+    assert svc.iroh_active_for("gog", "123") is False
+    assert svc._strategy_for("gog", "123") is svc._strategies["gog"]
+    await svc.stop()

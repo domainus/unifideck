@@ -1440,5 +1440,28 @@
     "errorPasswordRequired": "Please enter your password",
     "errorInvalidCredentials": "Invalid email or password",
     "errorConnection": "Could not connect to JAST USA. Check your network and try again."
+  },
+  "irohSync": {
+    "sectionTitle": "点对点存档同步 (iroh)",
+    "enableLabel": "启用点对点存档同步",
+    "enableDesc": "通过 iroh 在 SteamOS、Linux 和无头节点之间同步游戏存档",
+    "allStoresLabel": "同步所有商店",
+    "allStoresDesc": "对所有商店使用 iroh，而不仅限无云存档商店",
+    "nodeIdLabel": "设备节点 ID",
+    "notPaired": "已启用 — 创建或加入同步组即可开始",
+    "pairedStatus": "已配对（{{peers}} 个节点，{{games}} 个游戏）",
+    "createGroup": "创建同步组",
+    "joinGroup": "使用配对票据加入",
+    "showTicket": "查看配对票据",
+    "leaveGroup": "退出同步组",
+    "ticketModalTitle": "配对票据",
+    "ticketModalDescription": "复制此票据并粘贴到另一台设备的点对点存档同步设置中。",
+    "joinTitle": "加入存档同步组",
+    "joinDescription": "粘贴来自 TrueNAS 节点或其他 Unifideck 设备的配对票据。",
+    "ticketLabel": "配对票据",
+    "join": "加入",
+    "joining": "加入中…",
+    "errorTicketRequired": "请输入配对票据",
+    "errorJoinFailed": "无法加入同步组，请检查票据后重试。"
   }
 }

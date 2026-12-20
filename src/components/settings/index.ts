@@ -12,6 +12,7 @@
  */
 export { StoreConnections } from "./StoreConnections";
 export { XboxPcSection } from "./XboxPcSection";
+export { IrohSyncSection } from "./IrohSyncSection";
 export { LibrarySync } from "./LibrarySync";
 export { LanguageSelector } from "./LanguageSelector";
 export { GameDetailsViewModeToggle } from "./GameDetailsViewModeToggle";

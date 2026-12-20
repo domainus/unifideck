@@ -88,3 +88,41 @@ class CloudSaveRPCMixin:
             raise RpcError("path_not_found", path=cleaned)
         self.config.set(f"games.{game_id}.save_path", cleaned)
         return {"success": True, "store": store, "game_id": game_id, "save_path": cleaned}
+
+    async def get_iroh_sync_status(self) -> Any:
+        """Return status of the local ``unifideck-iroh`` peer save sync daemon."""
+        return await self._cloudsave().iroh_client().status()
+
+    async def set_iroh_sync_config(
+        self, enabled: bool | None = None, scope: str | None = None,
+    ) -> Any:
+        """Enable/disable iroh peer save sync or switch store scope (all/fallback)."""
+        return await self._cloudsave().iroh_client().set_config(
+            enabled=enabled, scope=scope,
+        )
+
+    async def create_iroh_pairing(self) -> Any:
+        """Create a new iroh save-sync document and return its pairing ticket."""
+        try:
+            res = await self._cloudsave().iroh_client().create_pairing()
+            status = await self._cloudsave().iroh_client().status()
+            return {"success": True, **res, "status": status}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    async def join_iroh_pairing(self, ticket: str) -> Any:
+        """Join an existing iroh save-sync group using a pairing ticket."""
+        try:
+            res = await self._cloudsave().iroh_client().join_pairing(ticket)
+            status = await self._cloudsave().iroh_client().status()
+            return {"success": True, **res, "status": status}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
+
+    async def leave_iroh_pairing(self) -> Any:
+        """Leave the current iroh save-sync group on this device."""
+        try:
+            status = await self._cloudsave().iroh_client().leave_pairing()
+            return {"success": True, "status": status}
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}

@@ -19,6 +19,8 @@ from unifideck.launcher.game_title import registered_title
 from .ea_strategy import EACloudSaveStrategy
 from .epic_strategy import EpicCloudSaveStrategy
 from .gog_strategy import GOGCloudSaveStrategy
+from .iroh_client import IrohClient
+from .iroh_strategy import IrohCloudSaveStrategy
 from .safety import SaveConflictError
 from .status import _StatusMixin
 from .sync import _SyncMixin
@@ -74,6 +76,8 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
             "gog": GOGCloudSaveStrategy(self._local_root, config, cache),
             "ea": EACloudSaveStrategy(self._local_root, config, cache),
         }
+        self._iroh = IrohClient(config=config)
+        self._iroh_strategies: dict[str, IrohCloudSaveStrategy] = {}
 
         auto_wire(self, self._bus)
 
@@ -114,6 +118,40 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
                 "[CloudSaveService] shut down with %d syncs incomplete: %s",
                 len(still_held), still_held,
             )
+        await self._iroh.stop_daemon()
+
+    def iroh_client(self) -> IrohClient:
+        """Return the shared iroh daemon client."""
+        return self._iroh
+
+    def iroh_active_for(self, store: str, game_id: str | None = None) -> bool:
+        """True when iroh peer sync should handle *(store, game_id)*."""
+        if not self._iroh.is_active():
+            return False
+        if self._iroh.scope() == "all":
+            return True
+        if store not in self._strategies:
+            return True
+        return game_id is not None and self._cloud_supported(store, game_id) is not True
+
+    def _get_iroh_strategy(self, store: str) -> IrohCloudSaveStrategy:
+        strat = self._iroh_strategies.get(store)
+        if strat is None:
+            strat = IrohCloudSaveStrategy(
+                store,
+                self._local_root,
+                self._iroh,
+                config=self._config,
+                cache=self._cache,
+                native_strategy=self._strategies.get(store),
+            )
+            self._iroh_strategies[store] = strat
+        return strat
+
+    def _strategy_for(self, store: str, game_id: str) -> Any:
+        if self.iroh_active_for(store, game_id):
+            return self._get_iroh_strategy(store)
+        return self._strategies.get(store)
 
     @subscribe(Events.GAME_LAUNCHED)
     async def _on_game_launched(self, **kwargs: Any) -> None:
@@ -189,13 +227,14 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
 
         try:
             success = True
-            store_handled = store in self._strategies
+            strat = self._strategy_for(store, game_id)
 
-            # The store's own tool (gogdl/legendary) is the ONLY cloud restore
-            # source. We never pull from the local ~/Save Games Backup mirror.
-            if store_handled:
-                logger.info("[CloudSaveService] Executing %s sync_down strategy for %s (force=%s)", store, game_id, force)
-                success = await self._strategies[store].sync_down(game_id, force)
+            if strat is not None:
+                logger.info(
+                    "[CloudSaveService] Executing %s sync_down strategy for %s (force=%s)",
+                    store, game_id, force,
+                )
+                success = await strat.sync_down(game_id, force)
 
             # Write-only safety backup of the now-current local saves.
             await self._backup_to_mirror(store, game_id)
@@ -232,16 +271,16 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
 
         try:
             success = True
-            store_handled = store in self._strategies
+            strat = self._strategy_for(store, game_id)
             conflict_handled = False
 
-            # The store's own tool (gogdl/legendary) is the ONLY cloud upload
-            # path. The ~/Save Games Backup mirror is write-only (see
-            # _backup_to_mirror) — never a sync source.
-            if store_handled:
-                logger.info("[CloudSaveService] Executing %s sync_up strategy for %s", store, game_id)
+            if strat is not None:
+                logger.info(
+                    "[CloudSaveService] Executing %s sync_up strategy for %s",
+                    store, game_id,
+                )
                 try:
-                    success = await self._strategies[store].sync_up(game_id, auto)
+                    success = await strat.sync_up(game_id, auto)
                 except SaveConflictError as conflict:
                     conflict_handled = True
                     await self._handle_sync_up_conflict(store, game_id, key, conflict)

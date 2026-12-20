@@ -37,6 +37,13 @@ class _StatusMixin:
     _strategies: dict[str, Any]
     _syncing: dict[str, asyncio.Lock]
 
+    def _strategy_for(self, store: str, game_id: str) -> Any:
+        return self._strategies.get(store)
+
+    def iroh_active_for(self, store: str, game_id: str | None = None) -> bool:
+        del store, game_id
+        return False
+
     def _auto_enabled(self, key: str, *, default: bool) -> bool:
         """Read a ``cloud.<key>`` boolean flag, falling back to ``default``."""
         if not self._config:
@@ -77,8 +84,9 @@ class _StatusMixin:
             if configured:
                 return str(configured)
 
-        if store in self._strategies:
-            strat_dir: str | None = self._strategies[store].get_local_save_dir(game_id)
+        strat = self._strategy_for(store, game_id)
+        if strat is not None:
+            strat_dir: str | None = strat.get_local_save_dir(game_id)
             if strat_dir:
                 return strat_dir
 
@@ -250,13 +258,31 @@ class _StatusMixin:
             cloud_info = None
         self._merge_cloud_info(status, cloud_info, remote)
         if not status["cloud_check_failed"]:
-            try:
-                status["sync_verdict"] = await self._strategies[store].sync_verdict(
-                    game_id, cloud_info,
-                )
-            except Exception as e:
-                logger.debug("[CloudSave] %s %s: no sync verdict: %s", store, game_id, e)
+            strat = self._strategy_for(store, game_id)
+            if strat is not None:
+                try:
+                    status["sync_verdict"] = await strat.sync_verdict(
+                        game_id, cloud_info,
+                    )
+                except Exception as e:
+                    logger.debug("[CloudSave] %s %s: no sync verdict: %s", store, game_id, e)
         return status
+
+    @staticmethod
+    def _local_save_status_for(
+        strat: Any, game_id: str, save_dir: str | None,
+    ) -> dict[str, Any]:
+        target = strat.resolve_target(game_id) if hasattr(strat, "resolve_target") else None
+        if target is not None and target.include_globs:
+            from .iroh_strategy import _glob_snapshot
+            snap = _glob_snapshot(target.save_dir, target.include_globs)
+            return {
+                "save_path": target.save_dir,
+                "save_path_resolved": True,
+                "has_local_saves": snap["file_count"] > 0,
+                "local_snapshot": snap,
+            }
+        return _StatusMixin._local_save_status(save_dir)
 
     def _local_status(
         self, store: str, game_id: str
@@ -266,17 +292,20 @@ class _StatusMixin:
         Returns the status with its local fields filled, plus the local cloud
         mirror snapshot. Run off the event loop (``asyncio.to_thread``).
         """
-        supported = store in self._strategies
+        strat = self._strategy_for(store, game_id)
+        supported = strat is not None
         status = self._base_status(store, game_id, supported)
         if not supported:
             return status, {}
+        if self.iroh_active_for(store, game_id):
+            status["cloud_supported"] = True
         save_dir: str | None = ""
         try:
             save_dir = self.get_local_save_dir(store, game_id)
         except Exception as e:
             logger.debug("[CloudSave] status: get_local_save_dir failed: %s", e)
         status["browse_start"] = self._browse_start(game_id, save_dir)
-        status.update(self._local_save_status(save_dir))
+        status.update(self._local_save_status_for(strat, game_id, save_dir))
         status["save_path_is_override"] = self._has_save_path_override(game_id)
         return status, self._cloud_snapshot(store, game_id)
 
@@ -284,7 +313,7 @@ class _StatusMixin:
         self, store: str, game_id: str
     ) -> dict[str, Any] | None:
         """Real store-cloud save info via the strategy, timeout-bounded."""
-        strat = self._strategies.get(store)
+        strat = self._strategy_for(store, game_id)
         if strat is None:
             return None
         try:

@@ -1,0 +1,18 @@
+services:
+  unifideck-iroh-seed:
+    build:
+      context: ../..
+      dockerfile: deploy/iroh-seed/Dockerfile
+    image: unifideck-iroh-seed:latest
+    container_name: unifideck-iroh-seed
+    restart: unless-stopped
+    # Host networking lets iroh advertise both LAN and NetBird UDP addresses directly.
+    network_mode: host
+    environment:
+      UNIFIDECK_IROH_DATA_DIR: /data
+      UNIFIDECK_IROH_PORT: "11204"
+      UNIFIDECK_IROH_HEALTH_PORT: "9876"
+      RUST_LOG: info
+      # Optional: set UNIFIDECK_IROH_JOIN_TICKET to join an existing sync group instead of creating one.
+    volumes:
+      - /mnt/Apps/configs/unifideck-iroh:/data

@@ -1,0 +1,247 @@
+/**
+ * IrohSyncSection — QAM settings panel for peer-to-peer save syncing via iroh.
+ */
+import { FC, useCallback, useEffect, useState } from "react";
+import { call } from "@decky/api";
+import { ButtonItem, Field, ToggleField, showModal } from "@decky/ui";
+import { useTranslation } from "react-i18next";
+
+import { rpcRoutes } from "../../api/rpc-routes";
+import { unwrapRpcEnvelope } from "../../api/useRPC";
+import { storeInfoStore } from "../../stores/store-info-store";
+import { IrohTicketModal } from "../modals/IrohTicketModal";
+import { PanelSection, PanelSectionRow } from "../shared/QamSection";
+
+export interface IrohSyncStatus {
+  available: boolean;
+  enabled: boolean;
+  scope: "all" | "fallback";
+  running: boolean;
+  paired: boolean;
+  doc_id: string;
+  ticket: string;
+  node_id: string;
+  peers_connected: number;
+  peer_ids: string[];
+  saved_games_count: number;
+}
+
+interface IrohActionResult {
+  success: boolean;
+  error?: string;
+  ticket?: string;
+  status?: IrohSyncStatus;
+}
+
+export const IrohSyncSection: FC = () => {
+  const { t } = useTranslation();
+  const [status, setStatus] = useState<IrohSyncStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const fetchStatus = useCallback(async () => {
+    try {
+      const raw = await call<[], unknown>(rpcRoutes.getIrohSyncStatus);
+      const data = unwrapRpcEnvelope<IrohSyncStatus>(raw, {
+        route: rpcRoutes.getIrohSyncStatus,
+        throwing: false,
+      });
+      if (data) setStatus(data);
+    } catch {
+      // Best-effort QAM panel; keep previous status if backend busy.
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchStatus();
+  }, [fetchStatus]);
+
+  if (!status || !status.available) return null;
+
+  const updateConfig = async (
+    enabled: boolean | null,
+    scope: "all" | "fallback" | null,
+  ) => {
+    setBusy(true);
+    try {
+      const raw = await call<[boolean | null, string | null], unknown>(
+        rpcRoutes.setIrohSyncConfig,
+        enabled,
+        scope,
+      );
+      const data = unwrapRpcEnvelope<IrohSyncStatus>(raw, {
+        route: rpcRoutes.setIrohSyncConfig,
+        throwing: false,
+      });
+      if (data) setStatus(data);
+      void storeInfoStore.refetch();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreatePairing = async () => {
+    setBusy(true);
+    try {
+      const raw = await call<[], unknown>(rpcRoutes.createIrohPairing);
+      const res = unwrapRpcEnvelope<IrohActionResult>(raw, {
+        route: rpcRoutes.createIrohPairing,
+        throwing: false,
+      });
+      if (res?.status) setStatus(res.status);
+      void storeInfoStore.refetch();
+      const ticket = res?.ticket || res?.status?.ticket;
+      if (res?.success && ticket) {
+        const handle = showModal(
+          <IrohTicketModal
+            mode="show"
+            ticket={ticket}
+            onCancel={() => handle?.Close()}
+          />,
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleJoinPairing = () => {
+    const handle = showModal(
+      <IrohTicketModal
+        mode="join"
+        onCancel={() => handle?.Close()}
+        onSubmit={async (ticket) => {
+          const raw = await call<[string], unknown>(
+            rpcRoutes.joinIrohPairing,
+            ticket,
+          );
+          const res = unwrapRpcEnvelope<IrohActionResult>(raw, {
+            route: rpcRoutes.joinIrohPairing,
+            throwing: false,
+          });
+          if (!res?.success) {
+            throw new Error(res?.error || t("irohSync.errorJoinFailed"));
+          }
+          if (res.status) setStatus(res.status);
+          void storeInfoStore.refetch();
+          handle?.Close();
+        }}
+      />,
+    );
+  };
+
+  const handleShowTicket = () => {
+    if (!status.ticket) return;
+    const handle = showModal(
+      <IrohTicketModal
+        mode="show"
+        ticket={status.ticket}
+        onCancel={() => handle?.Close()}
+      />,
+    );
+  };
+
+  const handleLeave = async () => {
+    setBusy(true);
+    try {
+      const raw = await call<[], unknown>(rpcRoutes.leaveIrohPairing);
+      const res = unwrapRpcEnvelope<IrohActionResult>(raw, {
+        route: rpcRoutes.leaveIrohPairing,
+        throwing: false,
+      });
+      if (res?.status) setStatus(res.status);
+      void storeInfoStore.refetch();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const statusLine = status.paired
+    ? t("irohSync.pairedStatus", {
+        peers: status.peers_connected,
+        games: status.saved_games_count,
+      })
+    : t("irohSync.notPaired");
+
+  return (
+    <PanelSection title={t("irohSync.sectionTitle")}>
+      <PanelSectionRow>
+        <ToggleField
+          label={t("irohSync.enableLabel")}
+          description={status.enabled ? statusLine : t("irohSync.enableDesc")}
+          checked={status.enabled}
+          disabled={busy}
+          onChange={(on: boolean) => void updateConfig(on, null)}
+        />
+      </PanelSectionRow>
+      {status.enabled && (
+        <>
+          <PanelSectionRow>
+            <ToggleField
+              label={t("irohSync.allStoresLabel")}
+              description={t("irohSync.allStoresDesc")}
+              checked={status.scope === "all"}
+              disabled={busy}
+              onChange={(all: boolean) =>
+                void updateConfig(null, all ? "all" : "fallback")
+              }
+            />
+          </PanelSectionRow>
+          {status.node_id && (
+            <PanelSectionRow>
+              <Field
+                label={t("irohSync.nodeIdLabel")}
+                description={status.node_id.slice(0, 16)}
+                bottomSeparator="none"
+              />
+            </PanelSectionRow>
+          )}
+          {!status.paired ? (
+            <>
+              <PanelSectionRow>
+                <ButtonItem
+                  layout="below"
+                  disabled={busy}
+                  onClick={() => void handleCreatePairing()}
+                >
+                  {t("irohSync.createGroup")}
+                </ButtonItem>
+              </PanelSectionRow>
+              <PanelSectionRow>
+                <ButtonItem
+                  layout="below"
+                  disabled={busy}
+                  onClick={handleJoinPairing}
+                >
+                  {t("irohSync.joinGroup")}
+                </ButtonItem>
+              </PanelSectionRow>
+            </>
+          ) : (
+            <>
+              {status.ticket && (
+                <PanelSectionRow>
+                  <ButtonItem
+                    layout="below"
+                    disabled={busy}
+                    onClick={handleShowTicket}
+                  >
+                    {t("irohSync.showTicket")}
+                  </ButtonItem>
+                </PanelSectionRow>
+              )}
+              <PanelSectionRow>
+                <ButtonItem
+                  layout="below"
+                  disabled={busy}
+                  onClick={() => void handleLeave()}
+                >
+                  {t("irohSync.leaveGroup")}
+                </ButtonItem>
+              </PanelSectionRow>
+            </>
+          )}
+        </>
+      )}
+    </PanelSection>
+  );
+};

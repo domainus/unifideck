@@ -1,0 +1,201 @@
+"""Engine-aware save-folder resolution for iroh peer save sync (all stores)."""
+
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from unifideck.launcher.proton.infrastructure.prefix_layout import resolve_drive_c
+from unifideck.services.cloud_save.path_resolver import find_save_dir_by_title
+from unifideck.services.cloud_save.save_location_resolver import (
+    _install_path_from_games_map,
+    resolve_save_dir,
+)
+
+logger = logging.getLogger(__name__)
+
+#: RGSS (RPG Maker XP / VX / VX Ace) stores saves directly in the game root.
+#: Passing these globs to ``unifideck-iroh`` syncs ONLY save files and never
+#: the multi-hundred-MB ``Game.rgss3a`` / ``Audio`` / ``Graphics`` assets.
+RGSS_SAVE_GLOBS: tuple[str, ...] = (
+    "Save*.rvdata2",
+    "Save*.rvdata",
+    "Save*.rxdata",
+    "Global.rvdata2",
+    "System.rvdata2",
+)
+
+_RGSS_ARCHIVE_SUFFIXES: tuple[str, ...] = (".rgss3a", ".rgss2a", ".rgssad")
+_DEDICATED_SAVE_SUBDIRS: tuple[str, ...] = (
+    "www/save",
+    "save",
+    "Save",
+    "Saves",
+    "savedata",
+    "SaveData",
+    "UserData",
+)
+
+
+class SaveTarget(NamedTuple):
+    """Resolved save location plus optional filename globs for root-save engines."""
+
+    save_dir: str
+    include_globs: tuple[str, ...] = ()
+
+
+def _exe_parent_from_games_map(store: str, game_id: str, config: Any) -> str:
+    try:
+        from unifideck.services.shortcut.games_map import parse_games_map
+        from unifideck.utils.paths import get_games_map_path
+
+        path = get_games_map_path(config)
+        if not path or not os.path.isfile(path):
+            return ""
+        mapping = parse_games_map(Path(path).read_text(encoding="utf-8"))
+        entry = mapping.get(f"{store}:{game_id}")
+        if entry and entry.exe and Path(entry.exe).parent.is_dir():
+            return str(Path(entry.exe).parent)
+    except Exception:
+        return ""
+    return ""
+
+
+def _dir_is_rgss(directory: Path) -> bool:
+    try:
+        entries = list(directory.iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        low = entry.name.lower()
+        if low.endswith(_RGSS_ARCHIVE_SUFFIXES):
+            return True
+        if low.startswith("rgss") and low.endswith(".dll"):
+            return True
+    system_dir = directory / "System"
+    if system_dir.is_dir():
+        return any(
+            p.name.lower().startswith("rgss") and p.name.lower().endswith(".dll")
+            for p in system_dir.iterdir()
+        )
+    return False
+
+
+def _detect_in_install_dir(base_dir: Path) -> SaveTarget | None:
+    if not base_dir.is_dir():
+        return None
+    for rel in _DEDICATED_SAVE_SUBDIRS:
+        candidate = base_dir / rel
+        if candidate.is_dir():
+            return SaveTarget(str(candidate))
+    if _dir_is_rgss(base_dir):
+        return SaveTarget(str(base_dir), RGSS_SAVE_GLOBS)
+    return None
+
+
+def _alnum_lower(value: str) -> str:
+    return "".join(ch.lower() for ch in value if ch.isalnum())
+
+
+def _match_renpy_under(root: Path, norm_title: str) -> str | None:
+    if not root.is_dir():
+        return None
+    for child in root.iterdir():
+        if not child.is_dir() or child.name == "persistent":
+            continue
+        cname = _alnum_lower(child.name)
+        if cname and (norm_title in cname or cname in norm_title):
+            return str(child)
+    return None
+
+
+def _detect_renpy_save_dir(drive_c: Path | None, title: str) -> str | None:
+    norm = _alnum_lower(title)
+    if len(norm) < 3:
+        return None
+    roots: list[Path] = [Path.home() / ".renpy"]
+    if drive_c is not None:
+        roots.insert(
+            0,
+            drive_c / "users" / "steamuser" / "AppData" / "Roaming" / "RenPy",
+        )
+    for root in roots:
+        matched = _match_renpy_under(root, norm)
+        if matched:
+            return matched
+    return None
+
+
+def _resolve_install_roots(
+    store: str, game_id: str, config: Any,
+) -> list[Path]:
+    roots: list[Path] = []
+    for raw in (
+        _exe_parent_from_games_map(store, game_id, config),
+        _install_path_from_games_map(store, game_id, config),
+    ):
+        if not raw:
+            continue
+        p = Path(raw)
+        if p.is_dir() and p not in roots:
+            roots.append(p)
+    return roots
+
+
+def _detect_prefix_save_target(prefix_root: Path, config: Any, game_id: str) -> SaveTarget | None:
+    drive_c = resolve_drive_c(prefix_root)
+    title = str(config.get(f"games.{game_id}.title") or "") if config else ""
+    renpy = _detect_renpy_save_dir(drive_c, title)
+    if renpy:
+        return SaveTarget(renpy)
+    if drive_c is not None and title:
+        by_title = find_save_dir_by_title(drive_c, title)
+        if by_title:
+            return SaveTarget(by_title)
+    return None
+
+
+def _detect_in_roots(roots: list[Path]) -> SaveTarget | None:
+    for root in roots:
+        detected = _detect_in_install_dir(root)
+        if detected is not None:
+            return detected
+    return None
+
+
+def resolve_iroh_save_target(
+    store: str,
+    game_id: str,
+    *,
+    local_save_root: str,
+    config: Any = None,
+    cache: Any = None,
+    native_strategy: Any = None,
+) -> SaveTarget | None:
+    """Resolve the best local save folder (and optional globs) for any store."""
+    if config and config.get(f"games.{game_id}.save_path"):
+        return SaveTarget(str(config.get(f"games.{game_id}.save_path")))
+
+    if native_strategy is not None:
+        native_dir = native_strategy.get_local_save_dir(game_id)
+        if native_dir:
+            return SaveTarget(str(native_dir))
+
+    prefix_root = Path(local_save_root).parent / "prefixes" / game_id
+    install_roots = _resolve_install_roots(store, game_id, config)
+    enriched = resolve_save_dir(
+        store,
+        game_id,
+        prefix_path=str(prefix_root),
+        install_path=str(install_roots[0]) if install_roots else "",
+        config=config,
+        cache=cache,
+    )
+    if enriched:
+        return SaveTarget(enriched)
+
+    return _detect_in_roots(install_roots) or _detect_prefix_save_target(
+        prefix_root, config, game_id,
+    )

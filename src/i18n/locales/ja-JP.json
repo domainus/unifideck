@@ -1440,5 +1440,28 @@
     "errorPasswordRequired": "パスワードを入力してください",
     "errorInvalidCredentials": "メールアドレスまたはパスワードが正しくありません",
     "errorConnection": "JAST USA に接続できませんでした。ネットワークを確認して再試行してください。"
+  },
+  "irohSync": {
+    "sectionTitle": "ピアセーブ同期 (iroh)",
+    "enableLabel": "ピアセーブ同期を有効化",
+    "enableDesc": "iroh経由でSteamOS・Linux・シードサーバー間でセーブを同期",
+    "allStoresLabel": "全ストアを同期",
+    "allStoresDesc": "クラウド非対応だけでなく全ストアでirohを使用",
+    "nodeIdLabel": "デバイスノードID",
+    "notPaired": "有効 — 同期グループを作成または参加してください",
+    "pairedStatus": "ペア済み (ピア {{peers}}台・{{games}}本同期)",
+    "createGroup": "同期グループを作成",
+    "joinGroup": "ペアリングチケットで参加",
+    "showTicket": "ペアリングチケットを表示",
+    "leaveGroup": "同期グループを離脱",
+    "ticketModalTitle": "ペアリングチケット",
+    "ticketModalDescription": "このチケットを別デバイスのピアセーブ同期設定に貼り付けてください。",
+    "joinTitle": "同期グループに参加",
+    "joinDescription": "TrueNASシードサーバーまたは別デバイスのチケットを貼り付けてください。",
+    "ticketLabel": "ペアリングチケット",
+    "join": "参加",
+    "joining": "参加中…",
+    "errorTicketRequired": "ペアリングチケットを入力してください",
+    "errorJoinFailed": "グループに参加できませんでした。チケットを確認してください。"
   }
 }

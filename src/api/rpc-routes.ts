@@ -132,6 +132,11 @@ export const rpcRoutes = {
   cloudSavePull: "cloud_save_pull",
   cloudSavePush: "cloud_save_push",
   setGameSavePath: "set_game_save_path",
+  getIrohSyncStatus: "get_iroh_sync_status",
+  setIrohSyncConfig: "set_iroh_sync_config",
+  createIrohPairing: "create_iroh_pairing",
+  joinIrohPairing: "join_iroh_pairing",
+  leaveIrohPairing: "leave_iroh_pairing",
   // Launch executable override (ExecutableRPCMixin)
   listGameExecutables: "list_game_executables",
   setGameExecutable: "set_game_executable",
