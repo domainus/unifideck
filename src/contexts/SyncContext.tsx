@@ -133,13 +133,19 @@ export const SyncProvider: FC<{ children: ReactNode }> = ({ children }) => {
 
   const syncImages = useCallback(
     async (stores?: StoreId[], options?: { replace?: boolean }) => {
-      // No library fetch, but the run still ends in a shortcut reconcile
-      // that writes shortcuts.vdf, so it needs the same active-user check.
-      await prepareForSync();
-      void imagesMut
-        .mutate(stores ?? null, Boolean(options?.replace))
-        .catch((e) => console.warn("[SyncContext] syncImages RPC failed", e));
-      void syncStore.refresh();
+      // Flip UI to syncing immediately so buttons disable and progress
+      // indicators appear while prepareForSync() + RPC queuing run.
+      syncStore.notifySyncStarted();
+      try {
+        // No library fetch, but the run still ends in a shortcut reconcile
+        // that writes shortcuts.vdf, so it needs the same active-user check.
+        await prepareForSync();
+        await imagesMut.mutate(stores ?? null, Boolean(options?.replace));
+      } catch (e) {
+        console.warn("[SyncContext] syncImages RPC failed", e);
+      } finally {
+        void syncStore.refresh();
+      }
     },
     [imagesMut],
   );

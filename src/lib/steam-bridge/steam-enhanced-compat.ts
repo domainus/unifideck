@@ -52,6 +52,39 @@ export const STEAM_ENHANCED_COMPAT_CSS = `
 .unifideck-play-from {
   border-radius: var(--se-radius-lg, 8px) !important;
 }
+/* Native Steam-Enhanced duotone icons for Unifideck game context menu items */
+[data-se-lib-menu] .unifideck-se-menu-item {
+  display: contents;
+}
+[data-se-lib-menu] [data-se-gm].unifideck-se-menu-item::before,
+[data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-item)::before {
+  background: currentColor !important;
+}
+[data-se-lib-menu] .unifideck-se-menu-exe,
+[data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-exe) {
+  --se-gm-icon: var(--se-icon-console);
+}
+[data-se-lib-menu] .unifideck-se-menu-cloud,
+[data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-cloud) {
+  --se-gm-icon: var(--se-icon-cloud);
+}
+[data-se-lib-menu] .unifideck-se-menu-p2p,
+[data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-p2p) {
+  --se-gm-icon: var(--se-icon-lan);
+}
+[data-se-lib-menu] .unifideck-se-menu-uninstall,
+[data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-uninstall) {
+  --se-gm-icon: var(--se-icon-trash);
+}
+:root [data-se-lib-menu] .unifideck-se-menu-uninstall:not(#se-none),
+:root [data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-uninstall):not(#se-none) {
+  color: var(--se-danger) !important;
+}
+:root [data-se-lib-menu] .unifideck-se-menu-uninstall:is(:hover, :focus-visible, ._1Zkw8Hwe0PE-, .gpfocus):not(#se-none),
+:root [data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-uninstall):is(:hover, :focus-visible, ._1Zkw8Hwe0PE-, .gpfocus):not(#se-none) {
+  background: var(--se-danger-surface) !important;
+  color: var(--se-danger-text) !important;
+}
 `;
 
 interface FiberLike {
@@ -214,6 +247,26 @@ function isSteamEnhancedPresent(doc: Document): boolean {
   return Boolean(rootStyle.trim());
 }
 
+interface PopupLike {
+  window?: { document?: Document };
+  m_popup?: { document?: Document };
+}
+
+interface PopupManagerLike {
+  GetPopups?: () => Iterable<PopupLike>;
+  AddPopupCreatedCallback?: (cb: (popup: PopupLike) => void) => {
+    Unregister?: () => void;
+  };
+}
+
+function injectStyleIntoDocument(doc: Document | null | undefined): void {
+  if (!doc?.head || doc.getElementById(STYLE_ID)) return;
+  const style = doc.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = STEAM_ENHANCED_COMPAT_CSS;
+  doc.head.appendChild(style);
+}
+
 /**
  * Start the Steam-Enhanced compatibility layer on Desktop Steam (Millennium).
  * Safe no-op outside Millennium or when Steam-Enhanced is not active.
@@ -228,18 +281,46 @@ export function startSteamEnhancedCompat(): () => void {
   let observer: MutationObserver | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let attachTimer: ReturnType<typeof setInterval> | null = null;
+  let popupUnsub: (() => void) | null = null;
+  const styledPopupDocs = new Set<Document>();
 
-  const ensureStyle = (doc: Document) => {
-    if (!doc.head || doc.getElementById(STYLE_ID)) return;
-    const style = doc.createElement("style");
-    style.id = STYLE_ID;
-    style.textContent = STEAM_ENHANCED_COMPAT_CSS;
-    doc.head.appendChild(style);
+  const syncPopupStyle = (popup: PopupLike | null | undefined) => {
+    const popupDoc = popup?.window?.document ?? popup?.m_popup?.document;
+    if (!popupDoc || popupDoc === attachedDoc) return;
+    if (!attachedDoc || !isSteamEnhancedPresent(attachedDoc)) return;
+    injectStyleIntoDocument(popupDoc);
+    styledPopupDocs.add(popupDoc);
+  };
+
+  const syncAllPopups = () => {
+    const pm = (window as unknown as { g_PopupManager?: PopupManagerLike })
+      .g_PopupManager;
+    if (!pm) return;
+    if (!popupUnsub && typeof pm.AddPopupCreatedCallback === "function") {
+      const reg = pm.AddPopupCreatedCallback((popup) => {
+        try {
+          syncPopupStyle(popup);
+        } catch {
+          /* ignore closing popup */
+        }
+      });
+      popupUnsub = reg?.Unregister ?? null;
+    }
+    if (typeof pm.GetPopups === "function") {
+      for (const popup of pm.GetPopups()) {
+        try {
+          syncPopupStyle(popup);
+        } catch {
+          /* ignore closing popup */
+        }
+      }
+    }
   };
 
   const reconcileAll = (doc: Document) => {
     if (!isSteamEnhancedPresent(doc)) return;
-    ensureStyle(doc);
+    injectStyleIntoDocument(doc);
+    syncAllPopups();
     doc.querySelectorAll(CHIP_SELECTOR).forEach((chip) => {
       try {
         reconcileCoverChip(chip);
@@ -272,6 +353,16 @@ export function startSteamEnhancedCompat(): () => void {
     }
     observer?.disconnect();
     observer = null;
+    popupUnsub?.();
+    popupUnsub = null;
+    for (const pdoc of styledPopupDocs) {
+      try {
+        pdoc.getElementById(STYLE_ID)?.remove();
+      } catch {
+        /* ignore closed popup */
+      }
+    }
+    styledPopupDocs.clear();
     if (attachedDoc) {
       attachedDoc.removeEventListener("click", handleSteamEnhancedClick, true);
       attachedDoc.getElementById(STYLE_ID)?.remove();

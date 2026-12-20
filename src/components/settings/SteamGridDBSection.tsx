@@ -10,6 +10,7 @@ import {
   FC,
   useCallback,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -53,6 +54,18 @@ export const SteamGridDBSection: FC = () => {
   );
   const [cfg, setCfg] = useState<SteamGridDBConfig | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fetchDone, setFetchDone] = useState(false);
+  const wasSyncingRef = useRef(false);
+
+  useEffect(() => {
+    if (sync.isSyncing) {
+      wasSyncingRef.current = true;
+      setFetchDone(false);
+    } else if (wasSyncingRef.current) {
+      wasSyncingRef.current = false;
+      setFetchDone(true);
+    }
+  }, [sync.isSyncing]);
 
   const fetchConfig = useCallback(async () => {
     try {
@@ -167,20 +180,20 @@ export const SteamGridDBSection: FC = () => {
     .map((s) => s.id);
 
   const progress = sync.progress;
-  const showProgress =
-    sync.isSyncing &&
-    progress != null &&
-    !TERMINAL_STATUSES.has(progress.status);
-  const pct =
-    (progress?.artwork_total ?? 0) > 0
-      ? Math.min(
-          100,
-          Math.round(
-            ((progress?.artwork_synced ?? 0) / (progress?.artwork_total ?? 1)) *
-              100,
-          ),
-        )
-      : Math.round(progress?.progress_percent ?? 0);
+  const hasLiveProgress =
+    progress != null && !TERMINAL_STATUSES.has(progress.status);
+  const showProgress = sync.isSyncing;
+  const artworkTotal = hasLiveProgress ? progress?.artwork_total ?? 0 : 0;
+  const artworkSynced = hasLiveProgress ? progress?.artwork_synced ?? 0 : 0;
+  const pct = !hasLiveProgress
+    ? 0
+    : artworkTotal > 0
+    ? Math.min(100, Math.round((artworkSynced / artworkTotal) * 100))
+    : Math.round(progress?.progress_percent ?? 0);
+  const progressLabel =
+    hasLiveProgress && progress?.current_game?.label
+      ? t(progress.current_game.label, progress.current_game.values ?? {})
+      : t("steamGridDB.fetching");
 
   return (
     <PanelSection title={t("steamGridDB.sectionTitle")}>
@@ -238,9 +251,10 @@ export const SteamGridDBSection: FC = () => {
             <ButtonItem
               layout="below"
               disabled={busy || sync.isSyncing || enabledStoreIds.length === 0}
-              onClick={() =>
-                void sync.syncImages(enabledStoreIds, { replace: false })
-              }
+              onClick={() => {
+                setFetchDone(false);
+                void sync.syncImages(enabledStoreIds, { replace: false });
+              }}
             >
               {sync.isSyncing
                 ? t("steamGridDB.fetching")
@@ -255,12 +269,7 @@ export const SteamGridDBSection: FC = () => {
                   style={{ fontSize: 12, width: "100%" }}
                 >
                   <div style={{ marginBottom: 4, opacity: 0.9 }}>
-                    {progress.current_game?.label
-                      ? t(
-                          progress.current_game.label,
-                          progress.current_game.values ?? {},
-                        )
-                      : t("steamGridDB.fetching")}
+                    {progressLabel}
                   </div>
                   <div
                     role="progressbar"
@@ -279,7 +288,7 @@ export const SteamGridDBSection: FC = () => {
                     <div
                       className="unifideck-sgdb-progress-fill"
                       style={{
-                        width: `${pct}%`,
+                        width: `${Math.max(pct, hasLiveProgress ? 0 : 12)}%`,
                         height: "100%",
                         backgroundColor: UI.amber,
                         transition: "width 0.25s ease",
@@ -297,12 +306,12 @@ export const SteamGridDBSection: FC = () => {
                     }}
                   >
                     <span>
-                      {(progress.artwork_total ?? 0) > 0
+                      {artworkTotal > 0
                         ? t("librarySync.artworkDownloaded", {
-                            synced: progress.artwork_synced ?? 0,
-                            total: progress.artwork_total ?? 0,
+                            synced: artworkSynced,
+                            total: artworkTotal,
                           })
-                        : `${pct}%`}
+                        : t("steamGridDB.fetching")}
                     </span>
                     <span>{pct}%</span>
                   </div>
@@ -329,6 +338,19 @@ export const SteamGridDBSection: FC = () => {
                 </ButtonItem>
               </PanelSectionRow>
             </>
+          )}
+          {!showProgress && fetchDone && (
+            <PanelSectionRow>
+              <div
+                style={{
+                  fontSize: TEXT_MIN,
+                  color: UI.green,
+                  padding: "2px 0",
+                }}
+              >
+                {t("sync.completed")}
+              </div>
+            </PanelSectionRow>
           )}
         </>
       )}
