@@ -9,13 +9,14 @@ mkdir -p /mnt/Apps/configs/unifideck-iroh
 docker compose -f deploy/iroh-seed/compose.yaml up -d --build
 ```
 
-On first start, the seed node creates a new `iroh-docs` save namespace and writes its pairing ticket (mode `0600`) to:
+On first start, the seed node creates a new `iroh-docs` save namespace and writes its pairing credentials (mode `0600`) to:
 
 ```
 /mnt/Apps/configs/unifideck-iroh/pairing-ticket.txt
+/mnt/Apps/configs/unifideck-iroh/pairing-pin.txt
 ```
 
-Paste that ticket into **Unifideck Settings → Peer Save Sync (iroh) → Join with Pairing Ticket** on every SteamOS / Linux device.
+Pair each device from **Unifideck Settings → P2P Save Sync (iroh)** using either **Pair via PIN** (host `<truenas-ip>`, port `9877`, and the 6-digit PIN from `pairing-pin.txt`) or **Join with Pairing Ticket** (using `pairing-ticket.txt`).
 
 ## Health Check
 

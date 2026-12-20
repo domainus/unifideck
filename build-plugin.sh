@@ -1243,6 +1243,7 @@ build_local() {
         "bin/butler/7z.so"
         "bin/butler/libc7zip.so"
         "bin/cabextract/cabextract"
+        "bin/unifideck-iroh"
 
         # Defaults
         "defaults/config.json"
@@ -1613,7 +1614,7 @@ install_plugin() {
 DEV_TAG_PREFIX="Dev-"
 LEGACY_DEV_TAG="Dev"
 RETIRED_DEV_NAME="Dev (retired: use the newest Dev build)"
-GH_REPO_SLUG="mubaraknumann/unifideck"
+GH_REPO_SLUG="domainus/unifideck"
 # Set by publish_dev_release when an explicitly requested push did not land.
 # Read by main() only after install_plugin, so a failed upload never costs you
 # the install you also asked for.
