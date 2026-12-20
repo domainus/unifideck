@@ -144,10 +144,10 @@ async function postDaemon(
 }
 
 /** Decky-compatible RPC caller routed to Unifideck's local Python daemon. */
-export async function call<TArgs extends unknown[] = unknown[], TReturn = unknown>(
-  route: string,
-  ...args: TArgs
-): Promise<TReturn> {
+export async function call<
+  TArgs extends unknown[] = unknown[],
+  TReturn = unknown,
+>(route: string, ...args: TArgs): Promise<TReturn> {
   const result = await postDaemon("/rpc", "rpc_call", {
     method: route,
     args,
@@ -226,16 +226,28 @@ function installMillenniumUpdaterBridge(): void {
       ];
       const name = pluginName || "Unifideck";
       emit("loader/plugin_download_start", name);
-      emit("loader/plugin_download_info", 20, "download_progress_info.download_zip");
+      emit(
+        "loader/plugin_download_info",
+        20,
+        "download_progress_info.download_zip",
+      );
       try {
-        const raw = (await call("install_plugin_update", assetUrl, sha256 || "")) as {
+        const raw = (await call(
+          "install_plugin_update",
+          assetUrl,
+          sha256 || "",
+        )) as {
           success?: boolean;
           error?: string;
         };
         if (raw && raw.success === false) {
           throw new Error(raw.error || "Millennium update failed");
         }
-        emit("loader/plugin_download_info", 90, "download_progress_info.installing_plugin");
+        emit(
+          "loader/plugin_download_info",
+          90,
+          "download_progress_info.installing_plugin",
+        );
         return raw;
       } finally {
         emit("loader/plugin_download_finish", name);
@@ -396,7 +408,14 @@ const MillenniumFilePickerModal: React.FC<PickerModalProps> = ({
     return () => {
       alive = false;
     };
-  }, [currentPath, includeFiles, includeFolders, filterExts, showHidden, extensions]);
+  }, [
+    currentPath,
+    includeFiles,
+    includeFolders,
+    filterExts,
+    showHidden,
+    extensions,
+  ]);
 
   if (!ConfirmModal || !DialogButton || !Focusable) {
     return null;
@@ -421,7 +440,9 @@ const MillenniumFilePickerModal: React.FC<PickerModalProps> = ({
       }
       bAlertDialog={selectionType !== FileSelectionType.FOLDER}
       strOKButtonText={
-        selectionType === FileSelectionType.FOLDER ? "Select This Folder" : "Close"
+        selectionType === FileSelectionType.FOLDER
+          ? "Select This Folder"
+          : "Close"
       }
       onOK={
         selectionType === FileSelectionType.FOLDER

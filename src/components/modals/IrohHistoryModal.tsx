@@ -30,7 +30,12 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export const IrohHistoryModal: FC<Props> = ({ store, gameId, title, onClose }) => {
+export const IrohHistoryModal: FC<Props> = ({
+  store,
+  gameId,
+  title,
+  onClose,
+}) => {
   const { t } = useTranslation();
   const [versions, setVersions] = useState<IrohSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -69,10 +74,10 @@ export const IrohHistoryModal: FC<Props> = ({ store, gameId, title, onClose }) =
         gameId,
         snap.archive_hash,
       );
-      const res = unwrapRpcEnvelope<{ extracted_files?: number; error?: string }>(
-        raw,
-        { route: rpcRoutes.restoreIrohSaveVersion, throwing: false },
-      );
+      const res = unwrapRpcEnvelope<{
+        extracted_files?: number;
+        error?: string;
+      }>(raw, { route: rpcRoutes.restoreIrohSaveVersion, throwing: false });
       if (res && !res.error) {
         setStatusMsg(t("irohSync.historyRestored"));
       } else {
@@ -129,7 +134,8 @@ export const IrohHistoryModal: FC<Props> = ({ store, gameId, title, onClose }) =
               <div style={{ fontSize: 12 }}>
                 <div>{when}</div>
                 <div style={{ opacity: 0.75 }}>
-                  {snap.device_id} · {snap.file_count} · {formatBytes(snap.total_bytes)}
+                  {snap.device_id} · {snap.file_count} ·{" "}
+                  {formatBytes(snap.total_bytes)}
                 </div>
               </div>
               <DialogButton

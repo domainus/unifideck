@@ -225,9 +225,7 @@ function steamP2pSaveItem(appId: number): unknown {
   return createElement(
     MenuItem,
     { key: P2P_SAVE_ITEM_KEY, onSelected: () => openSteamP2pModal(appId) },
-    tracked
-      ? i18n.t("irohSync.menuItemActive")
-      : i18n.t("irohSync.menuItem"),
+    tracked ? i18n.t("irohSync.menuItemActive") : i18n.t("irohSync.menuItem"),
   );
 }
 

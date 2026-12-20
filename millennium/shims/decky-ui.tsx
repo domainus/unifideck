@@ -97,7 +97,9 @@ export function showModal(...args: unknown[]): unknown {
 }
 
 export function showContextMenu(...args: unknown[]): unknown {
-  const fn = api().showContextMenu as ((...a: unknown[]) => unknown) | undefined;
+  const fn = api().showContextMenu as
+    | ((...a: unknown[]) => unknown)
+    | undefined;
   return fn?.(...args);
 }
 

@@ -102,12 +102,7 @@ const FOOTER = `
 
 export default {
   input: path.join(repoRoot, "src", "index.tsx"),
-  external: [
-    "react",
-    "react-dom",
-    "react-dom/client",
-    "react/jsx-runtime",
-  ],
+  external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime"],
   output: {
     file: path.join(outDir, ".millennium", "Dist", "index.js"),
     format: "iife",

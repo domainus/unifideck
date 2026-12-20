@@ -38,10 +38,12 @@ def test_fork_updater_and_build_script_point_to_domainus_repo() -> None:
 
 def test_manifests_share_identical_version() -> None:
     pkg = json.loads((REPO_ROOT / "package.json").read_text(encoding="utf-8"))
+    plg = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))
     millennium_pkg = json.loads(
         (REPO_ROOT / "millennium" / "plugin.json").read_text(encoding="utf-8"),
     )
     assert pkg["version"]
+    assert plg["version"] == pkg["version"]
     assert millennium_pkg["version"] == pkg["version"]
 
 

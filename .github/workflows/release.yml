@@ -82,9 +82,14 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "20"
+          cache: pnpm
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -103,10 +108,15 @@ jobs:
           chmod +x release-extra/unifideck-iroh-darwin-arm64
       - name: Build frontend & Millennium bundle
         run: |
-          npm ci
+          pnpm install --frozen-lockfile
           python3 scripts/gen_locale_imports.py
-          npm run build
-          npm run build:millennium
+          pnpm run build
+          pnpm run build:millennium
+      - name: Download Decky CLI
+        run: |
+          mkdir -p cli
+          curl -fsSL -o cli/decky https://github.com/SteamDeckHomebrew/cli/releases/download/0.0.8/decky-linux-x86_64
+          chmod +x cli/decky
       - name: Package Decky + Millennium release archive
         env:
           INPUT_TAG: ${{ inputs.tag }}
@@ -118,12 +128,14 @@ jobs:
           fi
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
           echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
-          bash build-plugin.sh prod
-          ZIP=$(ls -1 out/unifideck.prod.*.zip | head -n 1)
-          # Include built Millennium plugin dist inside the ZIP for Millennium in-app self-updates
+          cli/decky plugin build .
+          # Embed built Millennium plugin dist + iroh binary inside the ZIP for Millennium in-app self-updates
           STAGE=$(mktemp -d)
-          unzip -q "$ZIP" -d "$STAGE"
-          mkdir -p "$STAGE/Unifideck/millennium"
+          unzip -q out/Unifideck.zip -d "$STAGE"
+          rm -f "$STAGE/Unifideck/dev_build.json"
+          mkdir -p "$STAGE/Unifideck/bin" "$STAGE/Unifideck/millennium"
+          cp bin/unifideck-iroh "$STAGE/Unifideck/bin/unifideck-iroh"
+          chmod +x "$STAGE/Unifideck/bin/unifideck-iroh"
           cp millennium/daemon.py "$STAGE/Unifideck/millennium/daemon.py"
           cp -r millennium/dist "$STAGE/Unifideck/millennium/dist"
           OUT_ZIP="release-extra/unifideck.prod.v${VERSION}.zip"

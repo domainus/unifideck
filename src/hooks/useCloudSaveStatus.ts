@@ -70,7 +70,9 @@ export function useCloudSaveStatus(
   // actually registers (audit register items 26/31).
   const supportsCloudSaves = useStoreCapability(store, "supports_cloud_saves");
   const enabled =
-    !!store && !!gameId && (options?.forceEnabled === true || supportsCloudSaves);
+    !!store &&
+    !!gameId &&
+    (options?.forceEnabled === true || supportsCloudSaves);
   const query = useRPCQuery<[string, string], CloudSaveStatus>(
     rpcRoutes.getCloudSaveStatus,
     [store ?? "", gameId ?? ""],

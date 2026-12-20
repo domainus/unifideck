@@ -11,12 +11,7 @@
  */
 import { FC, useState } from "react";
 import { call } from "@decky/api";
-import {
-  ConfirmModal,
-  DialogButton,
-  Focusable,
-  ToggleField,
-} from "@decky/ui";
+import { ConfirmModal, DialogButton, Focusable, ToggleField } from "@decky/ui";
 import { useTranslation } from "react-i18next";
 import {
   FaCloud,
@@ -39,10 +34,7 @@ import {
 } from "../../hooks/useCloudSaveStatus";
 import { useToast } from "../../hooks/useToast";
 import { headerText, toastText } from "../../services/toast-text";
-import {
-  setSteamAppTrackedLocal,
-  useIrohStore,
-} from "../../stores/iroh-store";
+import { setSteamAppTrackedLocal, useIrohStore } from "../../stores/iroh-store";
 import { Events } from "../../types/events";
 import { UI, withAlpha } from "../../lib/ui-colors";
 import { formatBytes, formatTimestamp } from "../../utils/format";
