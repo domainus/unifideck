@@ -1534,6 +1534,9 @@
     "errorInvalidKey": "SteamGridDB rechazó esta clave API. Comprueba que copiaste la clave completa.",
     "errorNetwork": "No se pudo conectar con SteamGridDB para verificar la clave. Revisa tu conexión e inténtalo de nuevo.",
     "storeToggleDesc": "Obtener iconos, logotipos, fondos y carátulas para juegos de {{store}}",
-    "fetchMissingNow": "Descargar imágenes faltantes ahora"
+    "fetchMissingNow": "Descargar imágenes faltantes ahora",
+    "fetching": "Descargando imágenes…",
+    "backgroundNote": "Continúa en segundo plano — puedes cerrar este menú con seguridad.",
+    "cancelFetch": "Cancelar descarga de imágenes"
   }
 }

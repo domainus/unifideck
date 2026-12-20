@@ -1534,6 +1534,9 @@
     "errorInvalidKey": "SteamGridDB odrzucił ten klucz API. Sprawdź, czy skopiowano pełny klucz.",
     "errorNetwork": "Nie udało się połączyć ze SteamGridDB w celu weryfikacji klucza. Sprawdź połączenie i spróbuj ponownie.",
     "storeToggleDesc": "Pobieraj ikony, loga, banery i okładki dla gier ze sklepu {{store}}",
-    "fetchMissingNow": "Pobierz brakujące grafiki teraz"
+    "fetchMissingNow": "Pobierz brakujące grafiki teraz",
+    "fetching": "Pobieranie grafik…",
+    "backgroundNote": "Działa w tle — możesz bezpiecznie zamknąć to menu.",
+    "cancelFetch": "Anuluj pobieranie grafik"
   }
 }

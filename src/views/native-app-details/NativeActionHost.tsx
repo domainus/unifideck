@@ -90,11 +90,23 @@ function runIntent(intent: NativeIntent, actions: PlayActions): void {
   }
 }
 
-const ProbeForRow: FC = () => {
+const ProbeForRow: FC<{ syncInstallIcon?: boolean }> = ({
+  syncInstallIcon,
+}) => {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (ref.current) patchActionRowFrom(ref.current);
   }, []);
+  useEffect(() => {
+    if (!syncInstallIcon || !ref.current) return;
+    const container =
+      ref.current.parentElement?.querySelector<Element>(
+        '[data-se-pb-tone="install"]',
+      ) ?? ref.current.closest?.('[data-se-pb-tone="install"]');
+    if (container?.getAttribute("data-se-pb-icon") === "refresh") {
+      container.setAttribute("data-se-pb-icon", "install");
+    }
+  }, [syncInstallIcon]);
   return <span ref={ref} style={{ display: "none" }} />;
 };
 
@@ -166,7 +178,9 @@ const NativeActionBinding: FC<Props> = ({ element, appId }) => {
 
   return (
     <>
-      <ProbeForRow />
+      <ProbeForRow
+        syncInstallIcon={onDesktopPlayBar && action.intent.kind === "install"}
+      />
       {cloudUrl && <style>{remotePlayTipCss()}</style>}
       {proxied
         ? cloneElement(element, {

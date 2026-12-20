@@ -232,6 +232,26 @@ export const MILLENNIUM_THEME_COMPAT_CSS = `
   background: #ffffff !important;
   color: var(--se-danger, #d94141) !important;
 }
+#unifideck-millennium-root .unifideck-sgdb-progress {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--se-radius-md, 6px);
+  background: var(--se-surface, rgba(255, 255, 255, 0.05));
+  box-shadow: var(--se-edge, inset 0 0 0 1px rgba(255, 255, 255, 0.08));
+}
+#unifideck-millennium-root .unifideck-sgdb-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: var(--se-radius-pill, 999px);
+  background: var(--se-selected, rgba(255, 255, 255, 0.14));
+  overflow: hidden;
+}
+#unifideck-millennium-root .unifideck-sgdb-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--se-accent, #1a9fff);
+  transition: width 0.25s ease;
+}
 `;
 
 /** Adapt Decky's `definePlugin` return contract to Millennium's Desktop Sidebar. */

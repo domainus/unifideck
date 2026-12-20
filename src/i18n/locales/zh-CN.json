@@ -1534,6 +1534,9 @@
     "errorInvalidKey": "SteamGridDB 拒绝了此 API 密钥。请检查是否已复制完整密钥。",
     "errorNetwork": "无法连接到 SteamGridDB 以验证密钥。请检查网络连接后重试。",
     "storeToggleDesc": "为 {{store}} 游戏获取图标、徽标、横幅和封面",
-    "fetchMissingNow": "立即获取缺失素材"
+    "fetchMissingNow": "立即获取缺失素材",
+    "fetching": "正在获取素材…",
+    "backgroundNote": "将在后台继续运行 — 可安全关闭此菜单。",
+    "cancelFetch": "取消获取素材"
   }
 }

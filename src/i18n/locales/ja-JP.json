@@ -1534,6 +1534,9 @@
     "errorInvalidKey": "SteamGridDB によりこの API キーが拒否されました。キー全体がコピーされているか確認してください。",
     "errorNetwork": "キー検証のため SteamGridDB に接続できませんでした。接続を確認して再試行してください。",
     "storeToggleDesc": "{{store}} ゲームのアイコン、ロゴ、ヒーロー、グリッドを取得する",
-    "fetchMissingNow": "不足アートワークを今すぐ取得"
+    "fetchMissingNow": "不足アートワークを今すぐ取得",
+    "fetching": "アートワークを取得中…",
+    "backgroundNote": "バックグラウンドで継続されます — メニューを閉じても問題ありません。",
+    "cancelFetch": "アートワーク取得をキャンセル"
   }
 }

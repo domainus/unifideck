@@ -1534,6 +1534,9 @@
     "errorInvalidKey": "SteamGridDB hat diesen API-Schlüssel abgelehnt. Prüfe, ob der vollständige Schlüssel kopiert wurde.",
     "errorNetwork": "SteamGridDB konnte zur Überprüfung nicht erreicht werden. Prüfe deine Verbindung und versuche es erneut.",
     "storeToggleDesc": "Symbole, Logos, Banner und Cover für {{store}}-Spiele abrufen",
-    "fetchMissingNow": "Fehlendes Artwork jetzt abrufen"
+    "fetchMissingNow": "Fehlendes Artwork jetzt abrufen",
+    "fetching": "Artwork wird abgerufen…",
+    "backgroundNote": "Läuft im Hintergrund weiter — Menü kann sicher geschlossen werden.",
+    "cancelFetch": "Artwork-Abruf abbrechen"
   }
 }

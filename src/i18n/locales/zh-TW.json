@@ -1534,6 +1534,9 @@
     "errorInvalidKey": "SteamGridDB 拒絕了此 API 金鑰。請檢查是否已複製完整金鑰。",
     "errorNetwork": "無法連線至 SteamGridDB 以驗證金鑰。請檢查網路連線後重試。",
     "storeToggleDesc": "為 {{store}} 遊戲擷取圖示、標誌、橫幅與封面",
-    "fetchMissingNow": "立即擷取缺少的素材"
+    "fetchMissingNow": "立即擷取缺少的素材",
+    "fetching": "正在擷取素材…",
+    "backgroundNote": "將在背景繼續執行 — 可安全關閉此選單。",
+    "cancelFetch": "取消擷取素材"
   }
 }

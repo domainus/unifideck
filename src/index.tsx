@@ -34,6 +34,7 @@ import { startUnifideckCacheAutoload } from "./lib/library-filters";
 import { startCollectionManager } from "./lib/steam-bridge/collection-manager";
 import { startOverviewEnrichment } from "./lib/steam-bridge/overview-enrichment";
 import { startTileStoreBadgePatch } from "./lib/steam-bridge/tile-store-badge-patch";
+import { startSteamEnhancedCompat } from "./lib/steam-bridge/steam-enhanced-compat";
 import { applyAppContextMenuPatch } from "./lib/steam-bridge/app-context-menu-patch";
 import { applyBattlenetLaunchPicker } from "./lib/steam-bridge/battlenet-launch-picker";
 import { startStoreOwnershipRibbon } from "./lib/steam-bridge/store-ownership-ribbon";
@@ -125,6 +126,13 @@ export default definePlugin(() => {
     handles.tileStoreBadgePatch = startTileStoreBadgePatch();
   } catch (e) {
     console.error("[Unifideck] tile store-badge patch start failed:", e);
+  }
+  // Steam-Enhanced Desktop theme compatibility (cover chips, play-bar install
+  // icon, tile badge pill tokens). Safe no-op outside Millennium.
+  try {
+    handles.steamEnhancedCompat = startSteamEnhancedCompat();
+  } catch (e) {
+    console.error("[Unifideck] Steam-Enhanced compat start failed:", e);
   }
   // Inject "Change executable…" into the native game context menu for
   // installed Unifideck shortcuts (gog/amazon/epic). Read-only w.r.t. the

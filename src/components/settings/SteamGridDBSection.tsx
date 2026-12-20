@@ -23,8 +23,11 @@ import { useSync } from "../../contexts/SyncContext";
 import { storeInfoStore } from "../../stores/store-info-store";
 import type { StoreId } from "../../types/api";
 import { STORE_VISUALS } from "../../types/store";
+import { TEXT_MIN, UI } from "../../lib/ui-colors";
 import { SteamGridDBKeyModal } from "../modals/SteamGridDBKeyModal";
 import { PanelSection, PanelSectionRow } from "../shared/QamSection";
+
+const TERMINAL_STATUSES = new Set(["idle", "complete", "error", "cancelled"]);
 
 export interface SteamGridDBConfig {
   success?: boolean;
@@ -163,6 +166,22 @@ export const SteamGridDBSection: FC = () => {
     .filter((s) => cfg.stores[s.id] !== false)
     .map((s) => s.id);
 
+  const progress = sync.progress;
+  const showProgress =
+    sync.isSyncing &&
+    progress != null &&
+    !TERMINAL_STATUSES.has(progress.status);
+  const pct =
+    (progress?.artwork_total ?? 0) > 0
+      ? Math.min(
+          100,
+          Math.round(
+            ((progress?.artwork_synced ?? 0) / (progress?.artwork_total ?? 1)) *
+              100,
+          ),
+        )
+      : Math.round(progress?.progress_percent ?? 0);
+
   return (
     <PanelSection title={t("steamGridDB.sectionTitle")}>
       <PanelSectionRow>
@@ -223,9 +242,94 @@ export const SteamGridDBSection: FC = () => {
                 void sync.syncImages(enabledStoreIds, { replace: false })
               }
             >
-              {t("steamGridDB.fetchMissingNow")}
+              {sync.isSyncing
+                ? t("steamGridDB.fetching")
+                : t("steamGridDB.fetchMissingNow")}
             </ButtonItem>
           </PanelSectionRow>
+          {showProgress && (
+            <>
+              <PanelSectionRow>
+                <div
+                  className="unifideck-sgdb-progress"
+                  style={{ fontSize: 12, width: "100%" }}
+                >
+                  <div style={{ marginBottom: 4, opacity: 0.9 }}>
+                    {progress.current_game?.label
+                      ? t(
+                          progress.current_game.label,
+                          progress.current_game.values ?? {},
+                        )
+                      : t("steamGridDB.fetching")}
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={pct}
+                    className="unifideck-sgdb-progress-track"
+                    style={{
+                      width: "100%",
+                      height: 5,
+                      backgroundColor: UI.fillSoft,
+                      borderRadius: 999,
+                      overflow: "hidden",
+                    }}
+                  >
+                    <div
+                      className="unifideck-sgdb-progress-fill"
+                      style={{
+                        width: `${pct}%`,
+                        height: "100%",
+                        backgroundColor: UI.amber,
+                        transition: "width 0.25s ease",
+                      }}
+                    />
+                  </div>
+                  <div
+                    style={{
+                      marginTop: 5,
+                      fontSize: TEXT_MIN,
+                      opacity: 0.78,
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: 8,
+                    }}
+                  >
+                    <span>
+                      {(progress.artwork_total ?? 0) > 0
+                        ? t("librarySync.artworkDownloaded", {
+                            synced: progress.artwork_synced ?? 0,
+                            total: progress.artwork_total ?? 0,
+                          })
+                        : `${pct}%`}
+                    </span>
+                    <span>{pct}%</span>
+                  </div>
+                  <div
+                    style={{
+                      marginTop: 4,
+                      fontSize: TEXT_MIN,
+                      color: UI.muted,
+                    }}
+                  >
+                    {t("steamGridDB.backgroundNote")}
+                  </div>
+                </div>
+              </PanelSectionRow>
+              <PanelSectionRow>
+                <ButtonItem
+                  layout="below"
+                  disabled={sync.isCancelling}
+                  onClick={() => void sync.cancelSync()}
+                >
+                  {sync.isCancelling
+                    ? t("librarySync.cancelling", "Cancelling…")
+                    : t("steamGridDB.cancelFetch")}
+                </ButtonItem>
+              </PanelSectionRow>
+            </>
+          )}
         </>
       )}
     </PanelSection>

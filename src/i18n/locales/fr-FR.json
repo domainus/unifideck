@@ -1534,6 +1534,9 @@
     "errorInvalidKey": "SteamGridDB a rejeté cette clé API. Vérifiez que vous avez copié la clé complète.",
     "errorNetwork": "Impossible de joindre SteamGridDB pour vérifier la clé. Vérifiez votre connexion et réessayez.",
     "storeToggleDesc": "Récupérer les icônes, logos, bannières et jaquettes pour les jeux {{store}}",
-    "fetchMissingNow": "Récupérer les illustrations manquantes"
+    "fetchMissingNow": "Récupérer les illustrations manquantes",
+    "fetching": "Récupération des illustrations…",
+    "backgroundNote": "Continue en arrière-plan — vous pouvez fermer ce menu en toute sécurité.",
+    "cancelFetch": "Annuler la récupération"
   }
 }
