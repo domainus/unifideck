@@ -12,9 +12,8 @@ from typing import Any
 
 from unifideck.core.types import InstallResult, Result
 from unifideck.stores.shared.archive_extract import (
-    ascii_dir_name,
+    allocate_ascii_game_dir,
     discard_partial_extract,
-    free_game_dir,
     mkdir_p,
     prepare_install_root,
     sanitize_dir_name,
@@ -34,7 +33,12 @@ from unifideck.stores.shared.install_markers import (
 from unifideck.stores.shared.install_target import announce_install_target
 from unifideck.stores.shared.launch_target import find_executable
 
-from .api import DlsiteApiClient, DlsiteDownloadPlan, DlsiteSerialNumber
+from .api import (
+    DlsiteApiClient,
+    DlsiteAuthError,
+    DlsiteDownloadPlan,
+    DlsiteSerialNumber,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -42,14 +46,17 @@ STORE_NAME = "dlsite"
 _LOG_PREFIX = "[DlsiteInstaller]"
 
 
-def _write_serial_file(game_dir: Path, serials: tuple[DlsiteSerialNumber, ...]) -> None:
+def _write_serial_file(
+    game_dir: Path, serials: tuple[DlsiteSerialNumber, ...],
+) -> Path | None:
     """Save work serial numbers into the game dir (owner-readable only)."""
     if not serials:
-        return
+        return None
     path = game_dir / ".unifideck_serial.txt"
     lines = [f"{s.label}: {s.value}" for s in serials]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     path.chmod(0o600)
+    return path
 
 
 class DlsiteInstaller:
@@ -80,6 +87,67 @@ class DlsiteInstaller:
         size = (cached or {}).get("size_bytes")
         return int(size) if isinstance(size, int) and size > 0 else None
 
+    async def _extract_and_register(
+        self,
+        *,
+        game_id: str,
+        title: str,
+        plan: DlsiteDownloadPlan,
+        downloaded_files: list[Path],
+        game_dir: Path,
+        progress_callback: ProgressCallback | None,
+    ) -> InstallResult:
+        primary = downloaded_files[0]
+        await announce_install_target(
+            progress_callback,
+            game_dir,
+            await asyncio.to_thread(zip_install_size, primary),
+        )
+        await unpack_or_stage(
+            downloaded_files, game_dir, fallback_zip_encoding="cp932",
+        )
+        serial_path: Path | None = None
+        if plan.serial_numbers:
+            serial_path = await asyncio.to_thread(
+                _write_serial_file, game_dir, plan.serial_numbers,
+            )
+        exe_path = await asyncio.to_thread(
+            find_executable,
+            str(game_dir),
+            prefer_native=False,
+            title=title,
+        )
+        self._markers.save(
+            game_id,
+            {
+                "title": title,
+                "install_path": str(game_dir),
+                "exe_path": exe_path or "",
+                "has_serial": bool(plan.serial_numbers),
+                "serial_path": str(serial_path) if serial_path else "",
+                "serial_count": len(plan.serial_numbers),
+            },
+        )
+        return InstallResult(
+            success=True,
+            store=STORE_NAME,
+            game_id=game_id,
+            install_path=str(game_dir),
+            metadata={
+                "exe_path": exe_path or "",
+                "title": title,
+                "serial_path": str(serial_path) if serial_path else "",
+                "serial_count": len(plan.serial_numbers),
+            },
+        )
+
+    def _cached_work_info(self, game_id: str) -> tuple[str, int, Path]:
+        cached = self._work_lookup(game_id) if self._work_lookup else None
+        title = str((cached or {}).get("title") or game_id)
+        expected_total = int((cached or {}).get("size_bytes") or 0)
+        staging = self._download_dir / sanitize_dir_name(game_id, fallback="work")
+        return title, expected_total, staging
+
     async def install_game(
         self,
         game_id: str,
@@ -91,12 +159,7 @@ class DlsiteInstaller:
         target_root = await asyncio.to_thread(
             prepare_install_root, install_path, self._default_install_root,
         )
-
-        cached = self._work_lookup(game_id) if self._work_lookup else None
-        title = str((cached or {}).get("title") or game_id)
-        expected_total = int((cached or {}).get("size_bytes") or 0)
-
-        staging = self._download_dir / sanitize_dir_name(game_id, fallback="work")
+        title, expected_total, staging = self._cached_work_info(game_id)
         created_dir: Path | None = None
         try:
             plan = await self._api.resolve_download_plan(game_id)
@@ -108,55 +171,21 @@ class DlsiteInstaller:
             )
             if progress_callback:
                 await progress_callback({"phase": "extracting"})
-
-            dir_name = ascii_dir_name(title, game_id)
-            game_dir = await asyncio.to_thread(
-                free_game_dir,
+            game_dir, created_dir = await asyncio.to_thread(
+                allocate_ascii_game_dir,
                 target_root,
-                dir_name,
+                title,
+                game_id,
                 store_name=STORE_NAME,
                 display_label="DLsite",
+            )
+            return await self._extract_and_register(
                 game_id=game_id,
-            )
-            if not await asyncio.to_thread(game_dir.exists):
-                created_dir = game_dir
-
-            primary = downloaded_files[0]
-            await announce_install_target(
-                progress_callback,
-                game_dir,
-                await asyncio.to_thread(zip_install_size, primary),
-            )
-            await unpack_or_stage(
-                downloaded_files, game_dir, fallback_zip_encoding="cp932",
-            )
-            if plan.serial_numbers:
-                await asyncio.to_thread(_write_serial_file, game_dir, plan.serial_numbers)
-
-            exe_path = await asyncio.to_thread(
-                find_executable,
-                str(game_dir),
-                prefer_native=False,
                 title=title,
-            )
-            self._markers.save(
-                game_id,
-                {
-                    "title": title,
-                    "install_path": str(game_dir),
-                    "exe_path": exe_path or "",
-                    "has_serial": bool(plan.serial_numbers),
-                },
-            )
-            return InstallResult(
-                success=True,
-                store=STORE_NAME,
-                game_id=game_id,
-                install_path=str(game_dir),
-                metadata={
-                    "exe_path": exe_path or "",
-                    "title": title,
-                },
+                plan=plan,
+                downloaded_files=downloaded_files,
+                game_dir=game_dir,
+                progress_callback=progress_callback,
             )
         except asyncio.CancelledError:
             await discard_partial_extract(
@@ -164,12 +193,16 @@ class DlsiteInstaller:
             )
             raise
         except Exception as exc:
+            await discard_partial_extract(
+                created_dir, store_name=STORE_NAME, game_id=game_id,
+            )
             logger.exception("%s install_game(%s) failed", _LOG_PREFIX, game_id)
             return InstallResult(
                 success=False,
                 error=str(exc),
                 store=STORE_NAME,
                 game_id=game_id,
+                metadata={"auth_expired": isinstance(exc, DlsiteAuthError)},
             )
         finally:
             with contextlib.suppress(OSError):

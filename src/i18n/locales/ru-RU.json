@@ -408,7 +408,8 @@
       "update": "Обновление",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Библиотека Xbox",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "Можно играть",
     "itchKeyRejectedMessage": "Войдите снова",
@@ -502,7 +503,8 @@
       "launchingGame": "Запуск…",
       "eacRuntimeMissing": "Нужен EAC",
       "antiCheatSteamOs": "Не для SteamOS",
-      "antiCheatHostUnsupported": "ПК не подходит"
+      "antiCheatHostUnsupported": "ПК не подходит",
+      "installerPromoted": "Файл игры обновлён"
     },
     "library": {
       "syncStoreFailed": "Сбой: {{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "Ошибка действия",
     "clearFailed": "Не очищено",
     "migrateFailed": "Сбой переноса",
-    "syncIncomplete": "Синхр. неполная"
+    "syncIncomplete": "Синхр. неполная",
+    "dlsite": {
+      "serialSaved": "Ключ сохранён",
+      "serialReminder": "Ключ: {{serial}}",
+      "sessionExpired": "Войдите снова"
+    }
   },
   "uninstallModal": {
     "title": "Подтверждение удаления",

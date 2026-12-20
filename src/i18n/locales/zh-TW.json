@@ -408,7 +408,8 @@
       "update": "更新",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox 遊戲庫",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "可以開始遊戲",
     "itchKeyRejectedMessage": "請重新登入",
@@ -502,7 +503,8 @@
       "launchingGame": "啟動中…",
       "eacRuntimeMissing": "需要 EAC",
       "antiCheatSteamOs": "不支援 SteamOS",
-      "antiCheatHostUnsupported": "此電腦不支援"
+      "antiCheatHostUnsupported": "此電腦不支援",
+      "installerPromoted": "已更新啟動程式"
     },
     "library": {
       "syncStoreFailed": "失敗：{{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "操作失敗",
     "clearFailed": "無法清除",
     "migrateFailed": "移轉失敗",
-    "syncIncomplete": "同步未完成"
+    "syncIncomplete": "同步未完成",
+    "dlsite": {
+      "serialSaved": "序號已儲存",
+      "serialReminder": "序號: {{serial}}",
+      "sessionExpired": "請重新登入"
+    }
   },
   "uninstallModal": {
     "title": "確認解除安裝",

@@ -408,7 +408,8 @@
       "update": "Update",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox-bibliotheek",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "Speelklaar",
     "itchKeyRejectedMessage": "Meld je weer aan",
@@ -502,7 +503,8 @@
       "launchingGame": "Starten…",
       "eacRuntimeMissing": "EAC nodig",
       "antiCheatSteamOs": "Niet op SteamOS",
-      "antiCheatHostUnsupported": "PC ongeschikt"
+      "antiCheatHostUnsupported": "PC ongeschikt",
+      "installerPromoted": "Spel-exe bijgewerkt"
     },
     "library": {
       "syncStoreFailed": "Mislukt: {{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "Actie mislukt",
     "clearFailed": "Niet gewist",
     "migrateFailed": "Migratie mislukt",
-    "syncIncomplete": "Sync onvolledig"
+    "syncIncomplete": "Sync onvolledig",
+    "dlsite": {
+      "serialSaved": "Sleutel opgeslagen",
+      "serialReminder": "Sleutel: {{serial}}",
+      "sessionExpired": "Log opnieuw in"
+    }
   },
   "uninstallModal": {
     "title": "Deïnstallatie bevestigen",

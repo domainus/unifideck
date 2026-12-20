@@ -408,7 +408,8 @@
       "update": "업데이트",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox 라이브러리",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "플레이 가능",
     "itchKeyRejectedMessage": "다시 로그인하세요",
@@ -502,7 +503,8 @@
       "launchingGame": "실행 중…",
       "eacRuntimeMissing": "EAC 필요",
       "antiCheatSteamOs": "SteamOS 미지원",
-      "antiCheatHostUnsupported": "PC 미지원"
+      "antiCheatHostUnsupported": "PC 미지원",
+      "installerPromoted": "실행 파일 업데이트됨"
     },
     "library": {
       "syncStoreFailed": "실패: {{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "작업 실패",
     "clearFailed": "지우기 실패",
     "migrateFailed": "이전 실패",
-    "syncIncomplete": "동기화 불완전"
+    "syncIncomplete": "동기화 불완전",
+    "dlsite": {
+      "serialSaved": "시리얼 저장됨",
+      "serialReminder": "시리얼: {{serial}}",
+      "sessionExpired": "다시 로그인하세요"
+    }
   },
   "uninstallModal": {
     "title": "설치 제거 확인",

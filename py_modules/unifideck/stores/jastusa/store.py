@@ -72,6 +72,7 @@ class JastUsaStore(ArchiveStoreMixin, StoreBase):
             download_dir=cfg.get("download_dir", _DEFAULT_DOWNLOAD_DIR),
             game_lookup=self._library_reader.get_cached_game,
             library_refresher=self._library_reader.get_library,
+            size_saver=self._library_reader.save_game_size,
         )
 
     def _installed_map(self) -> dict[str, dict[str, Any]]:

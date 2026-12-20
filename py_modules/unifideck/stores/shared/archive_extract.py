@@ -21,6 +21,12 @@ from pathlib import Path
 
 from unifideck.core.safe_delete import foreign_installs_under, safe_rmtree
 from unifideck.stores.shared.cli_install_helpers import terminate_process_tree
+from unifideck.stores.shared.nsis_extract import (
+    is_nsis_installer as _is_nsis_installer,
+)
+from unifideck.stores.shared.nsis_extract import (
+    try_extract_nsis as _try_extract_nsis,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +54,10 @@ _ISO_MAGIC = b"CD001"
 _EXTRACTORS: tuple[str, ...] = ("bsdtar", "7z", "unrar")
 _SFX_SCAN_BYTES = 512 * 1024
 _MAX_DIR_ATTEMPTS = 20
+_SPLIT_VOLUME_RE = re.compile(
+    r"(?:\.part\d+\.(?:rar|exe)|\.(?:7z|zip|rar)\.\d{3}|\.[rz]\d{2})$",
+    re.IGNORECASE,
+)
 
 _STDLIB_ZIP_METHODS: frozenset[int] = frozenset(
     method
@@ -235,13 +245,55 @@ async def _extract_zip_interruptible(
         raise
 
 
+def _safe_zip_member_target(dest_root: Path, filename: str) -> Path:
+    """Resolve *filename* under *dest_root*, rejecting Zip Slip traversal."""
+    normalized = filename.replace("\\", "/")
+    parts = [p for p in normalized.split("/") if p and p != "."]
+    if not parts:
+        raise RuntimeError(f"Empty zip entry path: {filename!r}")
+    if any(p == ".." or ":" in p for p in parts):
+        raise RuntimeError(f"Unsafe zip entry path: {filename!r}")
+    target = (dest_root.joinpath(*parts)).resolve()
+    if not target.is_relative_to(dest_root):
+        raise RuntimeError(f"Unsafe zip entry escapes target dir: {filename!r}")
+    return target
+
+
+def _extract_zip_member(
+    zf: zipfile.ZipFile,
+    member: zipfile.ZipInfo,
+    dest_root: Path,
+    fallback_encoding: str | None,
+) -> None:
+    """Safely extract one zip member into *dest_root*."""
+    name = (
+        _decode_zip_member_name(member, fallback_encoding)
+        if fallback_encoding and sys.version_info < (3, 11)
+        else member.filename
+    )
+    if not name.strip("/\\"):
+        return
+    target = _safe_zip_member_target(dest_root, name)
+    if member.is_dir() or name.endswith(("/", "\\")):
+        target.mkdir(parents=True, exist_ok=True)
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with zf.open(member, "r") as src, target.open("wb") as out:
+        shutil.copyfileobj(src, out)
+    unix_mode = (member.external_attr >> 16) & 0o777
+    if unix_mode & 0o111:
+        with contextlib.suppress(OSError):
+            target.chmod(unix_mode | 0o600)
+
+
 def _extract_zip(
     archive: Path,
     dest: Path,
     stop: threading.Event,
     fallback_encoding: str | None = None,
 ) -> None:
-    """Extract member-by-member so *stop* is checked between files."""
+    """Extract member-by-member so *stop* is checked and Zip Slip is blocked."""
+    dest_root = dest.resolve()
     open_kwargs: dict[str, object] = {}
     if fallback_encoding and sys.version_info >= (3, 11):
         open_kwargs["metadata_encoding"] = fallback_encoding
@@ -253,11 +305,7 @@ def _extract_zip(
                     archive.name,
                 )
                 return
-            if fallback_encoding and sys.version_info < (3, 11):
-                decoded_name = _decode_zip_member_name(member, fallback_encoding)
-                if decoded_name != member.filename:
-                    member.filename = decoded_name
-            zf.extract(member, str(dest))
+            _extract_zip_member(zf, member, dest_root, fallback_encoding)
 
 
 def _command_for(tool: str, archive: Path, dest: Path) -> list[str]:
@@ -341,6 +389,25 @@ def free_game_dir(
     return first
 
 
+def allocate_ascii_game_dir(
+    target_dir: Path,
+    title: str,
+    game_id: str,
+    *,
+    store_name: str,
+    display_label: str,
+) -> tuple[Path, Path | None]:
+    """Pick a free ASCII-safe game directory and note if it did not exist yet."""
+    game_dir = free_game_dir(
+        target_dir,
+        ascii_dir_name(title, game_id),
+        store_name=store_name,
+        display_label=display_label,
+        game_id=game_id,
+    )
+    return game_dir, (None if game_dir.exists() else game_dir)
+
+
 async def discard_partial_extract(
     game_dir: Path | None,
     *,
@@ -363,26 +430,61 @@ async def discard_partial_extract(
     await asyncio.to_thread(safe_rmtree, game_dir)
 
 
+def _is_split_volume_set(files: list[Path]) -> bool:
+    """True when *files* are sibling parts of one multi-volume archive."""
+    return len(files) > 1 and any(_SPLIT_VOLUME_RE.search(f.name) for f in files[1:])
+
+
+async def _stage_one_file(
+    src: Path,
+    game_dir: Path,
+    *,
+    allow_nsis: bool,
+    fallback_zip_encoding: str | None,
+) -> None:
+    """Extract *src* if it is a known archive (or single NSIS), else copy it."""
+    fmt = await asyncio.to_thread(detect_format, src)
+    if fmt is not None:
+        await extract_archive(
+            src, game_dir, fallback_zip_encoding=fallback_zip_encoding,
+        )
+        return
+    if allow_nsis and await asyncio.to_thread(_is_nsis_installer, src):
+        if await _try_extract_nsis(src, game_dir):
+            return
+    await asyncio.to_thread(mkdir_p, game_dir)
+    await asyncio.to_thread(shutil.copy2, src, game_dir / src.name)
+
+
 async def unpack_or_stage(
     files: list[Path],
     game_dir: Path,
     *,
     fallback_zip_encoding: str | None = None,
 ) -> None:
-    """Extract *files[0]* into *game_dir* when it is a known archive, else copy."""
-    primary = files[0]
-    fmt = await asyncio.to_thread(detect_format, primary)
-    if fmt is not None:
-        await extract_archive(
-            primary, game_dir, fallback_zip_encoding=fallback_zip_encoding,
-        )
+    """Extract archives (single, split-volume, multi-archive, or NSIS) or stage files."""
+    if not files:
+        await asyncio.to_thread(mkdir_p, game_dir)
         return
-    await asyncio.to_thread(mkdir_p, game_dir)
+    if _is_split_volume_set(files):
+        fmt = await asyncio.to_thread(detect_format, files[0])
+        if fmt is not None:
+            await extract_archive(
+                files[0], game_dir, fallback_zip_encoding=fallback_zip_encoding,
+            )
+            return
+    single = len(files) == 1
     for src in files:
-        await asyncio.to_thread(shutil.copy2, src, game_dir / src.name)
+        await _stage_one_file(
+            src,
+            game_dir,
+            allow_nsis=single,
+            fallback_zip_encoding=fallback_zip_encoding,
+        )
 
 
 __all__ = [
+    "allocate_ascii_game_dir",
     "ascii_dir_name",
     "available_extractors",
     "detect_format",

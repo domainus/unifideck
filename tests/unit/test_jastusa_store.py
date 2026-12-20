@@ -331,3 +331,132 @@ async def test_jastusa_library_filters_steam_patches_and_r18_dlcs(
     games = await reader.get_library()
 
     assert [g.store_game_id for g in games] == ["718", "441"]
+
+
+def test_select_game_links_keeps_multipart_and_picks_latest_version() -> None:
+    multipart = parse_game_links([
+        {"gameId": 13, "gameLinkId": 1, "label": "Installer", "platforms": ["Windows"], "version": "v1.0"},
+        {"gameId": 13, "gameLinkId": 2, "label": "Installer Part 1", "platforms": ["Windows"], "version": None},
+        {"gameId": 13, "gameLinkId": 3, "label": "Installer Part 2", "platforms": ["Windows"], "version": None},
+    ])
+    chosen, prefer_native = select_game_links(multipart)
+    assert prefer_native is False
+    assert [c.game_link_id for c in chosen] == [1, 2, 3]
+
+    multi_ver = parse_game_links([
+        {"gameId": 99, "gameLinkId": 10, "label": "Game v1.2", "platforms": ["Windows"], "version": "v1.2"},
+        {"gameId": 99, "gameLinkId": 11, "label": "Game v1.10", "platforms": ["Windows"], "version": "v1.10"},
+        {"gameId": 99, "gameLinkId": 12, "label": "Game v1.0", "platforms": ["Windows"], "version": "v1.0"},
+    ])
+    chosen_v, _ = select_game_links(multi_ver)
+    assert [c.game_link_id for c in chosen_v] == [11]
+
+
+@pytest.mark.asyncio
+async def test_jastusa_get_game_size_uses_non_marking_probe_and_caches(
+    tmp_path: Path,
+) -> None:
+    meta: dict[str, dict[str, Any]] = {
+        "79": {"game_id": "79", "title": "VN", "translation_id": 348},
+    }
+    api = MagicMock(spec=JastUsaApiClient)
+    api.get_game_translations = AsyncMock(
+        return_value={
+            "gamePathLinks": [
+                {"gameId": 79, "gameLinkId": 501, "label": "Part 1", "platforms": ["Windows"]},
+                {"gameId": 79, "gameLinkId": 502, "label": "Part 2", "platforms": ["Windows"]},
+            ],
+        },
+    )
+    api.generate_download_link = AsyncMock(side_effect=["https://cdn/1", "https://cdn/2"])
+    api.head_content_length = AsyncMock(side_effect=[1000, 2500])
+    auth = MagicMock(spec=JastUsaAuth)
+    auth.get_access_token = AsyncMock(return_value="jwt-token")
+
+    def save_size(gid: str, size: int) -> None:
+        meta[gid]["size_bytes"] = size
+
+    installer = JastUsaInstaller(
+        api=api,
+        auth=auth,
+        default_install_root=str(tmp_path / "Games"),
+        download_dir=str(tmp_path / "staging"),
+        game_lookup=meta.get,
+        library_refresher=AsyncMock(),
+        size_saver=save_size,
+    )
+
+    size1 = await installer.get_game_size("79")
+    assert size1 == 3500
+    assert meta["79"]["size_bytes"] == 3500
+    for call in api.generate_download_link.await_args_list:
+        assert call.kwargs["mark_downloaded"] is False
+
+    # Second call serves cached size without hitting the API again
+    api.generate_download_link.reset_mock()
+    size2 = await installer.get_game_size("79")
+    assert size2 == 3500
+    api.generate_download_link.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_jastusa_generate_link_refreshes_expired_jwt(tmp_path: Path) -> None:
+    api = MagicMock(spec=JastUsaApiClient)
+    api.generate_download_link = AsyncMock(
+        side_effect=[JastUsaAuthError("401"), "https://cdn/fresh"],
+    )
+    auth = MagicMock(spec=JastUsaAuth)
+    auth.get_access_token = AsyncMock(return_value="fresh-jwt")
+    installer = JastUsaInstaller(
+        api=api,
+        auth=auth,
+        default_install_root=str(tmp_path / "Games"),
+        download_dir=str(tmp_path / "staging"),
+        game_lookup=lambda _: None,
+        library_refresher=AsyncMock(),
+    )
+    link = JastDownloadLink(game_id=1, game_link_id=2, label="Part 1", platforms=("Windows",))
+    url, new_tok = await installer._generate_link_with_refresh("stale-jwt", link)
+    assert url == "https://cdn/fresh"
+    assert new_tok == "fresh-jwt"
+    auth.get_access_token.assert_awaited_once_with(force_refresh=True)
+
+
+@pytest.mark.asyncio
+async def test_jastusa_install_uses_ascii_dir_and_discards_partial_on_error(
+    tmp_path: Path, monkeypatch: Any,
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    api = MagicMock(spec=JastUsaApiClient)
+    api.get_game_translations = AsyncMock(
+        return_value={
+            "gamePathLinks": [
+                {"gameId": 88, "gameLinkId": 1, "label": "Archive", "platforms": ["Windows"]},
+            ],
+        },
+    )
+    auth = MagicMock(spec=JastUsaAuth)
+    auth.get_access_token = AsyncMock(return_value="jwt")
+    installer = JastUsaInstaller(
+        api=api,
+        auth=auth,
+        default_install_root=str(tmp_path / "Games"),
+        download_dir=str(tmp_path / "staging"),
+        game_lookup=lambda gid: {
+            "game_id": "88",
+            "title": "【日本語】Visual Novel",
+            "translation_id": 88,
+        },
+        library_refresher=AsyncMock(),
+    )
+
+    async def fake_bad_download(*args: Any, staging: Path, **kwargs: Any) -> list[Path]:
+        staging.mkdir(parents=True, exist_ok=True)  # noqa: ASYNC240
+        bad = staging / "bad.zip"
+        bad.write_bytes(b"PK\x03\x04corrupt")
+        return [bad]
+
+    monkeypatch.setattr(installer, "_download_links", fake_bad_download)
+    res = await installer.install_game("88")
+    assert res.success is False
+    assert not list((tmp_path / "Games").iterdir())

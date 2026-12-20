@@ -130,6 +130,15 @@ class JastUsaLibraryReader:
         """Return cached translation/title metadata for *game_id*."""
         return self._meta_cache.get(str(game_id))
 
+    def save_game_size(self, game_id: str, size_bytes: int) -> None:
+        """Persist a probed download size alongside cached game metadata."""
+        if size_bytes <= 0:
+            return
+        key = str(game_id)
+        existing = dict(self._meta_cache.get(key) or {"game_id": key})
+        existing["size_bytes"] = int(size_bytes)
+        self._meta_cache.update_and_save({key: existing})
+
     async def get_library(self, *, force: bool = False) -> list[Game]:
         """Fetch every owned JAST USA product and overlay install markers."""
         del force
@@ -158,6 +167,9 @@ class JastUsaLibraryReader:
             if game.store_game_id in seen_ids:
                 continue
             seen_ids.add(game.store_game_id)
+            prev = self._meta_cache.get(game.store_game_id)
+            if prev and isinstance(prev.get("size_bytes"), int) and prev["size_bytes"] > 0:
+                meta_entry["size_bytes"] = prev["size_bytes"]
             games.append(game)
             fresh_meta[game.store_game_id] = meta_entry
 

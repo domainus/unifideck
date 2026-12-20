@@ -408,7 +408,8 @@
       "update": "Güncelleme",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox Kütüphanesi",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "Oynamaya hazır",
     "itchKeyRejectedMessage": "Tekrar giriş yap",
@@ -502,7 +503,8 @@
       "launchingGame": "Başlatılıyor…",
       "eacRuntimeMissing": "EAC gerekli",
       "antiCheatSteamOs": "SteamOS'ta yok",
-      "antiCheatHostUnsupported": "PC uyumsuz"
+      "antiCheatHostUnsupported": "PC uyumsuz",
+      "installerPromoted": "Oyun dosyası güncel"
     },
     "library": {
       "syncStoreFailed": "Hata: {{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "İşlem başarısız",
     "clearFailed": "Temizlenemedi",
     "migrateFailed": "Taşıma başarısız",
-    "syncIncomplete": "Eşitleme eksik"
+    "syncIncomplete": "Eşitleme eksik",
+    "dlsite": {
+      "serialSaved": "Anahtar kaydedildi",
+      "serialReminder": "Anahtar: {{serial}}",
+      "sessionExpired": "Tekrar giriş yapın"
+    }
   },
   "uninstallModal": {
     "title": "Kaldırmayı Onayla",

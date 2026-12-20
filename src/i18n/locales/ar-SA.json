@@ -408,7 +408,8 @@
       "update": "التحديث",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "مكتبة Xbox",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "جاهزة للعب",
     "itchKeyRejectedMessage": "سجّل الدخول مجددًا",
@@ -502,7 +503,8 @@
       "launchingGame": "جارٍ التشغيل…",
       "eacRuntimeMissing": "يلزم EAC",
       "antiCheatSteamOs": "ليس لـ SteamOS",
-      "antiCheatHostUnsupported": "الجهاز غير مدعوم"
+      "antiCheatHostUnsupported": "الجهاز غير مدعوم",
+      "installerPromoted": "تم تحديث الملف"
     },
     "library": {
       "syncStoreFailed": "فشل {{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "فشل الإجراء",
     "clearFailed": "تعذّر المسح",
     "migrateFailed": "فشل النقل",
-    "syncIncomplete": "مزامنة ناقصة"
+    "syncIncomplete": "مزامنة ناقصة",
+    "dlsite": {
+      "serialSaved": "حُفظ المفتاح",
+      "serialReminder": "المفتاح: {{serial}}",
+      "sessionExpired": "أعد تسجيل الدخول"
+    }
   },
   "uninstallModal": {
     "title": "تأكيد إلغاء التثبيت",

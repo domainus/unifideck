@@ -10,8 +10,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from unifideck.core.types import Events
 from unifideck.stores.dlsite.api import (
     DlsiteApiClient,
+    DlsiteAuthError,
     DlsiteDownloadPlan,
     DlsiteSerialNumber,
     DlsiteSessionStore,
@@ -29,9 +31,12 @@ from unifideck.stores.dlsite.install import DlsiteInstaller
 from unifideck.stores.dlsite.library import DlsiteLibraryReader
 from unifideck.stores.dlsite.store import DlsiteStore
 from unifideck.stores.shared.archive_extract import (
+    _is_nsis_installer,
+    _is_split_volume_set,
     ascii_dir_name,
     detect_format,
     extract_archive,
+    unpack_or_stage,
 )
 
 # ── Pure helpers ──────────────────────────────────────────────────────────
@@ -323,3 +328,110 @@ def test_dlsite_store_metadata() -> None:
     assert store.store_info.name == "dlsite"
     assert store.store_info.display_name == "DLsite"
     assert store.store_info.supports_install is True
+
+
+@pytest.mark.asyncio
+async def test_extract_archive_rejects_zip_slip(tmp_path: Path) -> None:
+    archive = tmp_path / "evil.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("../escape.txt", b"pwned")
+    with pytest.raises(RuntimeError, match="Unsafe zip entry"):
+        await extract_archive(archive, tmp_path / "dest")
+    assert not (tmp_path / "escape.txt").exists()
+
+
+@pytest.mark.asyncio
+async def test_unpack_or_stage_extracts_multiple_independent_archives(tmp_path: Path) -> None:
+    z1 = tmp_path / "base.zip"
+    z2 = tmp_path / "patch.zip"
+    with zipfile.ZipFile(z1, "w") as zf:
+        zf.writestr("Game.exe", b"MZ")
+    with zipfile.ZipFile(z2, "w") as zf:
+        zf.writestr("voice/01.ogg", b"OggS")
+
+    out_dir = tmp_path / "out"
+    await unpack_or_stage([z1, z2], out_dir)
+    assert (out_dir / "Game.exe").is_file()
+    assert (out_dir / "voice" / "01.ogg").is_file()
+
+
+def test_split_volume_and_nsis_detection(tmp_path: Path) -> None:
+    p1 = tmp_path / "RJ123.part1.exe"
+    p2 = tmp_path / "RJ123.part2.rar"
+    p1.write_bytes(b"MZ")
+    p2.write_bytes(b"Rar!")
+    assert _is_split_volume_set([p1, p2]) is True
+    assert _is_split_volume_set([tmp_path / "a.zip", tmp_path / "b.zip"]) is False
+
+    nsis = tmp_path / "Setup.exe"
+    nsis.write_bytes(b"MZ" + b"\x00" * 512 + b"\xef\xbe\xad\xdeNullsoftInst")
+    assert _is_nsis_installer(nsis) is True
+
+
+@pytest.mark.asyncio
+async def test_dlsite_install_discards_partial_dir_on_exception(
+    tmp_path: Path, monkeypatch: Any,
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    api = MagicMock(spec=DlsiteApiClient)
+    api.resolve_download_plan = AsyncMock(
+        return_value=DlsiteDownloadPlan(
+            work_id="RJ888",
+            urls=("https://www.dlsite.com/home/download/=/product_id/RJ888.html",),
+        ),
+    )
+    installer = DlsiteInstaller(
+        api=api,
+        default_install_root=str(tmp_path / "Games"),
+        download_dir=str(tmp_path / "staging"),
+        work_lookup=lambda wid: {"title": "Broken Archive"} if wid == "RJ888" else None,
+    )
+
+    async def fake_download(plan: Any, *, staging: Path, **kwargs: Any) -> list[Path]:
+        staging.mkdir(parents=True, exist_ok=True)  # noqa: ASYNC240
+        bad = staging / "bad.zip"
+        bad.write_bytes(b"PK\x03\x04corrupt")
+        return [bad]
+
+    monkeypatch.setattr(installer, "_download_plan_files", fake_download)
+
+    res = await installer.install_game("RJ888")
+    assert res.success is False
+    assert not list((tmp_path / "Games").iterdir())
+
+
+@pytest.mark.asyncio
+async def test_dlsite_store_emits_session_expired_once_and_serial_toast(
+    tmp_path: Path, monkeypatch: Any,
+) -> None:
+    bus = MagicMock()
+    bus.emit = AsyncMock()
+    cache = MagicMock()
+    store = DlsiteStore(bus=bus, cache=cache)
+
+    store._library_reader.get_library = AsyncMock(  # type: ignore[method-assign]
+        side_effect=DlsiteAuthError("expired"),
+    )
+    assert await store.get_library() is None
+    assert await store.get_library() is None
+    # One-shot warning per expiry streak
+    assert bus.emit.await_count == 1
+    assert bus.emit.await_args.args[0] == Events.LAUNCHER_STAGE
+    assert bus.emit.await_args.kwargs["i18n_key"] == "toasts.dlsite.sessionExpired"
+    assert bus.emit.await_args.kwargs["i18n_title_key"] == "toasts.header.dlsite"
+
+    # Successful sync resets one-shot flag
+    store._library_reader.get_library = AsyncMock(return_value=[])  # type: ignore[method-assign]
+    assert await store.get_library() == []
+
+    # Serial saved toast on install
+    bus.emit.reset_mock()
+    store._installer.install_game = AsyncMock(  # type: ignore[method-assign]
+        return_value=MagicMock(
+            success=True,
+            metadata={"title": "Keyed VN", "serial_count": 1, "serial_path": str(tmp_path / "s")},
+        ),
+    )
+    await store.install_game("VJ123")
+    bus.emit.assert_awaited_once()
+    assert bus.emit.await_args.kwargs["i18n_key"] == "toasts.dlsite.serialSaved"

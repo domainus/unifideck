@@ -408,7 +408,8 @@
       "update": "アップデート",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xboxライブラリ",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "プレイできます",
     "itchKeyRejectedMessage": "再ログインしてください",
@@ -502,7 +503,8 @@
       "launchingGame": "起動中…",
       "eacRuntimeMissing": "EACが必要です",
       "antiCheatSteamOs": "SteamOS非対応",
-      "antiCheatHostUnsupported": "このPCは非対応"
+      "antiCheatHostUnsupported": "このPCは非対応",
+      "installerPromoted": "実行ファイルを更新"
     },
     "library": {
       "syncStoreFailed": "失敗：{{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "操作に失敗",
     "clearFailed": "消去できません",
     "migrateFailed": "移行に失敗",
-    "syncIncomplete": "同期が不完全"
+    "syncIncomplete": "同期が不完全",
+    "dlsite": {
+      "serialSaved": "シリアル保存済み",
+      "serialReminder": "シリアル: {{serial}}",
+      "sessionExpired": "再ログインしてください"
+    }
   },
   "uninstallModal": {
     "title": "アンインストールの確認",

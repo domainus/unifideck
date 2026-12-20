@@ -9,6 +9,21 @@ from unifideck.launcher.proton.handlers.generic import (
     _is_rgss_game,
     _raw_exe_env,
 )
+from unifideck.launcher.proton.handlers.jp_compat import (
+    find_newly_installed_exe,
+    installer_scan_roots,
+    is_windows_installer_exe,
+    maybe_toast_dlsite_serial,
+    needs_japanese_locale,
+    promote_installed_exe,
+    snapshot_prefix_exes,
+)
+from unifideck.services.shortcut.games_map import (
+    GameMapEntry,
+    format_games_map,
+    parse_games_map,
+)
+from unifideck.stores.shared.install_markers import InstallMarkerStore
 
 
 def _make_plan(
@@ -16,10 +31,19 @@ def _make_plan(
     prefix_path: Path,
     *,
     store: str = "dlsite",
+    game_id: str = "100",
     env: dict[str, str] | None = None,
+    env_overrides: dict[str, str] | None = None,
 ) -> SimpleNamespace:
     return SimpleNamespace(
-        context=SimpleNamespace(exe_path=exe_path, store=store),
+        context=SimpleNamespace(
+            exe_path=exe_path,
+            work_dir=exe_path.parent,
+            store=store,
+            game_id=game_id,
+            game_key=f"{store}:{game_id}",
+            env_overrides=dict(env_overrides or {}),
+        ),
         prefix_path=prefix_path,
         env=dict(env or {}),
     )
@@ -162,3 +186,131 @@ def test_raw_exe_env_respects_explicit_xalia_override(tmp_path):
 
     plan = _make_plan(exe, tmp_path, store="dlsite", env={"PROTON_USE_XALIA": "1"})
     assert _raw_exe_env(plan)["PROTON_USE_XALIA"] == "1"  # type: ignore[arg-type]
+
+
+def test_jp_locale_detection_and_env_overrides(tmp_path):
+    wolf_dir = tmp_path / "wolf"
+    wolf_dir.mkdir()
+    wolf_exe = wolf_dir / "Game.exe"
+    wolf_exe.write_bytes(b"MZ")
+    (wolf_dir / "Data.wolf").write_bytes(b"DX")
+    assert needs_japanese_locale(wolf_exe, "itch") is True
+
+    krkr_dir = tmp_path / "krkr"
+    krkr_dir.mkdir()
+    krkr_exe = krkr_dir / "vn.exe"
+    krkr_exe.write_bytes(b"MZ")
+    (krkr_dir / "data.xp3").write_bytes(b"XP3")
+    assert needs_japanese_locale(krkr_exe, "jastusa") is True
+
+    jp_dir = tmp_path / "dlsite_jp"
+    jp_dir.mkdir()
+    jp_exe = jp_dir / "App.exe"
+    jp_exe.write_bytes(b"MZ")
+    (jp_dir / "説明書.txt").write_text("hi", encoding="utf-8")
+    assert needs_japanese_locale(jp_exe, "dlsite") is True
+    assert needs_japanese_locale(jp_exe, "itch") is False
+
+    # Applies ja_JP.UTF-8 even when host env had LANG=en_US.UTF-8
+    env = _raw_exe_env(
+        _make_plan(wolf_exe, tmp_path, store="dlsite", env={"LANG": "en_US.UTF-8"}),  # type: ignore[arg-type]
+    )
+    assert env["LANG"] == "ja_JP.UTF-8"
+    assert env["LC_ALL"] == "ja_JP.UTF-8"
+
+    # Opt-out via UNIFIDECK_JA_LOCALE=0
+    env_off = _raw_exe_env(
+        _make_plan(
+            wolf_exe, tmp_path, store="dlsite",
+            env={"LANG": "en_US.UTF-8"},
+            env_overrides={"UNIFIDECK_JA_LOCALE": "0"},
+        ),  # type: ignore[arg-type]
+    )
+    assert env_off["LANG"] == "en_US.UTF-8"
+
+    # Explicit user LANG override wins
+    env_custom = _raw_exe_env(
+        _make_plan(
+            wolf_exe, tmp_path, store="dlsite",
+            env={"LANG": "fr_FR.UTF-8"},
+            env_overrides={"LANG": "fr_FR.UTF-8"},
+        ),  # type: ignore[arg-type]
+    )
+    assert env_custom["LANG"] == "fr_FR.UTF-8"
+
+
+def test_windows_installer_promotion_updates_marker_and_games_map(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / ".local" / "share"))
+
+    game_dir = tmp_path / "Games" / "SchoolDays"
+    game_dir.mkdir(parents=True)
+    setup_exe = game_dir / "SchoolDays_Setup.exe"
+    setup_exe.write_bytes(b"MZ")
+
+    prefix = tmp_path / "prefix"
+    pf = prefix / "drive_c" / "Program Files (x86)"
+    pf.mkdir(parents=True)
+    (pf / "ExistingTool.exe").write_bytes(b"MZ")
+
+    assert is_windows_installer_exe(setup_exe, "jastusa") is True
+    assert is_windows_installer_exe(game_dir / "Game.exe", "jastusa") is False
+    assert is_windows_installer_exe(setup_exe, "epic") is False
+
+    plan = _make_plan(setup_exe, prefix, store="jastusa", game_id="13")
+    roots = installer_scan_roots(plan)  # type: ignore[arg-type]
+    before = snapshot_prefix_exes(roots)
+
+    # Simulate the Windows installer creating the game + uninstaller inside Program Files (x86)
+    installed_dir = pf / "School Days HQ"
+    installed_dir.mkdir()
+    (installed_dir / "unins000.exe").write_bytes(b"MZ" + b"\x00" * 5000)
+    real_exe = installed_dir / "SchoolDays.exe"
+    real_exe.write_bytes(b"MZ" + b"\x00" * 2048)
+
+    new_exe = find_newly_installed_exe(roots, before)
+    assert new_exe == real_exe.resolve()
+
+    # Seed install marker + games.map
+    markers = InstallMarkerStore("jastusa_installed")
+    markers.save("13", {"title": "School Days HQ", "install_path": str(game_dir), "exe_path": str(setup_exe)})
+    map_path = tmp_path / ".local" / "share" / "unifideck" / "games.map"
+    map_path.parent.mkdir(parents=True, exist_ok=True)
+    map_path.write_text(
+        format_games_map({"jastusa:13": GameMapEntry(exe=str(setup_exe), work_dir=str(game_dir), app_id=-12345)}),
+        encoding="utf-8",
+    )
+
+    toasts: list[tuple[str, dict]] = []
+    monkeypatch.setattr(
+        "unifideck.launcher.proton.handlers.jp_compat.launcher_toast",
+        lambda key, **kw: toasts.append((key, kw)),
+    )
+
+    assert promote_installed_exe(plan, new_exe) is True  # type: ignore[arg-type]
+    assert markers.load("13")["exe_path"] == str(real_exe.resolve())  # type: ignore[index]
+    reloaded_map = parse_games_map(map_path.read_text(encoding="utf-8"))
+    assert reloaded_map["jastusa:13"].exe == str(real_exe.resolve())
+    assert reloaded_map["jastusa:13"].app_id == -12345
+    assert toasts and toasts[0][0] == "toasts.launcher.installerPromoted"
+
+
+def test_maybe_toast_dlsite_serial_reads_and_emits_toast(tmp_path, monkeypatch):
+    game_dir = tmp_path / "VJ123"
+    game_dir.mkdir()
+    exe = game_dir / "Game.exe"
+    exe.write_bytes(b"MZ")
+    (game_dir / ".unifideck_serial.txt").write_text("シリアル番号: ABCD-1234-EFGH\n", encoding="utf-8")
+
+    toasts: list[tuple[str, dict]] = []
+    monkeypatch.setattr(
+        "unifideck.launcher.proton.handlers.jp_compat.launcher_toast",
+        lambda key, **kw: toasts.append((key, kw)),
+    )
+
+    plan = _make_plan(exe, tmp_path, store="dlsite", game_id="VJ123")
+    maybe_toast_dlsite_serial(plan)  # type: ignore[arg-type]
+    assert len(toasts) == 1
+    assert toasts[0][0] == "toasts.dlsite.serialReminder"
+    assert toasts[0][1]["i18n_title_key"] == "toasts.header.dlsite"
+    assert toasts[0][1]["i18n_params"] == {"serial": "ABCD-1234-EFGH"}

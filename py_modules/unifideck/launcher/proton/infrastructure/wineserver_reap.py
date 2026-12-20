@@ -130,24 +130,30 @@ def prefix_wine_pids(prefix: Path | str) -> list[int]:
     return _pids_holding_server_dir(server_name)
 
 
+def _read_ppid(pid: int) -> int:
+    """Read Linux ``PPid`` for *pid* from ``/proc/<pid>/status``, or 0."""
+    try:
+        status = (_PROC_ROOT / str(pid) / "status").read_text(
+            encoding="utf-8", errors="ignore",
+        )
+    except OSError:
+        return 0
+    for line in status.splitlines():
+        if line.startswith("PPid:"):
+            try:
+                return int(line.split(":", 1)[1].strip())
+            except ValueError:
+                return 0
+    return 0
+
+
 def _ancestor_pids() -> set[int]:
     """Return this process's PID and its Linux ancestor chain up to PID 1."""
     ancestors: set[int] = set()
     pid = os.getpid()
     while pid > 1 and pid not in ancestors:
         ancestors.add(pid)
-        try:
-            with (_PROC_ROOT / str(pid) / "status").open(
-                encoding="utf-8", errors="ignore",
-            ) as fh:
-                ppid = 0
-                for line in fh:
-                    if line.startswith("PPid:"):
-                        ppid = int(line.split(":", 1)[1].strip())
-                        break
-        except (OSError, ValueError):
-            break
-        pid = ppid
+        pid = _read_ppid(pid)
     return ancestors
 
 

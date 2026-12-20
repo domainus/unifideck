@@ -408,7 +408,8 @@
       "update": "更新",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox 游戏库",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "可以开始游戏",
     "itchKeyRejectedMessage": "请重新登录",
@@ -502,7 +503,8 @@
       "launchingGame": "正在启动…",
       "eacRuntimeMissing": "需要 EAC",
       "antiCheatSteamOs": "不支持 SteamOS",
-      "antiCheatHostUnsupported": "此电脑不支持"
+      "antiCheatHostUnsupported": "此电脑不支持",
+      "installerPromoted": "已更新启动程序"
     },
     "library": {
       "syncStoreFailed": "失败：{{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "操作失败",
     "clearFailed": "无法清除",
     "migrateFailed": "迁移失败",
-    "syncIncomplete": "同步未完成"
+    "syncIncomplete": "同步未完成",
+    "dlsite": {
+      "serialSaved": "序列号已保存",
+      "serialReminder": "序列号: {{serial}}",
+      "sessionExpired": "请重新登录"
+    }
   },
   "uninstallModal": {
     "title": "确认卸载",

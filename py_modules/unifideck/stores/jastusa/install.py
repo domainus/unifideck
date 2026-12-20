@@ -12,8 +12,8 @@ from typing import Any
 
 from unifideck.core.types import InstallResult, Result
 from unifideck.stores.shared.archive_extract import (
+    allocate_ascii_game_dir,
     discard_partial_extract,
-    free_game_dir,
     mkdir_p,
     prepare_install_root,
     sanitize_dir_name,
@@ -60,6 +60,7 @@ class JastUsaInstaller:
         download_dir: str,
         game_lookup: Any,
         library_refresher: Any,
+        size_saver: Any = None,
     ) -> None:
         self._api = api
         self._auth = auth
@@ -67,6 +68,7 @@ class JastUsaInstaller:
         self._download_dir = Path(download_dir).expanduser()
         self._game_lookup = game_lookup
         self._library_refresher = library_refresher
+        self._size_saver = size_saver
         self._markers = InstallMarkerStore("jastusa_installed", log_tag="JastUsaInstaller")
 
     def get_install_info(self, game_id: str) -> dict[str, Any] | None:
@@ -118,22 +120,108 @@ class JastUsaInstaller:
             raise RuntimeError(f"No Linux or Windows download links available for {title}")
         return title, chosen, prefer_native, token
 
+    async def _generate_link_with_refresh(
+        self,
+        token: str,
+        link: JastDownloadLink,
+        *,
+        mark_downloaded: bool = True,
+    ) -> tuple[str, str]:
+        """Generate a signed CDN URL, refreshing an expired JWT once if needed."""
+        try:
+            url = await self._api.generate_download_link(
+                token,
+                link.game_id,
+                link.game_link_id,
+                mark_downloaded=mark_downloaded,
+            )
+            return url, token
+        except JastUsaAuthError:
+            refreshed = await self._auth.get_access_token(force_refresh=True)
+            if not refreshed:
+                raise
+            url = await self._api.generate_download_link(
+                refreshed,
+                link.game_id,
+                link.game_link_id,
+                mark_downloaded=mark_downloaded,
+            )
+            return url, refreshed
+
+    async def _probe_links_size(
+        self,
+        token: str,
+        links: list[JastDownloadLink],
+    ) -> tuple[int, str]:
+        """Sum ``HEAD Content-Length`` across *links* without marking downloaded."""
+        total = 0
+        current_token = token
+        for link in links:
+            url, current_token = await self._generate_link_with_refresh(
+                current_token, link, mark_downloaded=False,
+            )
+            size = await self._api.head_content_length(url)
+            if size:
+                total += size
+        return total, current_token
+
     async def get_game_size(self, game_id: str) -> int | None:
-        """Probe Content-Length for the game's primary download link(s)."""
+        """Probe Content-Length for the game's primary download link(s), cached."""
+        cached = self._game_lookup(game_id) if self._game_lookup else None
+        cached_size = (cached or {}).get("size_bytes")
+        if isinstance(cached_size, int) and cached_size > 0:
+            return cached_size
         try:
             _, chosen, _, token = await self._fetch_selected_links(game_id)
-            total = 0
-            for link in chosen:
-                url = await self._api.generate_download_link(
-                    token, link.game_id, link.game_link_id,
-                )
-                size = await self._api.head_content_length(url)
-                if size:
-                    total += size
+            total, _ = await self._probe_links_size(token, chosen)
+            if total > 0 and self._size_saver is not None:
+                self._size_saver(game_id, total)
             return total or None
         except Exception as exc:
             logger.debug("%s get_game_size(%s) failed: %s", _LOG_PREFIX, game_id, exc)
             return None
+
+    async def _extract_and_register(
+        self,
+        *,
+        game_id: str,
+        title: str,
+        prefer_native: bool,
+        downloaded_files: list[Path],
+        game_dir: Path,
+        progress_callback: ProgressCallback | None,
+    ) -> InstallResult:
+        primary = downloaded_files[0]
+        await announce_install_target(
+            progress_callback,
+            game_dir,
+            await asyncio.to_thread(zip_install_size, primary),
+        )
+        await unpack_or_stage(
+            downloaded_files, game_dir, fallback_zip_encoding="cp932",
+        )
+        exe_path = await asyncio.to_thread(
+            find_executable,
+            str(game_dir),
+            prefer_native=prefer_native,
+            title=title,
+        )
+        self._markers.save(
+            game_id,
+            {
+                "title": title,
+                "install_path": str(game_dir),
+                "exe_path": exe_path or "",
+                "prefer_native": prefer_native,
+            },
+        )
+        return InstallResult(
+            success=True,
+            store=STORE_NAME,
+            game_id=game_id,
+            install_path=str(game_dir),
+            metadata={"exe_path": exe_path or "", "title": title},
+        )
 
     async def install_game(
         self,
@@ -146,7 +234,6 @@ class JastUsaInstaller:
         target_root = await asyncio.to_thread(
             prepare_install_root, install_path, self._default_install_root,
         )
-
         staging = self._download_dir / sanitize_dir_name(game_id, fallback="jast")
         created_dir: Path | None = None
         try:
@@ -160,51 +247,21 @@ class JastUsaInstaller:
             )
             if progress_callback:
                 await progress_callback({"phase": "extracting"})
-
-            dir_name = sanitize_dir_name(title, fallback=f"jast_{game_id}")
-            game_dir = await asyncio.to_thread(
-                free_game_dir,
+            game_dir, created_dir = await asyncio.to_thread(
+                allocate_ascii_game_dir,
                 target_root,
-                dir_name,
+                title,
+                game_id,
                 store_name=STORE_NAME,
                 display_label="JAST USA",
+            )
+            return await self._extract_and_register(
                 game_id=game_id,
-            )
-            if not await asyncio.to_thread(game_dir.exists):
-                created_dir = game_dir
-
-            primary = downloaded_files[0]
-            await announce_install_target(
-                progress_callback,
-                game_dir,
-                await asyncio.to_thread(zip_install_size, primary),
-            )
-            await unpack_or_stage(downloaded_files, game_dir)
-
-            exe_path = await asyncio.to_thread(
-                find_executable,
-                str(game_dir),
-                prefer_native=prefer_native,
                 title=title,
-            )
-            self._markers.save(
-                game_id,
-                {
-                    "title": title,
-                    "install_path": str(game_dir),
-                    "exe_path": exe_path or "",
-                    "prefer_native": prefer_native,
-                },
-            )
-            return InstallResult(
-                success=True,
-                store=STORE_NAME,
-                game_id=game_id,
-                install_path=str(game_dir),
-                metadata={
-                    "exe_path": exe_path or "",
-                    "title": title,
-                },
+                prefer_native=prefer_native,
+                downloaded_files=downloaded_files,
+                game_dir=game_dir,
+                progress_callback=progress_callback,
             )
         except asyncio.CancelledError:
             await discard_partial_extract(
@@ -212,6 +269,9 @@ class JastUsaInstaller:
             )
             raise
         except Exception as exc:
+            await discard_partial_extract(
+                created_dir, store_name=STORE_NAME, game_id=game_id,
+            )
             logger.exception("%s install_game(%s) failed", _LOG_PREFIX, game_id)
             return InstallResult(
                 success=False,
@@ -227,6 +287,28 @@ class JastUsaInstaller:
         """Delete the installed game directory and its marker."""
         return await uninstall_marked_game(self._markers, STORE_NAME, game_id)
 
+    async def _expected_multi_part_total(
+        self,
+        token: str,
+        links: list[JastDownloadLink],
+        game_id: str,
+    ) -> tuple[int, str]:
+        """Resolve aggregate byte size for multi-link downloads."""
+        if len(links) <= 1:
+            return 0, token
+        cached = self._game_lookup(game_id) if self._game_lookup else None
+        cached_size = (cached or {}).get("size_bytes")
+        if isinstance(cached_size, int) and cached_size > 0:
+            return cached_size, token
+        try:
+            total, current_token = await self._probe_links_size(token, links)
+            if total > 0 and self._size_saver is not None:
+                self._size_saver(game_id, total)
+            return total, current_token
+        except Exception as exc:
+            logger.debug("%s multi-part size probe skipped: %s", _LOG_PREFIX, exc)
+            return 0, token
+
     async def _download_links(
         self,
         token: str,
@@ -237,14 +319,17 @@ class JastUsaInstaller:
         progress_callback: ProgressCallback | None,
     ) -> list[Path]:
         await asyncio.to_thread(mkdir_p, staging)
+        expected_total, current_token = await self._expected_multi_part_total(
+            token, links, game_id,
+        )
         files: list[Path] = []
         downloaded_so_far = 0
         started = time.monotonic()
 
         async with self._api.create_download_session() as session:
             for index, link in enumerate(links, start=1):
-                url = await self._api.generate_download_link(
-                    token, link.game_id, link.game_link_id,
+                url, current_token = await self._generate_link_with_refresh(
+                    current_token, link, mark_downloaded=True,
                 )
                 async with session.get(url, allow_redirects=True) as resp:
                     if resp.status != 200:
@@ -264,6 +349,7 @@ class JastUsaInstaller:
                         dest,
                         progress_callback=progress_callback,
                         base_downloaded=downloaded_so_far,
+                        total_override=expected_total,
                         start_time=started,
                         log_prefix=_LOG_PREFIX,
                     )

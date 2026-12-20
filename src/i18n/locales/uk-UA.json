@@ -408,7 +408,8 @@
       "update": "Оновлення",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Бібліотека Xbox",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "Можна грати",
     "itchKeyRejectedMessage": "Увійдіть знову",
@@ -502,7 +503,8 @@
       "launchingGame": "Запуск…",
       "eacRuntimeMissing": "Потрібен EAC",
       "antiCheatSteamOs": "Не для SteamOS",
-      "antiCheatHostUnsupported": "ПК не підходить"
+      "antiCheatHostUnsupported": "ПК не підходить",
+      "installerPromoted": "Файл гри оновлено"
     },
     "library": {
       "syncStoreFailed": "Збій: {{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "Збій дії",
     "clearFailed": "Не очищено",
     "migrateFailed": "Збій перенесення",
-    "syncIncomplete": "Синхр. неповна"
+    "syncIncomplete": "Синхр. неповна",
+    "dlsite": {
+      "serialSaved": "Ключ збережено",
+      "serialReminder": "Ключ: {{serial}}",
+      "sessionExpired": "Увійдіть знову"
+    }
   },
   "uninstallModal": {
     "title": "Підтвердження видалення",

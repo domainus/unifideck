@@ -4,6 +4,15 @@ import logging
 from pathlib import Path
 
 from unifideck.launcher.frontend_bridge import launcher_toast
+from unifideck.launcher.proton.handlers.jp_compat import (
+    apply_jp_locale_env,
+    find_newly_installed_exe,
+    installer_scan_roots,
+    is_windows_installer_exe,
+    maybe_toast_dlsite_serial,
+    promote_installed_exe,
+    snapshot_prefix_exes,
+)
 from unifideck.launcher.proton.infrastructure.core import ProtonLaunchPlan
 from unifideck.launcher.proton.infrastructure.game_exit import finish_game_run
 from unifideck.launcher.proton.infrastructure.umu_runtime import run_umu_with_retry
@@ -38,6 +47,7 @@ def _raw_exe_env(plan: ProtonLaunchPlan) -> dict[str, str]:
         or _is_rgss_game(plan.context.exe_path)
     ):
         env.setdefault("PROTON_USE_XALIA", "0")
+    apply_jp_locale_env(env, plan)
     return env
 
 
@@ -173,18 +183,33 @@ async def _raw_exe_launch(plan: ProtonLaunchPlan) -> int:
         "[launcher.proton.generic] raw exe launch: %s", plan.context.exe_path,
     )
     _ensure_rgss_gdi_renderer(plan)
+    maybe_toast_dlsite_serial(plan)
+    is_installer = is_windows_installer_exe(
+        plan.context.exe_path, plan.context.store,
+    )
+    before_exes = (
+        snapshot_prefix_exes(installer_scan_roots(plan))
+        if is_installer
+        else set()
+    )
     cwd: Path | None = None
     if plan.context.exe_path.parent.is_dir():
         cwd = plan.context.exe_path.parent
-    argv: list[str] = []
-    argv.extend([
+    argv: list[str] = [
         str(plan.python_bin),
         str(plan.umu_wrapper),
         str(plan.context.exe_path),
-    ])
-    argv.extend(plan.state.game_args)
+        *plan.state.game_args,
+    ]
     env = _raw_exe_env(plan)
-    return await run_umu_with_retry(argv, env=env, cwd=cwd, on_start=plan.on_process_start)
+    rc = await run_umu_with_retry(
+        argv, env=env, cwd=cwd, on_start=plan.on_process_start,
+    )
+    if is_installer and rc == 0:
+        new_exe = find_newly_installed_exe(installer_scan_roots(plan), before_exes)
+        if new_exe is not None:
+            promote_installed_exe(plan, new_exe)
+    return rc
 async def generic_launch(plan: ProtonLaunchPlan) -> int:
     """Generic launch."""
     store = plan.context.store

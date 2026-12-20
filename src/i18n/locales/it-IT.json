@@ -408,7 +408,8 @@
       "update": "Aggiornamento",
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Libreria Xbox",
-      "xboxPc": "Xbox PC"
+      "xboxPc": "Xbox PC",
+      "dlsite": "DLsite"
     },
     "installReady": "Pronto al gioco",
     "itchKeyRejectedMessage": "Accedi di nuovo",
@@ -502,7 +503,8 @@
       "launchingGame": "Avvio…",
       "eacRuntimeMissing": "Serve EAC",
       "antiCheatSteamOs": "Non su SteamOS",
-      "antiCheatHostUnsupported": "PC non adatto"
+      "antiCheatHostUnsupported": "PC non adatto",
+      "installerPromoted": "Eseguibile aggiornato"
     },
     "library": {
       "syncStoreFailed": "Errore {{store}}",
@@ -598,7 +600,12 @@
     "actionFailed": "Azione fallita",
     "clearFailed": "Non cancellato",
     "migrateFailed": "Migraz. fallita",
-    "syncIncomplete": "Sync incompleta"
+    "syncIncomplete": "Sync incompleta",
+    "dlsite": {
+      "serialSaved": "Chiave salvata",
+      "serialReminder": "Chiave: {{serial}}",
+      "sessionExpired": "Accedi di nuovo"
+    }
   },
   "uninstallModal": {
     "title": "Conferma disinstallazione",

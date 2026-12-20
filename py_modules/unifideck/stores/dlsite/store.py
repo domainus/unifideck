@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from unifideck.auth.orchestrator import AuthOrchestrator
 from unifideck.core.types import (
     AuthResult,
+    Events,
     Game,
     InstallResult,
     Result,
@@ -18,7 +19,12 @@ from unifideck.stores.shared.http_download import ProgressCallback
 from unifideck.stores.shared.install_markers import ArchiveStoreMixin
 from unifideck.stores.shared.store_base import StoreBase
 
-from .api import DEFAULT_SESSION_FILE, DlsiteApiClient, DlsiteSessionStore
+from .api import (
+    DEFAULT_SESSION_FILE,
+    DlsiteApiClient,
+    DlsiteAuthError,
+    DlsiteSessionStore,
+)
 from .auth import DlsiteAuthFlow
 from .install import DlsiteInstaller
 from .library import DlsiteLibraryReader
@@ -59,6 +65,7 @@ class DlsiteStore(BrowserAuthRebuildMixin, ArchiveStoreMixin, StoreBase):
         self._browser_monitor: Any = None
         self._edge: Any = None
         self._auth: DlsiteAuthFlow | None = None
+        self._session_expired_notified = False
 
         self._sessions = DlsiteSessionStore(
             session_file=cfg.get("session_file", DEFAULT_SESSION_FILE),
@@ -91,9 +98,24 @@ class DlsiteStore(BrowserAuthRebuildMixin, ArchiveStoreMixin, StoreBase):
         """True when a persisted DLsite session exists."""
         return self._sessions.has_session()
 
+    async def _notify_session_expired(self) -> None:
+        """Emit a one-shot warning toast when DLsite session cookies expire."""
+        if self._session_expired_notified:
+            return
+        self._session_expired_notified = True
+        await self._bus.emit(
+            Events.LAUNCHER_STAGE,
+            severity="warning",
+            i18n_title_key="toasts.header.dlsite",
+            i18n_key="toasts.dlsite.sessionExpired",
+            duration_ms=12000,
+            store=STORE_NAME,
+        )
+
     async def start_auth(self, **kwargs: Any) -> AuthResult:
         """Open the shared Edge window to sign in to DLsite."""
         del kwargs
+        self._session_expired_notified = False
         return await self._start_browser_sign_in()
 
     async def complete_auth(self, **kwargs: Any) -> AuthResult:
@@ -120,7 +142,13 @@ class DlsiteStore(BrowserAuthRebuildMixin, ArchiveStoreMixin, StoreBase):
 
     async def get_library(self, *, force: bool = False) -> list[Game] | None:
         try:
-            return await self._library_reader.get_library(force=force)
+            games = await self._library_reader.get_library(force=force)
+            self._session_expired_notified = False
+            return games
+        except DlsiteAuthError:
+            logger.warning("[DlsiteStore] session expired during get_library")
+            await self._notify_session_expired()
+            return None
         except Exception:
             logger.exception("[DlsiteStore] get_library failed")
             return None
@@ -132,11 +160,24 @@ class DlsiteStore(BrowserAuthRebuildMixin, ArchiveStoreMixin, StoreBase):
         progress_cb: ProgressCallback | None = None,
         **kwargs: Any,
     ) -> InstallResult:
-        return await self._installer.install_game(
+        result = await self._installer.install_game(
             game_id,
             install_path=base_path or kwargs.get("install_path"),
             progress_callback=progress_cb or kwargs.get("progress_callback"),
         )
+        if result.success and result.metadata.get("serial_count"):
+            await self._bus.emit(
+                Events.LAUNCHER_STAGE,
+                severity="info",
+                i18n_title_key="toasts.header.dlsite",
+                i18n_key="toasts.dlsite.serialSaved",
+                game_title=str(result.metadata.get("title") or game_id),
+                duration_ms=8000,
+                store=STORE_NAME,
+            )
+        elif not result.success and result.metadata.get("auth_expired"):
+            await self._notify_session_expired()
+        return result
 
     async def shutdown(self) -> None:
         if self._auth is not None:

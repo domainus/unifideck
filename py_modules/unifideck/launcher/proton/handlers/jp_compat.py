@@ -1,0 +1,308 @@
+"""Japanese Win32 locale, installer promotion, and DLsite serial helpers.
+
+Used by ``launcher/proton/handlers/generic.py`` when launching raw-exe
+Windows titles (primarily DLsite and JAST USA releases).
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import re
+from pathlib import Path
+
+from unifideck.launcher.frontend_bridge import launcher_toast
+from unifideck.launcher.proton.infrastructure.core import ProtonLaunchPlan
+from unifideck.services.shortcut.games_map import (
+    GameMapEntry,
+    format_games_map,
+    parse_games_map,
+)
+from unifideck.stores.shared.install_markers import InstallMarkerStore
+
+logger = logging.getLogger(__name__)
+
+_LOG_PREFIX = "[launcher.proton.jp_compat]"
+
+_JP_ENGINE_SUFFIXES: tuple[str, ...] = (
+    ".rgss3a", ".rgss2a", ".rgssad", ".wolf", ".xp3", ".ypf", ".pfs", ".mj",
+)
+_JP_ENGINE_FILES: frozenset[str] = frozenset(
+    {"data.wolf", "bgi.exe", "data01000.arc", "sysprg.arc"},
+)
+_JP_ENGINE_DLL_PREFIXES: tuple[str, ...] = ("rgss", "krkr")
+_JP_CHAR_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+_JP_STORES: frozenset[str] = frozenset({"dlsite", "jastusa"})
+
+_TRUTHY: frozenset[str] = frozenset({"1", "true", "yes", "on"})
+_FALSY: frozenset[str] = frozenset({"0", "false", "no", "off"})
+
+_INSTALLER_STEM_RE = re.compile(
+    r"(?:^|[^a-z])(?:setup|install(?:er)?)(?:$|[^a-z])",
+    re.IGNORECASE,
+)
+_UTILITY_EXE_RE = re.compile(
+    r"(?:unins|uninstall|setup|install|redist|vcredist|directx|dxsetup"
+    r"|crash|report|helper|sandbox|crashpad|dotnet)",
+    re.IGNORECASE,
+)
+_SCAN_PRUNE_DIRS: frozenset[str] = frozenset(
+    {"_commonredist", "directx", "redist", "vcredist", "dotnet", "__macosx"},
+)
+_MARKER_SUBDIRS: dict[str, str] = {
+    "dlsite": "dlsite_installed",
+    "jastusa": "jastusa_installed",
+}
+
+
+def _entry_is_jp_engine(name_low: str) -> bool:
+    if name_low in _JP_ENGINE_FILES:
+        return True
+    if name_low.endswith(_JP_ENGINE_SUFFIXES):
+        return True
+    return name_low.endswith(".dll") and name_low.startswith(_JP_ENGINE_DLL_PREFIXES)
+
+
+def _dir_has_jp_signals(directory: Path, *, check_jp_names: bool) -> bool:
+    try:
+        entries = list(directory.iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        if _entry_is_jp_engine(entry.name.lower()):
+            return True
+        if check_jp_names and _JP_CHAR_RE.search(entry.name):
+            return True
+    return False
+
+
+def needs_japanese_locale(exe_path: Path, store: str) -> bool:
+    """True when *exe_path* belongs to a Japanese Win32 engine or JP folder."""
+    game_dir = exe_path.parent
+    if not game_dir.is_dir():
+        return False
+    check_jp_names = store in _JP_STORES
+    if _dir_has_jp_signals(game_dir, check_jp_names=check_jp_names):
+        return True
+    for sub in ("System", "Data"):
+        sub_dir = game_dir / sub
+        if sub_dir.is_dir() and _dir_has_jp_signals(sub_dir, check_jp_names=False):
+            return True
+    return False
+
+
+def apply_jp_locale_env(env: dict[str, str], plan: ProtonLaunchPlan) -> None:
+    """Set ``LANG``/``LC_ALL`` to ``ja_JP.UTF-8`` when a Japanese engine needs it.
+
+    Honors ``UNIFIDECK_JA_LOCALE=0`` (opt-out), ``UNIFIDECK_JA_LOCALE=1``
+    (opt-in), and any explicit ``LANG`` or ``LC_ALL`` in the user's launch
+    options (``plan.context.env_overrides``).
+    """
+    overrides: dict[str, str] = getattr(plan.context, "env_overrides", None) or {}
+    raw_flag = (
+        overrides.get("UNIFIDECK_JA_LOCALE")
+        or env.get("UNIFIDECK_JA_LOCALE")
+        or ""
+    ).strip().lower()
+    if raw_flag in _FALSY:
+        return
+    if "LANG" in overrides or "LC_ALL" in overrides:
+        return
+    forced = raw_flag in _TRUTHY
+    if not forced and not needs_japanese_locale(
+        plan.context.exe_path, plan.context.store,
+    ):
+        return
+    env["LANG"] = "ja_JP.UTF-8"
+    env["LC_ALL"] = "ja_JP.UTF-8"
+    logger.info(
+        "%s enabling ja_JP.UTF-8 locale for %s (%s)",
+        _LOG_PREFIX, plan.context.exe_path.name,
+        "forced" if forced else "detected",
+    )
+
+
+def is_windows_installer_exe(exe_path: Path, store: str) -> bool:
+    """True when *exe_path* is a fallback Windows setup installer for DLsite/JAST."""
+    if store not in _MARKER_SUBDIRS:
+        return False
+    if exe_path.suffix.lower() != ".exe":
+        return False
+    return bool(_INSTALLER_STEM_RE.search(exe_path.stem))
+
+
+def installer_scan_roots(plan: ProtonLaunchPlan) -> list[Path]:
+    """Candidate directories where a Windows setup installer writes the game."""
+    drive_c = plan.prefix_path / "drive_c"
+    candidates = [
+        drive_c / "Program Files",
+        drive_c / "Program Files (x86)",
+        drive_c / "Games",
+        plan.context.exe_path.parent,
+    ]
+    roots: list[Path] = []
+    seen: set[Path] = set()
+    for path in candidates:
+        if not path.is_dir():
+            continue
+        resolved = path.resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            roots.append(resolved)
+    return roots
+
+
+def snapshot_prefix_exes(roots: list[Path]) -> set[Path]:
+    """Collect existing ``.exe`` paths under *roots* before an installer runs."""
+    found: set[Path] = set()
+    for root in roots:
+        for dirpath, dirs, files in os.walk(root):
+            dirs[:] = [d for d in dirs if d.lower() not in _SCAN_PRUNE_DIRS]
+            for fname in files:
+                if fname.lower().endswith(".exe"):
+                    found.add((Path(dirpath) / fname).resolve())
+    return found
+
+
+def _score_installed_exe(exe: Path, root: Path) -> tuple[float, float, str]:
+    try:
+        depth = len(exe.relative_to(root).parts)
+    except ValueError:
+        depth = 5
+    try:
+        size = float(exe.stat().st_size)
+    except OSError:
+        size = 0.0
+    depth_score = float(max(0, 4 - depth))
+    return (depth_score, size, str(exe))
+
+
+def find_newly_installed_exe(
+    roots: list[Path],
+    before: set[Path],
+) -> Path | None:
+    """Locate the best newly created playable ``.exe`` after an installer exits."""
+    scored: list[tuple[tuple[float, float, str], Path]] = []
+    for root in roots:
+        for exe in snapshot_prefix_exes([root]):
+            if exe in before:
+                continue
+            if _UTILITY_EXE_RE.search(exe.stem):
+                continue
+            scored.append((_score_installed_exe(exe, root), exe))
+    if not scored:
+        return None
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return scored[0][1]
+
+
+def _resolve_games_map_path() -> Path:
+    xdg = os.environ.get("XDG_DATA_HOME")
+    if xdg:
+        candidate = Path(xdg) / "unifideck" / "games.map"
+        if candidate.is_file():
+            return candidate
+    return Path.home() / ".local" / "share" / "unifideck" / "games.map"
+
+
+def _update_games_map_exe(game_key: str, new_exe: Path) -> bool:
+    map_path = _resolve_games_map_path()
+    if not map_path.is_file():
+        return False
+    try:
+        entries = parse_games_map(map_path.read_text(encoding="utf-8"))
+        existing = entries.get(game_key)
+        if existing is None:
+            return False
+        entries[game_key] = GameMapEntry(
+            exe=str(new_exe),
+            work_dir=existing.work_dir,
+            app_id=existing.app_id,
+        )
+        tmp = map_path.with_suffix(".map.tmp")
+        tmp.write_text(format_games_map(entries), encoding="utf-8")
+        tmp.replace(map_path)
+        return True
+    except OSError as exc:
+        logger.warning("%s could not update games.map for %s: %s", _LOG_PREFIX, game_key, exc)
+        return False
+
+
+def promote_installed_exe(plan: ProtonLaunchPlan, new_exe: Path) -> bool:
+    """Point marker + ``games.map`` to *new_exe* so future launches skip Setup."""
+    store = plan.context.store
+    subdir = _MARKER_SUBDIRS.get(store)
+    if not subdir:
+        return False
+    markers = InstallMarkerStore(subdir, log_tag=f"{store}_installer_promote")
+    record = markers.load(plan.context.game_id)
+    updated_marker = False
+    if record is not None:
+        record["exe_path"] = str(new_exe)
+        markers.save(plan.context.game_id, record)
+        updated_marker = True
+    updated_map = _update_games_map_exe(plan.context.game_key, new_exe)
+    if updated_marker or updated_map:
+        logger.info(
+            "%s promoted %s launch target to %s (marker=%s map=%s)",
+            _LOG_PREFIX, plan.context.game_key, new_exe, updated_marker, updated_map,
+        )
+        launcher_toast(
+            "toasts.launcher.installerPromoted",
+            i18n_title_key="toasts.header.gameSetup",
+            duration_ms=6000,
+        )
+        return True
+    return False
+
+
+def _read_first_serial(serial_file: Path) -> str | None:
+    try:
+        lines = serial_file.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            continue
+        if ":" in line:
+            _, _, value = line.partition(":")
+            cleaned = value.strip()
+            if cleaned:
+                return cleaned
+        return line
+    return None
+
+
+def _find_dlsite_serial_file(plan: ProtonLaunchPlan) -> Path | None:
+    candidates = [
+        plan.context.exe_path.parent / ".unifideck_serial.txt",
+        plan.context.work_dir / ".unifideck_serial.txt",
+        plan.context.exe_path.parent.parent / ".unifideck_serial.txt",
+    ]
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def maybe_toast_dlsite_serial(plan: ProtonLaunchPlan) -> None:
+    """Show the DLsite serial key in Gaming Mode when ``.unifideck_serial.txt`` exists."""
+    if plan.context.store != "dlsite":
+        return
+    serial_file = _find_dlsite_serial_file(plan)
+    if serial_file is None:
+        return
+    serial_value = _read_first_serial(serial_file)
+    if not serial_value:
+        return
+    logger.info(
+        "%s surfacing saved DLsite serial toast for %s",
+        _LOG_PREFIX, plan.context.game_key,
+    )
+    launcher_toast(
+        "toasts.dlsite.serialReminder",
+        i18n_title_key="toasts.header.dlsite",
+        i18n_params={"serial": serial_value},
+        duration_ms=12000,
+    )

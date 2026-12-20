@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlparse
 import aiohttp
 from yarl import URL
 
-from unifideck.core.net.ssl_helpers import ssl_ctx_permissive
+from unifideck.core.net.ssl_helpers import ssl_ctx_strict
 
 logger = logging.getLogger(__name__)
 
@@ -301,7 +301,7 @@ class DlsiteApiClient:
         total_timeout: float = 30.0,
     ) -> aiohttp.ClientSession:
         jar = self._sessions.build_cookie_jar(override_cookies)
-        connector = aiohttp.TCPConnector(ssl=ssl_ctx_permissive("dlsite_api"))
+        connector = aiohttp.TCPConnector(ssl=ssl_ctx_strict())
         return aiohttp.ClientSession(
             connector=connector,
             cookie_jar=jar,

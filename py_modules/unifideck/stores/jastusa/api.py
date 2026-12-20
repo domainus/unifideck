@@ -11,13 +11,14 @@ Endpoints:
 from __future__ import annotations
 
 import logging
+import re
 import urllib.parse
 from dataclasses import dataclass
 from typing import Any
 
 import aiohttp
 
-from unifideck.core.net.ssl_helpers import ssl_ctx_permissive
+from unifideck.core.net.ssl_helpers import ssl_ctx_strict
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,31 @@ def parse_game_links(raw_links: Any) -> list[JastDownloadLink]:
     return out
 
 
+def _version_sort_key(version: str) -> tuple[tuple[int, int, str], ...]:
+    """Build a natural-sort key so ``v1.10`` sorts newer than ``v1.2``."""
+    tokens = re.findall(r"\d+|[a-zA-Z]+", version.strip().lstrip("vV"))
+    return tuple(
+        (1, int(tok), "") if tok.isdigit() else (0, 0, tok.lower())
+        for tok in tokens
+    )
+
+
+def _filter_latest_version(links: list[JastDownloadLink]) -> list[JastDownloadLink]:
+    """Keep only the newest versioned build when multiple versions coexist.
+
+    Preserves multi-part sets (e.g. ``Installer`` with ``v1.0`` plus
+    ``Installer Part 1..6`` with empty version) because there is at most one
+    distinct non-empty version across the group.
+    """
+    if len(links) <= 1:
+        return links
+    versions = {link.version.strip() for link in links if link.version.strip()}
+    if len(versions) <= 1:
+        return links
+    latest = max(versions, key=_version_sort_key)
+    return [link for link in links if link.version.strip() == latest]
+
+
 def select_game_links(
     links: list[JastDownloadLink],
 ) -> tuple[list[JastDownloadLink], bool]:
@@ -98,7 +124,9 @@ def select_game_links(
 
     Prefers native Linux builds when offered (matching itch.io's standing
     preference), falling back to Windows builds (run via Proton/umu), and
-    filtering out macOS-only entries.
+    filtering out macOS-only entries. When multiple distinct versioned builds
+    are listed for the chosen platform, keeps only the latest version while
+    preserving multi-part sibling files.
 
     Returns ``(chosen_links, prefer_native)``.
     """
@@ -107,17 +135,17 @@ def select_game_links(
         if any(p.lower() == "linux" for p in link.platforms)
     ]
     if linux_links:
-        return linux_links, True
+        return _filter_latest_version(linux_links), True
 
     windows_links = [
         link for link in links
         if any(p.lower() == "windows" for p in link.platforms)
     ]
     if windows_links:
-        return windows_links, False
+        return _filter_latest_version(windows_links), False
 
     untagged = [link for link in links if not link.platforms]
-    return untagged, False
+    return _filter_latest_version(untagged), False
 
 
 def _auth_headers(token: str) -> dict[str, str]:
@@ -133,7 +161,7 @@ class JastUsaApiClient:
     """Async aiohttp client for JAST USA API v2."""
 
     def _session(self, *, total_timeout: float = 30.0) -> aiohttp.ClientSession:
-        connector = aiohttp.TCPConnector(ssl=ssl_ctx_permissive("jastusa_api"))
+        connector = aiohttp.TCPConnector(ssl=ssl_ctx_strict())
         return aiohttp.ClientSession(
             connector=connector,
             timeout=aiohttp.ClientTimeout(total=total_timeout),
@@ -242,11 +270,16 @@ class JastUsaApiClient:
                 return data
 
     async def generate_download_link(
-        self, token: str, game_id: int, game_link_id: int,
+        self,
+        token: str,
+        game_id: int,
+        game_link_id: int,
+        *,
+        mark_downloaded: bool = True,
     ) -> str:
         """Request a temporary signed CDN download URL for one file."""
         body = {
-            "downloaded": True,
+            "downloaded": mark_downloaded,
             "gameId": game_id,
             "gameLinkId": game_link_id,
             "type": "default",
