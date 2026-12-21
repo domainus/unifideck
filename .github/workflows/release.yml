@@ -200,7 +200,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: pnpm
 
       - name: Download freshly built iroh binaries (Linux)
@@ -245,12 +245,16 @@ jobs:
           fi
           chmod +x release-extra/unifideck-iroh-darwin-arm64
 
-      - name: Build frontend & Millennium bundle
+      - name: Build frontend & Millennium bundle (parallel)
         run: |
-          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile --prefer-offline
           python3 scripts/gen_locale_imports.py
-          pnpm run build
-          pnpm run build:millennium
+          pnpm run build &
+          PID_DECKY=$!
+          pnpm run build:millennium &
+          PID_MILL=$!
+          wait "$PID_DECKY"
+          wait "$PID_MILL"
 
       - name: Cache Decky CLI
         id: decky-cli
