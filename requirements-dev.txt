@@ -24,6 +24,7 @@ mypy>=1.10,<2.0
 # test's environment identical to complexity.yml's.
 flake8>=7.0,<8.0
 flake8-cognitive-complexity>=0.1,<1.0
+radon>=6.0,<7.0
 
 # Architectural invariants enforcement (contracts in .importlinter)
 import-linter>=2.0,<3.0
