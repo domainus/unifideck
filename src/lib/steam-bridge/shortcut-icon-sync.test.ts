@@ -169,7 +169,22 @@ describe("syncShortcutIcons", () => {
 
     expect(res).toEqual({ applied: 0, attempted: 0, supported: true });
     expect(setIcon).not.toHaveBeenCalled();
-    expect(isShortcutsPendingRestart()).toBe(true);
+    // Must NOT permanently latch so boot hydration retries succeed once Steam loads shortcuts.
+    expect(isShortcutsPendingRestart()).toBe(false);
+
+    // Once Steam hydrates the missing shortcut into m_mapApps, the next pass succeeds.
+    (
+      window as unknown as {
+        appStore: { m_mapApps: Map<number, Record<string, unknown>> };
+      }
+    ).appStore.m_mapApps.set(3888281502, {
+      appid: 3888281502,
+      app_type: NON_STEAM,
+      icon_data: "",
+    });
+    const resAfterHydrate = await syncShortcutIcons({ force: false });
+    expect(resAfterHydrate).toEqual({ applied: 2, attempted: 2, supported: true });
+    expect(setIcon).toHaveBeenCalledTimes(2);
   });
 
   it("skips SetShortcutIcon once markShortcutsPendingRestart is latched", async () => {

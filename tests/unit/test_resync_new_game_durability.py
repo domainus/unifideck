@@ -197,3 +197,39 @@ def test_chain_redundancy_detects_swapped_game_ids_with_same_count() -> None:
 
     assert gen.chain_is_redundant(stores, 2, frozenset({"itch:1", "itch:2"})) is True
     assert gen.chain_is_redundant(stores, 2, frozenset({"itch:1", "itch:3"})) is False
+
+
+def test_load_owned_steam_apps_uses_libraryfolders_vdf_without_acf_scan(
+    tmp_path: Path, monkeypatch: Any,
+) -> None:
+    """When frontend owned games + libraryfolders.vdf exist, never scan appmanifest_*.acf."""
+    from unifideck.core.game_grouping import load_owned_steam_apps
+    from unifideck.steam import owned_games
+
+    steam_dir = tmp_path / "Steam"
+    steamapps = steam_dir / "steamapps"
+    steamapps.mkdir(parents=True)
+    (steamapps / "libraryfolders.vdf").write_text(
+        '"libraryfolders"\n{\n  "0"\n  {\n    "path" "X"\n    "apps"\n    {\n'
+        '      "632470" "12345"\n    }\n  }\n}\n',
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(owned_games, "_FRONTEND_GAMES_CACHE_PATH", tmp_path / "fe.json")
+    monkeypatch.setattr(owned_games, "_FRONTEND_GAMES_CACHE", None)
+    owned_games.invalidate_cache()
+    monkeypatch.setattr(owned_games, "find_steam_path", lambda _cfg=None: str(steam_dir))
+    owned_games.save_frontend_owned_games([
+        {"title": "Disco Elysium", "appid": 632470},
+        {"title": "Hades", "appid": 1145360},
+    ])
+
+    def _boom(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("must not scan appmanifest_*.acf when libraryfolders.vdf is valid")
+
+    monkeypatch.setattr(owned_games, "_games_from_library", _boom)
+
+    apps = {a.appid: a for a in load_owned_steam_apps(None)}
+    assert apps[632470].installed is True
+    assert apps[1145360].installed is False
+    owned_games.invalidate_cache()

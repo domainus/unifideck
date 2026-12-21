@@ -117,11 +117,26 @@ def annotate_duplicate_groups_if_enabled(
 
 def load_owned_steam_apps(config: ConfigManager | None) -> list[SteamApp]:
     """The user's owned Steam games: the frontend's full-library push plus
-    the installed ones from appmanifests. ``[]`` when neither is readable,
-    which only means no Steam cross-reference this time."""
-    from unifideck.steam.owned_games import get_all_owned_app_ids, get_owned_app_ids
+    installed status from ``libraryfolders.vdf`` (falling back to scanning
+    ``appmanifest_*.acf`` only when the frontend push or VDF is unavailable).
+    ``[]`` when unreadable, which only means no Steam cross-reference this time.
+    """
+    from unifideck.steam.owned_games import (
+        get_all_owned_app_ids,
+        get_installed_app_ids_fast,
+        get_owned_app_ids,
+        load_frontend_owned_games,
+    )
 
     try:
+        frontend = load_frontend_owned_games()
+        if frontend:
+            fast_installed = get_installed_app_ids_fast(config)
+            if fast_installed is not None:
+                return [
+                    SteamApp(app.appid, app.title, app.appid in fast_installed)
+                    for app in frontend.values()
+                ]
         installed = {app.appid for app in get_owned_app_ids(config).values()}
         owned = get_all_owned_app_ids(config).values()
     except Exception:
