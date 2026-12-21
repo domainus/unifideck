@@ -55,6 +55,7 @@ class ArtworkAsset:
     is_locked: bool = False
     nsfw: bool = False
     humor: bool = False
+    language: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Round-trip helper for callers that want plain dicts."""
@@ -69,6 +70,7 @@ class ArtworkAsset:
             "is_locked": self.is_locked,
             "nsfw": self.nsfw,
             "humor": self.humor,
+            "language": self.language,
         }
 
 
@@ -123,6 +125,7 @@ def _asset_from_payload(item: dict[str, Any], game_id: int) -> ArtworkAsset | No
         is_locked=bool(item.get("lock", False)),
         nsfw=bool(item.get("nsfw", False)),
         humor=bool(item.get("humor", False)),
+        language=str(item.get("language") or "").strip().lower(),
     )
 
 

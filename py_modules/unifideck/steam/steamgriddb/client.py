@@ -44,6 +44,12 @@ def _resolve_timeout(config: ConfigManager | None) -> int:
     return int(get_cfg(config, "artwork.download_timeout_seconds", 30))
 
 
+def _resolve_language(config: ConfigManager | None) -> str:
+    """Read ``artwork.steamgriddb_language`` or default to English (``"en"``)."""
+    raw = str(get_cfg(config, "artwork.steamgriddb_language", "en") or "en").strip().lower()
+    return raw or "en"
+
+
 def _ssl_free_session() -> Any:
     """``aiohttp.ClientSession`` with TLS verification disabled.
 
@@ -86,6 +92,7 @@ async def search_artwork(
         return None
     base = _resolve_base(config)
     timeout = _resolve_timeout(config)
+    language = _resolve_language(config)
     async with _ssl_free_session() as session:
         game_id = await search_game_id(
             session, base, api_key, title, timeout_sec=timeout,
@@ -95,7 +102,7 @@ async def search_artwork(
         assets = await fetch_with_fallback(
             session, base, api_key, game_id, kind, timeout_sec=timeout,
         )
-    best = pick_best(assets)
+    best = pick_best(assets, preferred_language=language)
     return best.url if best else None
 
 
@@ -121,10 +128,13 @@ async def fetch_all_kinds(
         return dict.fromkeys(only_kinds or ARTWORK_KINDS)
     base = _resolve_base(config)
     timeout = _resolve_timeout(config)
+    language = _resolve_language(config)
     async with _ssl_free_session() as session:
         picked = await _batch.fetch_all_artwork(
             session, base, api_key, title,
-            only_kinds=only_kinds, timeout_sec=timeout,
+            only_kinds=only_kinds,
+            timeout_sec=timeout,
+            preferred_language=language,
         )
     return {kind: (asset.url if asset else None) for kind, asset in picked.items()}
 

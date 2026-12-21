@@ -1537,6 +1537,9 @@
     "fetchMissingNow": "Fehlendes Artwork jetzt abrufen",
     "fetching": "Artwork wird abgerufen…",
     "backgroundNote": "Läuft im Hintergrund weiter — Menü kann sicher geschlossen werden.",
-    "cancelFetch": "Artwork-Abruf abbrechen"
+    "cancelFetch": "Artwork-Abruf abbrechen",
+    "languageLabel": "Bevorzugte Artwork-Sprache",
+    "languageDesc": "SteamGridDB-Artwork in dieser Sprache bevorzugen, sofern verfügbar (fällt sonst auf andere Sprachen zurück).",
+    "languageAny": "Beliebige Sprache"
   }
 }

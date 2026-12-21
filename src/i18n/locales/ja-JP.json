@@ -1537,6 +1537,9 @@
     "fetchMissingNow": "不足アートワークを今すぐ取得",
     "fetching": "アートワークを取得中…",
     "backgroundNote": "バックグラウンドで継続されます — メニューを閉じても問題ありません。",
-    "cancelFetch": "アートワーク取得をキャンセル"
+    "cancelFetch": "アートワーク取得をキャンセル",
+    "languageLabel": "優先するアートワークの言語",
+    "languageDesc": "利用可能な場合、この言語のSteamGridDBアートワークを優先します（ない場合は他の言語を使用します）。",
+    "languageAny": "すべての言語"
   }
 }

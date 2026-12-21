@@ -214,6 +214,7 @@ class UIRPCMixin:
         has_key = bool(raw_key)
         masked = f"••••••{raw_key[-4:]}" if len(raw_key) >= 4 else ("••••" if has_key else "")
         enabled = has_key and bool(self.config.get("artwork.steamgriddb_enabled", False))
+        language = str(self.config.get("artwork.steamgriddb_language", "en") or "en").strip().lower() or "en"
         raw_stores = self.config.get("artwork.steamgriddb_stores", {})
         stores = (
             {str(k): bool(v) for k, v in raw_stores.items()}
@@ -225,6 +226,7 @@ class UIRPCMixin:
             "has_api_key": has_key,
             "masked_api_key": masked,
             "enabled": enabled,
+            "language": language,
             "stores": stores,
         }
 
@@ -238,6 +240,29 @@ class UIRPCMixin:
         except Exception:
             logger.debug("[UIRPCMixin] artwork_attempts clear skipped")
 
+    def _apply_steamgriddb_stores(self, stores: dict[str, bool] | None) -> bool:
+        """Merge per-store toggles into config; return True if any store was enabled."""
+        if not isinstance(stores, dict):
+            return False
+        existing = self.config.get("artwork.steamgriddb_stores", {})
+        merged = (
+            {str(k): bool(v) for k, v in existing.items()}
+            if isinstance(existing, dict)
+            else {}
+        )
+        merged.update({str(k): bool(v) for k, v in stores.items()})
+        self.config.set("artwork.steamgriddb_stores", merged)
+        return any(bool(v) for v in stores.values())
+
+    def _apply_steamgriddb_language(self, language: str | None) -> bool:
+        """Persist preferred SteamGridDB artwork language; return True if changed."""
+        if language is None:
+            return False
+        cleaned = str(language).strip().lower() or "en"
+        prev = str(self.config.get("artwork.steamgriddb_language", "en") or "en").strip().lower()
+        self.config.set("artwork.steamgriddb_language", cleaned)
+        return cleaned != prev
+
     async def get_steamgriddb_config(self) -> dict[str, Any]:
         """Return SteamGridDB opt-in status, masked API key state, and per-store toggles."""
         return self._steamgriddb_payload()
@@ -247,8 +272,9 @@ class UIRPCMixin:
         api_key: str | None = None,
         enabled: bool | None = None,
         stores: dict[str, bool] | None = None,
+        language: str | None = None,
     ) -> dict[str, Any]:
-        """Persist SteamGridDB API key, opt-in toggle, and per-store overrides."""
+        """Persist SteamGridDB API key, opt-in toggle, language, and per-store overrides."""
         clear_attempts = False
         if api_key is not None:
             cleaned = str(api_key).strip()
@@ -267,16 +293,10 @@ class UIRPCMixin:
                 return payload
             self.config.set("artwork.steamgriddb_enabled", want)
             clear_attempts = clear_attempts or want
-        if isinstance(stores, dict):
-            existing = self.config.get("artwork.steamgriddb_stores", {})
-            merged = (
-                {str(k): bool(v) for k, v in existing.items()}
-                if isinstance(existing, dict)
-                else {}
-            )
-            merged.update({str(k): bool(v) for k, v in stores.items()})
-            self.config.set("artwork.steamgriddb_stores", merged)
-            clear_attempts = clear_attempts or any(bool(v) for v in stores.values())
+        if self._apply_steamgriddb_stores(stores):
+            clear_attempts = True
+        if self._apply_steamgriddb_language(language):
+            clear_attempts = True
         if clear_attempts:
             self._clear_artwork_attempts()
         return self._steamgriddb_payload()
@@ -287,3 +307,46 @@ class UIRPCMixin:
 
         ok, reason = await validate_api_key(api_key, config=self.config)
         return {"success": ok, "valid": ok, "error": reason or None}
+
+    async def get_shortcut_icons(self) -> dict[str, str]:
+        """Return ``{unsigned_app_id: resolved_icon_path}`` for local PNG/JPG grid icons.
+
+        Used by the frontend to push shortcut icons into Steam's live in-memory
+        table via ``SteamClient.Apps.SetShortcutIcon`` so sidebar icons render
+        immediately and survive Steam shutdown without being overwritten.
+        """
+        grid_dir = self._resolve_grid_dir()
+        if not grid_dir:
+            return {}
+        return await asyncio.to_thread(_scan_grid_icons, grid_dir)
+
+    def _resolve_grid_dir(self) -> str:
+        """Resolve the active Steam user's ``config/grid`` directory."""
+        services = getattr(self, "services", None)
+        artwork = getattr(services, "artwork", None)
+        grid_dir = getattr(artwork, "grid_dir", "") if artwork is not None else ""
+        if grid_dir:
+            return str(grid_dir)
+        shortcuts = getattr(services, "shortcuts", None)
+        sc_path = getattr(shortcuts, "_shortcuts_path", "") if shortcuts is not None else ""
+        return str(Path(sc_path).parent / "grid") if sc_path else ""
+
+
+def _scan_grid_icons(grid_dir: str) -> dict[str, str]:
+    """Scan ``grid_dir`` for ``<unsigned>_icon.{png,jpg}``; prefer PNG over JPG."""
+    from unifideck.services.shortcut.events import _canonical_steam_icon_path
+
+    base = Path(grid_dir)
+    if not base.is_dir():
+        return {}
+    icons: dict[str, str] = {}
+    for ext in (".jpg", ".png"):
+        suffix = f"_icon{ext}"
+        for path in base.glob(f"*{suffix}"):
+            if not path.is_file():
+                continue
+            stem_id = path.name[: -len(suffix)]
+            if not stem_id.isdigit():
+                continue
+            icons[stem_id] = _canonical_steam_icon_path(path)
+    return icons

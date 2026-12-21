@@ -49,34 +49,48 @@ def _is_stale_run(kwargs: dict[str, Any], current: int | None) -> bool:
     return incoming != current
 
 
+def _canonical_steam_icon_path(candidate: Path) -> str:
+    """Resolve symlinks (e.g. ``~/.steam/steam``) while keeping ``/home/...`` on ostree/Bazzite."""
+    try:
+        resolved = str(candidate.resolve())
+    except OSError:
+        resolved = str(candidate)
+    if resolved.startswith("/var/home/"):
+        alt = "/home/" + resolved[len("/var/home/"):]
+        if Path(alt).exists():
+            resolved = alt
+    return resolved.replace("\\", "/")
+
+
 def _heal_one_grid_icon(path: Path, grid_dir: str) -> bool:
-    """Convert one ``*_icon.ico`` or misnamed ``*_icon.jpg`` to ``*_icon.png``."""
+    """Convert ``*_icon.ico``, WebP, or oversized/non-RGBA ``*_icon.*`` to ≤256px RGBA PNG."""
     from unifideck.services.artwork.fetcher import _mirror_icon_to_librarycache
     from unifideck.services.artwork.ico_convert import (
-        ICO_MAGIC,
         PNG_SIGNATURE,
-        ico_to_png,
+        needs_icon_normalization,
+        normalize_icon_bytes,
     )
 
     try:
         raw = path.read_bytes()
     except OSError:
         return False
-    is_ico = path.suffix.lower() == ".ico" or raw.startswith(ICO_MAGIC)
-    is_png_as_jpg = path.suffix.lower() == ".jpg" and raw.startswith(PNG_SIGNATURE)
-    if not is_ico and not is_png_as_jpg:
+    is_misnamed = path.suffix.lower() in (".ico", ".jpg") and raw.startswith(PNG_SIGNATURE)
+    if not is_misnamed and not needs_icon_normalization(raw):
         return False
-    png_bytes = ico_to_png(raw) if is_ico else raw
-    if png_bytes is None:
+    normalized = normalize_icon_bytes(raw)
+    if normalized is None or not normalized.startswith(PNG_SIGNATURE):
         return False
     target = path.with_suffix(".png")
+    if target == path and normalized == raw:
+        return False
     try:
-        target.write_bytes(png_bytes)
+        target.write_bytes(normalized)
         if path != target:
             path.unlink(missing_ok=True)
         stem_id = target.name.removesuffix("_icon.png")
         if stem_id.isdigit():
-            _mirror_icon_to_librarycache(grid_dir, int(stem_id), "_icon.png", png_bytes)
+            _mirror_icon_to_librarycache(grid_dir, int(stem_id), "_icon.png", normalized)
         return True
     except OSError:
         logger.debug("[ShortcutService] icon heal failed for %s", path)
@@ -84,16 +98,20 @@ def _heal_one_grid_icon(path: Path, grid_dir: str) -> bool:
 
 
 def _heal_grid_ico_files(grid_dir: str) -> int:
-    """Convert any ``*_icon.ico`` or misnamed ICO/PNG ``*_icon.jpg`` to ``*_icon.png``."""
+    """Normalize ``*_icon.{ico,jpg,png}`` files into compact RGBA PNGs."""
     base = Path(grid_dir)
     if not base.is_dir():
         return 0
-    candidates = list(base.glob("*_icon.ico")) + list(base.glob("*_icon.jpg"))
+    candidates = (
+        list(base.glob("*_icon.ico"))
+        + list(base.glob("*_icon.jpg"))
+        + list(base.glob("*_icon.png"))
+    )
     return sum(1 for p in candidates if _heal_one_grid_icon(p, grid_dir))
 
 
 def _find_icon_for_appid(grid_dir: str, appid: int) -> str:
-    """Return the absolute icon path Steam's grid dir holds for ``appid``.
+    """Return the canonical absolute icon path Steam's grid dir holds for ``appid``.
 
     Only returns formats Steam's CEF client can render (PNG, then JPG).
     """
@@ -101,7 +119,7 @@ def _find_icon_for_appid(grid_dir: str, appid: int) -> str:
     for ext in (".png", ".jpg"):
         candidate = Path(grid_dir) / f"{unsigned}_icon{ext}"
         if candidate.exists():
-            return str(candidate)
+            return _canonical_steam_icon_path(candidate)
     return ""
 
 

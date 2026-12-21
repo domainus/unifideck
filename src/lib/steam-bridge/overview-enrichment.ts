@@ -43,6 +43,7 @@ import {
   onGameSizeInvalidated,
   registerGameSizeCache,
 } from "../game-size-cache";
+import { syncShortcutIcons } from "./shortcut-icon-sync";
 
 interface EnrichablePerClientData {
   clientid: string;
@@ -56,6 +57,7 @@ interface EnrichablePerClientData {
 interface EnrichableOverview {
   appid: number;
   app_type: number;
+  icon_data?: string | null;
   metacritic_score?: number;
   rt_original_release_date?: number;
   rt_steam_release_date?: number;
@@ -469,7 +471,9 @@ export async function enrichSizes(): Promise<void> {
  * game drops out of Great-on-Deck / loses its metacritic. Mirrors
  * SDH-PlayTime's `steamPlayTimePatches`. Returns a disposer.
  */
-function patchAppMapSet(): () => void {
+function patchAppMapSet(
+  onShortcutAdded?: (ov: EnrichableOverview) => void,
+): () => void {
   const map = getAppStore()?.m_mapApps;
   if (!map || typeof map.set !== "function" || map.__unifideckOriginalSet) {
     return () => {};
@@ -482,6 +486,9 @@ function patchAppMapSet(): () => void {
   map.set = (appId: number, overview: EnrichableOverview) => {
     try {
       applyEnrichment(overview);
+      if (overview && overview.app_type === NON_STEAM_APP_TYPE) {
+        onShortcutAdded?.(overview);
+      }
     } catch {
       /* never break Steam's own write path */
     }
@@ -507,22 +514,55 @@ export function startOverviewEnrichment(): () => void {
   started = true;
 
   let unpatchMap: () => void = () => {};
+  let readyTimer: ReturnType<typeof setTimeout> | undefined;
+  let iconSyncTimer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+
+  const scheduleIconSync = (delayMs = 800): void => {
+    if (stopped) return;
+    clearTimeout(iconSyncTimer);
+    iconSyncTimer = setTimeout(() => {
+      if (!stopped) void syncShortcutIcons({ force: false });
+    }, delayMs);
+  };
 
   const run = (): void => {
     enrichAllShortcuts();
     void enrichPlaytime();
     void enrichSizes();
+    void syncShortcutIcons({ force: false });
+  };
+
+  const hasShortcutOverviews = (): boolean => {
+    let found = false;
+    forEachShortcutOverview(() => {
+      found = true;
+    });
+    return found;
   };
 
   const runWhenReady = (attempt = 0): void => {
+    if (stopped) return;
     const appStore = getAppStore();
     const ready = !!appStore?.m_mapApps && appStore.m_mapApps.size > 0;
-    if (!ready && attempt < 15) {
-      setTimeout(() => runWhenReady(attempt + 1), 1000);
+    // Desktop Steam stays on the login window for 15–60s+ before AppStore
+    // initializes, so never give up at 15s — keep waiting up to ~9 minutes.
+    if (!ready) {
+      if (attempt < 200) {
+        const delayMs = attempt < 30 ? 1000 : 3000;
+        readyTimer = setTimeout(() => runWhenReady(attempt + 1), delayMs);
+      }
       return;
     }
-    unpatchMap = patchAppMapSet();
+    unpatchMap = patchAppMapSet((ov) => {
+      if (!ov.icon_data) scheduleIconSync(800);
+    });
     run();
+    // Non-Steam shortcuts can land in m_mapApps slightly after built-in Steam
+    // apps; re-check until shortcuts appear (or 30s passes).
+    if (!hasShortcutOverviews() && attempt < 30) {
+      readyTimer = setTimeout(() => runWhenReady(attempt + 1), 1000);
+    }
   };
 
   void loadFacets().then(() => runWhenReady());
@@ -572,6 +612,10 @@ export function startOverviewEnrichment(): () => void {
   );
 
   return () => {
+    stopped = true;
+    started = false;
+    clearTimeout(readyTimer);
+    clearTimeout(iconSyncTimer);
     window.removeEventListener("unifideck-sync-completed", onSync);
     window.removeEventListener("unifideck-game-state-changed", onState);
     clearTimeout(resizeTimer);

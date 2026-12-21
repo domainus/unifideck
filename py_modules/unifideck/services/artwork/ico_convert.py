@@ -12,11 +12,16 @@ RGBA PNG bytes using only the Python standard library (``struct`` and
 """
 from __future__ import annotations
 
+import shutil
 import struct
+import subprocess
+import tempfile
 import zlib
+from pathlib import Path
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 ICO_MAGIC = b"\x00\x00\x01\x00"
+MAX_ICON_DIMENSION = 256
 
 
 def _png_chunk(tag: bytes, payload: bytes) -> bytes:
@@ -177,6 +182,106 @@ def _decode_dib_to_png(payload: bytes) -> bytes | None:
         width, height, bpp, raw_h < 0,
     )
     return _encode_rgba_png(width, height, rows)
+
+
+def is_webp(data: bytes) -> bool:
+    """Return True when ``data`` starts with a RIFF WEBP header."""
+    return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+
+
+def _png_dimensions_and_ctype(data: bytes) -> tuple[int, int, int] | None:
+    """Return ``(width, height, color_type)`` from a PNG IHDR chunk, or None."""
+    if len(data) < 26 or not data.startswith(PNG_SIGNATURE):
+        return None
+    w, h = struct.unpack_from(">II", data, 16)
+    return w, h, data[25]
+
+
+def _run_png_converter(src_path: str, dst_path: str, *, max_dim: int) -> bool:
+    """Best-effort convert/resize any image to ≤ ``max_dim`` 8-bit RGBA PNG."""
+    magick = shutil.which("magick") or shutil.which("convert")
+    if magick:
+        cmd = [
+            magick, src_path,
+            "-resize", f"{max_dim}x{max_dim}>",
+            "-alpha", "on", "-depth", "8",
+            f"PNG32:{dst_path}",
+        ]
+        if subprocess.run(cmd, check=False, capture_output=True, timeout=15).returncode == 0:
+            return True
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        vf = f"scale='min({max_dim},iw)':'min({max_dim},ih)':force_original_aspect_ratio=decrease,format=rgba"
+        cmd = [ffmpeg, "-y", "-loglevel", "error", "-i", src_path, "-vf", vf, "-frames:v", "1", dst_path]
+        if subprocess.run(cmd, check=False, capture_output=True, timeout=15).returncode == 0:
+            return True
+    dwebp = shutil.which("dwebp")
+    if dwebp:
+        cmd = [dwebp, "-quiet", src_path, "-o", dst_path]
+        if subprocess.run(cmd, check=False, capture_output=True, timeout=15).returncode == 0:
+            return True
+    return False
+
+
+def _transcode_icon_to_png(data: bytes, ext_hint: str, *, max_dim: int = MAX_ICON_DIMENSION) -> bytes | None:
+    """Transcode ``data`` via host CLI tools into a compact RGBA PNG."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="unifideck-icon-") as tmp:
+            src = Path(tmp) / f"in.{ext_hint}"
+            dst = Path(tmp) / "out.png"
+            src.write_bytes(data)
+            if not _run_png_converter(str(src), str(dst), max_dim=max_dim):
+                return None
+            out = dst.read_bytes()
+            return out if out.startswith(PNG_SIGNATURE) else None
+    except Exception:
+        return None
+
+
+def needs_icon_normalization(data: bytes) -> bool:
+    """True when an icon file is ICO, WebP, or an oversized/non-RGBA PNG."""
+    if data.startswith(ICO_MAGIC) or is_webp(data):
+        return True
+    info = _png_dimensions_and_ctype(data)
+    if info is not None:
+        w, h, ctype = info
+        return w > MAX_ICON_DIMENSION or h > MAX_ICON_DIMENSION or ctype != 6
+    return False
+
+
+def _normalize_png_icon(data: bytes) -> bytes:
+    """Downscale/RGBA-normalize a PNG icon when oversized or non-RGBA."""
+    info = _png_dimensions_and_ctype(data)
+    if info is None:
+        return data
+    w, h, ctype = info
+    if w <= MAX_ICON_DIMENSION and h <= MAX_ICON_DIMENSION and ctype == 6:
+        return data
+    transcoded = _transcode_icon_to_png(data, "png")
+    return transcoded if transcoded is not None else data
+
+
+def normalize_icon_bytes(data: bytes) -> bytes | None:
+    """Ensure shortcut icons are compact ≤256×256 8-bit RGBA PNGs when tools exist.
+
+    Steam's Linux ``CShortcut::GetIconImage`` requires 8-bit 4-channel RGBA and
+    Steam's IPC base64-encodes shortcut icons in memory. Converts ``.ico`` and
+    WebP payloads to PNG, and downscales oversized PNGs (>256px) when a system
+    converter (``magick`` / ``ffmpeg`` / ``dwebp``) is available.
+    """
+    if data.startswith(ICO_MAGIC):
+        converted = ico_to_png(data)
+        if converted is None:
+            return None
+        data = converted
+    if is_webp(data):
+        return _transcode_icon_to_png(data, "webp")
+    if data.startswith(PNG_SIGNATURE):
+        return _normalize_png_icon(data)
+    if data.startswith(b"\xff\xd8\xff"):
+        transcoded = _transcode_icon_to_png(data, "jpg")
+        return transcoded if transcoded is not None else data
+    return None
 
 
 def ico_to_png(data: bytes) -> bytes | None:

@@ -25,6 +25,7 @@ import { EventBusClient } from "../api/event-bus-client";
 import { setSyncCooldownMs } from "../hooks/useSyncCooldown";
 import type { SyncProgress } from "../types/syncProgress";
 import { SteamRestartModal } from "../components/modals/SteamRestartModal";
+import { syncShortcutIcons } from "../lib/steam-bridge/shortcut-icon-sync";
 import { showToast } from "../services/show-toast";
 import { headerText, toastText } from "../services/toast-text";
 
@@ -81,6 +82,11 @@ class SyncStoreImpl {
   // prompt waits for the last queued run instead of interrupting between
   // runs; see the drain below.
   private _carryRestart = false;
+  // In-flight live `SetShortcutIcon` pass kicked off when the artwork phase
+  // saves/replaces images. Awaited before opening SteamRestartModal so
+  // Steam's in-memory shortcuts already carry the new icon paths before the
+  // user clicks "Restart Now".
+  private _iconSyncPromise: Promise<unknown> | null = null;
   // Generation of the sync we are currently draining phases for, latched
   // from `sync_started`. `_pendingPhases` is a single mutable set that
   // `sync_started` replaces wholesale, so without a run id a phase-done
@@ -124,6 +130,7 @@ class SyncStoreImpl {
         // shortcuts were written and Steam has not seen them yet.
         this._pendingRestart = this._carryRestart;
         this._carryRestart = false;
+        this._iconSyncPromise = null;
         this._update({
           isSyncing: true,
           isCancelling: false,
@@ -178,6 +185,17 @@ class SyncStoreImpl {
         if (active || !phase) return;
         // Ignore a phase-done belonging to a superseded generation.
         if (this._isStaleRun(payload)) return;
+        if (phase === "artwork") {
+          const saved = Number(
+            (payload as Record<string, unknown>)?.saved ?? 0,
+          );
+          if (saved > 0) {
+            this._pendingRestart = true;
+            this._iconSyncPromise = syncShortcutIcons({ force: true }).catch(
+              () => undefined,
+            );
+          }
+        }
         this._pendingPhases.delete(phase);
         if (this._pendingPhases.size === 0) {
           this._update({ isSyncing: false, isCancelling: false });
@@ -195,7 +213,7 @@ class SyncStoreImpl {
             this._carryRestart = true;
           } else if (this._pendingRestart && this._observedActiveSync) {
             this._pendingRestart = false;
-            this._showRestartModal();
+            this._showRestartModalAfterIcons();
           } else if (this._pendingRestart) {
             // Replay path: clear flag so a later sync can re-arm.
             this._pendingRestart = false;
@@ -244,7 +262,7 @@ class SyncStoreImpl {
           (this._pendingRestart && this._observedActiveSync);
         this._carryRestart = false;
         this._pendingRestart = false;
-        if (due) this._showRestartModal();
+        if (due) this._showRestartModalAfterIcons();
         this._pendingPhases.clear();
         // Progress is refreshed, not cleared — see `notifySyncStarted`.
         this._update({
@@ -305,6 +323,18 @@ class SyncStoreImpl {
    */
   refresh(): Promise<void> {
     return this._pollOnce();
+  }
+
+  private _showRestartModalAfterIcons(): void {
+    const pending = this._iconSyncPromise;
+    this._iconSyncPromise = null;
+    if (!pending) {
+      this._showRestartModal();
+      return;
+    }
+    void pending.finally(() => {
+      this._showRestartModal();
+    });
   }
 
   private _showRestartModal(): void {

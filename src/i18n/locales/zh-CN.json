@@ -1537,6 +1537,9 @@
     "fetchMissingNow": "立即获取缺失素材",
     "fetching": "正在获取素材…",
     "backgroundNote": "将在后台继续运行 — 可安全关闭此菜单。",
-    "cancelFetch": "取消获取素材"
+    "cancelFetch": "取消获取素材",
+    "languageLabel": "首选封面语言",
+    "languageDesc": "优先获取此语言的 SteamGridDB 封面和图标（若无则回退至其他语言）。",
+    "languageAny": "任意语言"
   }
 }

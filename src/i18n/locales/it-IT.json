@@ -1537,6 +1537,9 @@
     "fetchMissingNow": "Recupera grafiche mancanti ora",
     "fetching": "Recupero grafiche…",
     "backgroundNote": "Continua in background — puoi chiudere questo menu in sicurezza.",
-    "cancelFetch": "Annulla recupero grafiche"
+    "cancelFetch": "Annulla recupero grafiche",
+    "languageLabel": "Lingua preferita per le copertine",
+    "languageDesc": "Preferisci le immagini SteamGridDB in questa lingua se disponibili (altrimenti usa altre lingue).",
+    "languageAny": "Qualsiasi lingua"
   }
 }

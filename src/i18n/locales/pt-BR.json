@@ -1537,6 +1537,9 @@
     "fetchMissingNow": "Buscar artes ausentes agora",
     "fetching": "Buscando artes…",
     "backgroundNote": "Continua em segundo plano — pode fechar este menu com segurança.",
-    "cancelFetch": "Cancelar busca de artes"
+    "cancelFetch": "Cancelar busca de artes",
+    "languageLabel": "Idioma preferido das artes",
+    "languageDesc": "Preferir artes do SteamGridDB neste idioma quando disponíveis (usa outros idiomas caso contrário).",
+    "languageAny": "Qualquer idioma"
   }
 }

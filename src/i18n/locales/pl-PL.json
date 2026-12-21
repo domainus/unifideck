@@ -1537,6 +1537,9 @@
     "fetchMissingNow": "Pobierz brakujące grafiki teraz",
     "fetching": "Pobieranie grafik…",
     "backgroundNote": "Działa w tle — możesz bezpiecznie zamknąć to menu.",
-    "cancelFetch": "Anuluj pobieranie grafik"
+    "cancelFetch": "Anuluj pobieranie grafik",
+    "languageLabel": "Preferowany język grafik",
+    "languageDesc": "Preferuj grafiki ze SteamGridDB w tym języku, jeśli są dostępne (w przeciwnym razie użyj innych języków).",
+    "languageAny": "Dowolny język"
   }
 }

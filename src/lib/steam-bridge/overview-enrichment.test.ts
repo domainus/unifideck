@@ -300,6 +300,33 @@ describe("install-state enrichment", () => {
 
     stop();
   });
+
+  it("keeps waiting past 15s when Desktop Steam login populates appStore late", async () => {
+    vi.useFakeTimers();
+    try {
+      mockCall.mockResolvedValue({ success: true, data: { [APPID]: RECORD } });
+      await loadFacets(true);
+      const map = new Map<number, TestOverview>();
+      (window as unknown as Record<string, unknown>).appStore = {
+        m_mapApps: map,
+      };
+      const stop = startOverviewEnrichment();
+
+      // Simulate Desktop Steam staying on the login screen for 22 seconds.
+      await vi.advanceTimersByTimeAsync(22_000);
+      expect(map.size).toBe(0);
+
+      // Login finishes and AppStore loads shortcuts at t=22s.
+      const ov = makeOverview(APPID, 0);
+      map.set(APPID, ov);
+      await vi.advanceTimersByTimeAsync(1_500);
+
+      expect(ov.metacritic_score).toBe(81);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("overview enrichment — playtime from Unifideck playtime.db", () => {

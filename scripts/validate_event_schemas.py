@@ -114,7 +114,7 @@ CANONICAL_SCHEMA: dict[str, set[str]] = {
     "PLAYTIME_UPDATED":             {"duration_secs", "game_id", "store"},
     "PLAYTIME_SYNC_COMPLETE":       {"pushed", "store"},
     "PLAYTIME_SYNC_FAILED":         {"error", "store"},
-    "POST_SYNC_PHASE_CHANGED":      {"active", "done", "phase", "run_id", "sync_kwargs", "total"},
+    "POST_SYNC_PHASE_CHANGED":      {"active", "done", "phase", "run_id", "saved", "sync_kwargs", "total"},
     "RUNTIME_PROBES_REPORTED":      {"probes"},
     "SHORTCUT_CREATED":             {"app_id", "is_auth", "store", "title"},
     "SHORTCUT_INSTALL_STATE_CHANGED": {"app_id", "exe_path", "install_path", "installed", "store", "store_game_id"},

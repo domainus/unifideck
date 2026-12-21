@@ -1537,6 +1537,9 @@
     "fetchMissingNow": "Eksik Görselleri Şimdi Al",
     "fetching": "Görseller alınıyor…",
     "backgroundNote": "Arka planda devam eder — bu menüyü güvenle kapatabilirsiniz.",
-    "cancelFetch": "Görsel Alımını İptal Et"
+    "cancelFetch": "Görsel Alımını İptal Et",
+    "languageLabel": "Tercih Edilen Görsel Dili",
+    "languageDesc": "Mümkünse SteamGridDB görsellerinde bu dili tercih et (yoksa diğer dillere geçer).",
+    "languageAny": "Herhangi bir dil"
   }
 }

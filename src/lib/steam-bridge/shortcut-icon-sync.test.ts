@@ -1,0 +1,107 @@
+/**
+ * Regression tests for live shortcut icon push (`SteamClient.Apps.SetShortcutIcon`).
+ *
+ * Ensures Unifideck pushes on-disk PNG/JPG icons into Steam's live in-memory
+ * shortcut table so sidebar icons appear immediately and survive normal Steam
+ * shutdown/restart without Steam overwriting shortcuts.vdf with blank icons.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@decky/api", () => ({ call: vi.fn() }));
+
+import { call } from "@decky/api";
+import { resetShortcutIconSyncState, syncShortcutIcons } from "./shortcut-icon-sync";
+
+const callMock = vi.mocked(call);
+const NON_STEAM = 1073741824;
+
+describe("syncShortcutIcons", () => {
+  const g = globalThis as unknown as Record<string, unknown>;
+  const originalWindow = g.window;
+
+  beforeEach(() => {
+    callMock.mockReset();
+    resetShortcutIconSyncState();
+    g.window = {} as Record<string, unknown>;
+  });
+
+  afterEach(() => {
+    g.window = originalWindow;
+  });
+
+  it("pushes local PNG icons for non-Steam shortcuts missing icon_data on boot", async () => {
+    const setIcon = vi.fn();
+    const reqIcon = vi.fn();
+    (window as unknown as Record<string, unknown>).SteamClient = {
+      Apps: {
+        SetShortcutIcon: setIcon,
+        RequestIconDataForApp: reqIcon,
+      },
+    };
+    const appMap = new Map([
+      [4048050587, { appid: 4048050587, app_type: NON_STEAM, icon_data: "" }],
+      [4061663864, { appid: 4061663864, app_type: NON_STEAM, icon_data: "already" }],
+      [620, { appid: 620, app_type: 1, icon_data: "" }],
+    ]);
+    (window as unknown as Record<string, unknown>).appStore = {
+      m_mapApps: appMap,
+    };
+    callMock.mockResolvedValue({
+      success: true,
+      error: null,
+      data: {
+        "4048050587": "/home/user/.local/share/Steam/userdata/1/config/grid/4048050587_icon.png",
+        "4061663864": "/home/user/.local/share/Steam/userdata/1/config/grid/4061663864_icon.png",
+        "620": "/home/user/.local/share/Steam/userdata/1/config/grid/620_icon.png",
+      },
+    });
+
+    const res = await syncShortcutIcons({ force: false });
+
+    expect(res).toEqual({ applied: 1, attempted: 1, supported: true });
+    expect(setIcon).toHaveBeenCalledTimes(1);
+    expect(setIcon).toHaveBeenCalledWith(
+      4048050587,
+      "/home/user/.local/share/Steam/userdata/1/config/grid/4048050587_icon.png",
+    );
+    expect(reqIcon).toHaveBeenCalledWith(4048050587);
+  });
+
+  it("refreshes every non-Steam shortcut icon when force=true (Replace all images)", async () => {
+    const setIcon = vi.fn();
+    (window as unknown as Record<string, unknown>).SteamClient = {
+      Apps: { SetShortcutIcon: setIcon },
+    };
+    (window as unknown as Record<string, unknown>).appStore = {
+      m_mapApps: new Map([
+        [4048050587, { appid: 4048050587, app_type: NON_STEAM, icon_data: "old" }],
+        [4061663864, { appid: 4061663864, app_type: NON_STEAM, icon_data: "" }],
+      ]),
+    };
+    callMock.mockResolvedValue({
+      success: true,
+      error: null,
+      data: {
+        "4048050587": "/grid/4048050587_icon.png",
+        "4061663864": "/grid/4061663864_icon.png",
+      },
+    });
+
+    const res = await syncShortcutIcons({ force: true });
+
+    expect(res).toEqual({ applied: 2, attempted: 2, supported: true });
+    expect(setIcon).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns supported=false cleanly when SteamClient.Apps.SetShortcutIcon is absent", async () => {
+    (window as unknown as Record<string, unknown>).SteamClient = { Apps: {} };
+    (window as unknown as Record<string, unknown>).appStore = {
+      m_mapApps: new Map(),
+    };
+
+    const res = await syncShortcutIcons({ force: true });
+
+    expect(res).toEqual({ applied: 0, attempted: 0, supported: false });
+    expect(callMock).not.toHaveBeenCalled();
+  });
+});

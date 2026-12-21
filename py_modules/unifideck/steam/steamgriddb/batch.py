@@ -35,6 +35,7 @@ async def _resolve_kind(
     game_id: int,
     kind: str,
     timeout_sec: int,
+    preferred_language: str | None = "en",
 ) -> ArtworkAsset | None:
     """One kind = one fetch_with_fallback + pick_best.
 
@@ -44,7 +45,7 @@ async def _resolve_kind(
     assets = await fetch_with_fallback(
         session, base, api_key, game_id, kind, timeout_sec=timeout_sec,
     )
-    return pick_best(assets)
+    return pick_best(assets, preferred_language=preferred_language)
 
 
 async def fetch_all_artwork(
@@ -55,6 +56,7 @@ async def fetch_all_artwork(
     *,
     only_kinds: frozenset[str] | None = None,
     timeout_sec: int,
+    preferred_language: str | None = "en",
 ) -> dict[str, ArtworkAsset | None]:
     """Resolve a title to its best artwork URL per kind.
 
@@ -82,7 +84,10 @@ async def fetch_all_artwork(
         return empty
 
     coros = [
-        _resolve_kind(session, base, api_key, game_id, k, timeout_sec)
+        _resolve_kind(
+            session, base, api_key, game_id, k, timeout_sec,
+            preferred_language=preferred_language,
+        )
         for k in kinds
     ]
     picked = await asyncio.gather(*coros, return_exceptions=True)

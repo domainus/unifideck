@@ -178,6 +178,7 @@
   "artwork": {
     "steamgriddb_api_key": "",
     "steamgriddb_enabled": false,
+    "steamgriddb_language": "en",
     "steamgriddb_stores": {},
     "steamgriddb_api_base": "https://www.steamgriddb.com/api/v2",
     "download_timeout_seconds": 30,

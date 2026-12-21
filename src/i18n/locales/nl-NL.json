@@ -1537,6 +1537,9 @@
     "fetchMissingNow": "Ontbrekend artwork nu ophalen",
     "fetching": "Artwork ophalen…",
     "backgroundNote": "Loopt op de achtergrond door — dit menu kan veilig worden gesloten.",
-    "cancelFetch": "Artwork ophalen annuleren"
+    "cancelFetch": "Artwork ophalen annuleren",
+    "languageLabel": "Voorkeurstaal voor artwork",
+    "languageDesc": "Geef de voorkeur aan SteamGridDB-artwork in deze taal indien beschikbaar (valt terug op andere talen).",
+    "languageAny": "Elke taal"
   }
 }
