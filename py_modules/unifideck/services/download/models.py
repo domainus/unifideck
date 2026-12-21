@@ -127,6 +127,7 @@ class DownloadItem:
             "language": self.language,
             # Path
             "install_path": self.install_path,
+            "download_dir": self.download_dir,
             # Progress (both names)
             "progress": self.progress,
             "progress_percent": self.progress,

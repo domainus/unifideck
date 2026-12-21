@@ -22,9 +22,7 @@ from unifideck.stores.shared.archive_extract import (
 )
 from unifideck.stores.shared.http_download import (
     ProgressCallback,
-    parse_content_disposition_filename,
-    safe_download_filename,
-    stream_response_to_file,
+    resumable_download_part,
 )
 from unifideck.stores.shared.install_markers import (
     InstallMarkerStore,
@@ -164,6 +162,7 @@ class DlsiteInstaller:
         )
         title, expected_total, staging = self._cached_work_info(game_id)
         created_dir: Path | None = None
+        preserve_staging = False
         try:
             plan = await self._api.resolve_download_plan(game_id)
             downloaded_files = await self._download_plan_files(
@@ -191,6 +190,7 @@ class DlsiteInstaller:
                 progress_callback=progress_callback,
             )
         except asyncio.CancelledError:
+            preserve_staging = True
             await discard_partial_extract(
                 created_dir, store_name=STORE_NAME, game_id=game_id,
             )
@@ -208,8 +208,14 @@ class DlsiteInstaller:
                 metadata={"auth_expired": isinstance(exc, DlsiteAuthError)},
             )
         finally:
-            with contextlib.suppress(OSError):
-                shutil.rmtree(staging, ignore_errors=True)
+            if not preserve_staging:
+                with contextlib.suppress(OSError):
+                    shutil.rmtree(staging, ignore_errors=True)
+
+    async def cleanup_partial_download(self, game_id: str) -> None:
+        """Delete preserved staging files when the user explicitly cancels."""
+        _, _, staging = self._cached_work_info(game_id)
+        await asyncio.to_thread(shutil.rmtree, staging, True)
 
     async def uninstall_game(self, game_id: str) -> Result:
         """Remove the extracted game directory and its marker."""
@@ -230,32 +236,24 @@ class DlsiteInstaller:
 
         async with self._api.create_download_session() as session:
             for index, url in enumerate(plan.urls, start=1):
-                async with session.get(url, allow_redirects=True) as resp:
-                    if resp.status != 200:
-                        raise RuntimeError(
-                            f"DLsite download part {index} returned HTTP {resp.status}",
-                        )
-                    cd_name = parse_content_disposition_filename(
-                        resp.headers.get("Content-Disposition", ""),
-                    )
-                    default_name = (
-                        f"{plan.work_id}.part{index}.bin"
-                        if len(plan.urls) > 1
-                        else f"{plan.work_id}.zip"
-                    )
-                    filename = safe_download_filename(
-                        cd_name, fallback_url=str(resp.url), default_name=default_name,
-                    )
-                    dest = staging / filename
-                    written = await stream_response_to_file(
-                        resp,
-                        dest,
-                        progress_callback=progress_callback,
-                        base_downloaded=downloaded_so_far,
-                        total_override=expected_total if len(plan.urls) > 1 else 0,
-                        start_time=started,
-                        log_prefix=_LOG_PREFIX,
-                    )
-                    downloaded_so_far += written
-                    files.append(dest)
+                default_name = (
+                    f"{plan.work_id}.part{index}.bin"
+                    if len(plan.urls) > 1
+                    else f"{plan.work_id}.zip"
+                )
+                dest, part_size = await resumable_download_part(
+                    session,
+                    url,
+                    staging=staging,
+                    part_key=f"part{index}",
+                    default_name=default_name,
+                    error_label=f"DLsite download part {index}",
+                    progress_callback=progress_callback,
+                    base_downloaded=downloaded_so_far,
+                    total_override=expected_total if len(plan.urls) > 1 else 0,
+                    start_time=started,
+                    log_prefix=_LOG_PREFIX,
+                )
+                downloaded_so_far += part_size
+                files.append(dest)
         return files

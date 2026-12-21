@@ -128,6 +128,9 @@ class JastUsaStore(ArchiveStoreMixin, StoreBase):
             progress_callback=progress_cb or kwargs.get("progress_callback"),
         )
 
+    async def cleanup_partial_download(self, game_id: str) -> None:
+        await self._installer.cleanup_partial_download(game_id)
+
     async def check_for_updates(self) -> list[str]:
         """Return installed JAST USA game IDs whose selected download links changed."""
         if not self._auth.is_authenticated():

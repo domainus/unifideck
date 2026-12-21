@@ -179,6 +179,9 @@ class DlsiteStore(BrowserAuthRebuildMixin, ArchiveStoreMixin, StoreBase):
             await self._notify_session_expired()
         return result
 
+    async def cleanup_partial_download(self, game_id: str) -> None:
+        await self._installer.cleanup_partial_download(game_id)
+
     async def check_for_updates(self) -> list[str]:
         """Return installed DLsite ``workno`` IDs whose remote revision changed."""
         if not self._sessions.has_session():

@@ -22,9 +22,8 @@ from unifideck.stores.shared.archive_extract import (
 )
 from unifideck.stores.shared.http_download import (
     ProgressCallback,
-    parse_content_disposition_filename,
-    safe_download_filename,
-    stream_response_to_file,
+    find_completed_staged_part,
+    resumable_download_part,
 )
 from unifideck.stores.shared.install_markers import (
     InstallMarkerStore,
@@ -247,6 +246,7 @@ class JastUsaInstaller:
         )
         staging = self._download_dir / sanitize_dir_name(game_id, fallback="jast")
         created_dir: Path | None = None
+        preserve_staging = False
         try:
             title, chosen, prefer_native, token = await self._fetch_selected_links(game_id)
             downloaded_files = await self._download_links(
@@ -276,6 +276,7 @@ class JastUsaInstaller:
                 links=chosen,
             )
         except asyncio.CancelledError:
+            preserve_staging = True
             await discard_partial_extract(
                 created_dir, store_name=STORE_NAME, game_id=game_id,
             )
@@ -292,8 +293,14 @@ class JastUsaInstaller:
                 game_id=game_id,
             )
         finally:
-            with contextlib.suppress(OSError):
-                shutil.rmtree(staging, ignore_errors=True)
+            if not preserve_staging:
+                with contextlib.suppress(OSError):
+                    shutil.rmtree(staging, ignore_errors=True)
+
+    async def cleanup_partial_download(self, game_id: str) -> None:
+        """Delete preserved staging files when the user explicitly cancels."""
+        staging = self._download_dir / sanitize_dir_name(game_id, fallback="jast")
+        await asyncio.to_thread(shutil.rmtree, staging, True)
 
     async def uninstall_game(self, game_id: str) -> Result:
         """Delete the installed game directory and its marker."""
@@ -340,31 +347,31 @@ class JastUsaInstaller:
 
         async with self._api.create_download_session() as session:
             for index, link in enumerate(links, start=1):
+                part_key = f"link_{link.game_link_id}"
+                completed = await asyncio.to_thread(
+                    find_completed_staged_part, staging, part_key,
+                )
+                if completed is not None:
+                    dest, part_size = completed
+                    downloaded_so_far += part_size
+                    files.append(dest)
+                    continue
                 url, current_token = await self._generate_link_with_refresh(
                     current_token, link, mark_downloaded=True,
                 )
-                async with session.get(url, allow_redirects=True) as resp:
-                    if resp.status != 200:
-                        raise RuntimeError(
-                            f"JAST USA download {link.label} returned HTTP {resp.status}",
-                        )
-                    cd_name = parse_content_disposition_filename(
-                        resp.headers.get("Content-Disposition", ""),
-                    )
-                    default_name = f"jast_{game_id}_{index}.zip"
-                    filename = safe_download_filename(
-                        cd_name, fallback_url=str(resp.url), default_name=default_name,
-                    )
-                    dest = staging / filename
-                    written = await stream_response_to_file(
-                        resp,
-                        dest,
-                        progress_callback=progress_callback,
-                        base_downloaded=downloaded_so_far,
-                        total_override=expected_total,
-                        start_time=started,
-                        log_prefix=_LOG_PREFIX,
-                    )
-                    downloaded_so_far += written
-                    files.append(dest)
+                dest, part_size = await resumable_download_part(
+                    session,
+                    url,
+                    staging=staging,
+                    part_key=part_key,
+                    default_name=f"jast_{game_id}_{index}.zip",
+                    error_label=f"JAST USA download {link.label}",
+                    progress_callback=progress_callback,
+                    base_downloaded=downloaded_so_far,
+                    total_override=expected_total,
+                    start_time=started,
+                    log_prefix=_LOG_PREFIX,
+                )
+                downloaded_so_far += part_size
+                files.append(dest)
         return files
