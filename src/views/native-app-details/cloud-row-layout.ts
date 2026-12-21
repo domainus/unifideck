@@ -13,10 +13,13 @@
  * for every theme while leaving normal-flow rows (vanilla Steam) untouched.
  */
 
+import { attachFloatingCloudNavigation } from "./cloud-row-nav";
+
 const ICON_GAP_PX = 10;
 
 export interface FloatingCloudSelectors {
   appButtonsSel: string;
+  actionButtonSel?: string;
   cloudRowSel: string;
   menuBtnSel: string;
 }
@@ -121,7 +124,15 @@ export function observeFloatingCloudRow(
       : null;
   mo?.observe(appBtns ?? parent, { childList: true, subtree: true });
 
+  const detachNav = attachFloatingCloudNavigation(el, {
+    appButtonsSel: selectors.appButtonsSel,
+    actionButtonSel: selectors.actionButtonSel ?? "",
+    cloudRowSel: selectors.cloudRowSel,
+    menuBtnSel: selectors.menuBtnSel,
+  });
+
   return () => {
+    detachNav();
     view.cancelAnimationFrame(raf);
     ro?.disconnect();
     mo?.disconnect();
