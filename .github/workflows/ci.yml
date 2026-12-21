@@ -1,0 +1,444 @@
+name: CI
+
+# High-speed, path-aware CI pipeline for Unifideck.
+#
+# Key speed optimizations:
+#   - Zero-checkout API router (`changes`, ~3s) launches all applicable suites
+#     simultaneously instead of blocking behind a sequential preflight job.
+#   - All independent checks within each runner execute in parallel across all
+#     4 runner cores (static gates, Python linters/complexity, Frontend
+#     lint/prettier/tsc/vitest/Rollup builds).
+#   - `uv` + warm caches (.mypy_cache, .eslintcache, .tsbuildinfo, pnpm, Decky CLI).
+#   - Python 3.12 with `mypy --python-version 3.11` (preserves Decky 3.11 target
+#     checks) and `--dist=worksteal` pytest parallelism (PRs skip slow trace
+#     coverage; `main`/manual runs use PEP 669 `COVERAGE_CORE=sysmon`).
+#   - Skips slow 30s Decky zip packaging (which re-downloads 5 external binaries)
+#     on PRs while still verifying both Rollup bundles; packages zip on `main`
+#     and manual dispatch (plus `release.yml`).
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_all:
+        description: "Run all suites (python, frontend, rust) regardless of diff"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # ── 0. Zero-checkout API diff router (~3s) ───────────────────────────────
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      python: ${{ steps.filter.outputs.python }}
+      deps: ${{ steps.filter.outputs.deps }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      rust: ${{ steps.filter.outputs.rust }}
+
+    steps:
+      - name: Classify changed files via GitHub API
+        id: filter
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_ALL: ${{ inputs.run_all }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$RUN_ALL" = "true" ]; then
+            echo "python=true" >> "$GITHUB_OUTPUT"
+            echo "deps=true" >> "$GITHUB_OUTPUT"
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          FILES=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            FILES=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename' || echo "__ALL__")
+          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            FILES=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BEFORE_SHA}...${HEAD_SHA}" --jq '.files[].filename' || echo "__ALL__")
+          else
+            FILES="__ALL__"
+          fi
+
+          if [ "$FILES" = "__ALL__" ] || [ -z "$FILES" ]; then
+            echo "python=true" >> "$GITHUB_OUTPUT"
+            echo "deps=true" >> "$GITHUB_OUTPUT"
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Changed files:"
+          echo "$FILES"
+
+          has_match() {
+            printf '%s\n' "$FILES" | grep -Eq "$1"
+          }
+
+          PY=false
+          DEPS=false
+          FE=false
+          RUST=false
+
+          if has_match '^(py_modules/|main\.py$|tests/|scripts/|millennium/daemon\.py$|pyproject\.toml$|pytest\.ini$|\.flake8$|\.importlinter$|vulture_whitelist\.py$|requirements.*\.txt$|defaults/config\.json$|\.github/workflows/ci\.yml$)'; then
+            PY=true
+          fi
+          if has_match '^requirements.*\.txt$'; then
+            DEPS=true
+          fi
+          if has_match '^(src/|millennium/|defaults/config\.json$|package\.json$|pnpm-lock\.yaml$|tsconfig\.json$|\.eslintrc|\.prettierrc|rollup\.config|vite\.config|vitest\.config|plugin\.json$|\.github/workflows/ci\.yml$)'; then
+            FE=true
+          fi
+          if has_match '^tools/unifideck-iroh/'; then
+            RUST=true
+          fi
+
+          echo "python=$PY" >> "$GITHUB_OUTPUT"
+          echo "deps=$DEPS" >> "$GITHUB_OUTPUT"
+          echo "frontend=$FE" >> "$GITHUB_OUTPUT"
+          echo "rust=$RUST" >> "$GITHUB_OUTPUT"
+          echo "Selected -> python=$PY deps=$DEPS frontend=$FE rust=$RUST"
+
+  # ── 1. Static invariants + secrets (~12s, runs in parallel with suites) ──
+  static-gates:
+    name: Static gates + secrets
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Stdlib static, architecture, event & i18n gates (parallel)
+        run: |
+          set -u
+          LOGDIR=$(mktemp -d)
+          declare -a NAMES=()
+          declare -a PIDS=()
+
+          run_bg() {
+            local name="$1"; shift
+            NAMES+=("$name")
+            "$@" >"$LOGDIR/$name.log" 2>&1 &
+            PIDS+=($!)
+          }
+
+          run_bg architecture      python3 scripts/validate_architecture.py
+          run_bg event_schemas     python3 scripts/validate_event_schemas.py
+          run_bg event_wiring      python3 scripts/validate_event_wiring.py
+          run_bg orphan_keys       python3 scripts/check_orphan_keys.py
+          run_bg untranslated      python3 scripts/check_untranslated.py
+          run_bg hardcoded_strings python3 scripts/check_hardcoded_strings.py
+          run_bg toast_length      python3 scripts/check_toast_length.py
+          run_bg lint_rtl          python3 scripts/lint_rtl.py
+          run_bg config_keys       python3 scripts/check_config_keys.py
+          run_bg install_sh        bash -n millennium/install.sh
+
+          FAILED=0
+          for i in "${!PIDS[@]}"; do
+            if ! wait "${PIDS[$i]}"; then
+              echo "::error::Static gate '${NAMES[$i]}' failed"
+              cat "$LOGDIR/${NAMES[$i]}.log"
+              FAILED=1
+            else
+              echo "✓ ${NAMES[$i]}"
+            fi
+          done
+          exit "$FAILED"
+
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ── 2. Python: uv + parallel lint/complexity + fast pytest (~35-45s) ─────
+  python:
+    name: Python (lint + complexity + tests)
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv & Python 3.12
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "requirements*.txt"
+
+      - name: Cache mypy incremental state
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/unifideck-ci/mypy_cache
+          key: mypy-${{ runner.os }}-py311-${{ hashFiles('pyproject.toml', 'requirements-dev.txt') }}-${{ github.sha }}
+          restore-keys: |
+            mypy-${{ runner.os }}-py311-${{ hashFiles('pyproject.toml', 'requirements-dev.txt') }}-
+            mypy-${{ runner.os }}-py311-
+
+      - name: Install Python dependencies (uv)
+        run: |
+          uv venv --python 3.12 /tmp/ci-venv
+          uv pip install --python /tmp/ci-venv/bin/python -r requirements-dev.txt
+          echo "/tmp/ci-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Lint, typecheck, complexity & volumetry (parallel)
+        env:
+          RUN_AUDIT: ${{ needs.changes.outputs.deps == 'true' || github.ref == 'refs/heads/main' }}
+        run: |
+          set -u
+          mkdir -p "$HOME/.cache/unifideck-ci/mypy_cache"
+          LOGDIR=$(mktemp -d)
+          declare -a NAMES=()
+          declare -a PIDS=()
+
+          run_bg() {
+            local name="$1"; shift
+            NAMES+=("$name")
+            "$@" >"$LOGDIR/$name.log" 2>&1 &
+            PIDS+=($!)
+          }
+
+          run_bg ruff ruff check py_modules/ main.py millennium/daemon.py \
+            tests/unit/test_millennium_daemon.py tests/unit/test_millennium_updater.py \
+            --output-format=github
+          run_bg mypy mypy --python-version 3.11 \
+            --cache-dir="$HOME/.cache/unifideck-ci/mypy_cache" \
+            py_modules/unifideck/
+          run_bg import_linter env PYTHONPATH=py_modules lint-imports --config .importlinter
+          run_bg vulture vulture py_modules/unifideck vulture_whitelist.py
+          # --select=C checks both C901 (mccabe) and CCR001 (cognitive complexity) in one AST pass
+          run_bg flake8 flake8 --select=C --max-complexity=15 --max-cognitive-complexity=15 \
+            py_modules/unifideck/ main.py
+          run_bg radon bash -c '
+            violations=$(radon cc -s -n E py_modules/unifideck main.py)
+            if [ -n "$violations" ]; then
+              echo "::error::Function with CC > 30 detected"
+              echo "$violations"
+              exit 1
+            fi
+          '
+          run_bg volumetry bash -c '
+            set -e
+            python3 scripts/volumetry_check.py files
+            python3 scripts/volumetry_check.py functions
+            python3 scripts/volumetry_check.py locals
+            python3 scripts/volumetry_check.py nesting
+            python3 scripts/volumetry_check.py fanout
+          '
+          if [ "$RUN_AUDIT" = "true" ]; then
+            run_bg pip_audit pip-audit --requirement requirements.txt --strict
+          fi
+
+          FAILED=0
+          for i in "${!PIDS[@]}"; do
+            if ! wait "${PIDS[$i]}"; then
+              echo "::error::Python gate '${NAMES[$i]}' failed"
+              cat "$LOGDIR/${NAMES[$i]}.log"
+              FAILED=1
+            else
+              echo "✓ ${NAMES[$i]}"
+            fi
+          done
+          exit "$FAILED"
+
+      - name: Run pytest (strict, zero skips)
+        env:
+          COVERAGE_CORE: sysmon
+          WITH_COV: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          COV_ARGS=()
+          if [ "$WITH_COV" = "true" ]; then
+            COV_ARGS=(--cov=py_modules/unifideck --cov-report=term-missing:skip-covered)
+          fi
+
+          pytest tests/ \
+            -n auto \
+            --dist=worksteal \
+            -W error \
+            -W ignore::ResourceWarning \
+            --junitxml=pytest-report.xml \
+            "${COV_ARGS[@]}" \
+            -q
+
+          python - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          tree = ET.parse("pytest-report.xml")
+          root = tree.getroot()
+          suites = root.findall("testsuite") if root.tag == "testsuites" else [root]
+          skipped = sum(int(s.get("skipped", 0)) for s in suites)
+          total = sum(int(s.get("tests", 0)) for s in suites)
+          print(f"{total} tests, {skipped} skipped")
+          if skipped:
+              print(f"::error::strict mode: {skipped} skipped test(s) — skips are forbidden")
+              sys.exit(1)
+          print("strict mode OK: zero skips")
+          PY
+
+      - name: Upload test report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-report
+          path: pytest-report.xml
+          retention-days: 3
+          if-no-files-found: ignore
+
+  # ── 3. Frontend: parallel lint + tsc + vitest + bundles (~25-30s) ────────
+  frontend:
+    name: Frontend (lint + test + build)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Cache ESLint & TypeScript incremental state
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/unifideck-ci/frontend
+          key: fe-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig.json', '.eslintrc.json') }}-${{ github.sha }}
+          restore-keys: |
+            fe-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig.json', '.eslintrc.json') }}-
+            fe-cache-${{ runner.os }}-
+
+      - name: Install dependencies & generate locales
+        run: |
+          pnpm install --frozen-lockfile --prefer-offline
+          python3 scripts/gen_locale_imports.py
+
+      - name: ESLint, Prettier, TypeScript, Vitest & Rollup builds (parallel)
+        run: |
+          set -u
+          mkdir -p "$HOME/.cache/unifideck-ci/frontend"
+          LOGDIR=$(mktemp -d)
+          declare -a NAMES=()
+          declare -a PIDS=()
+
+          run_bg() {
+            local name="$1"; shift
+            NAMES+=("$name")
+            "$@" >"$LOGDIR/$name.log" 2>&1 &
+            PIDS+=($!)
+          }
+
+          run_bg eslint pnpm exec eslint src/ --ext .ts,.tsx \
+            --cache --cache-location "$HOME/.cache/unifideck-ci/frontend/eslintcache"
+          run_bg prettier pnpm run check:prettier
+          run_bg typecheck pnpm exec tsc --noEmit --incremental \
+            --tsBuildInfoFile "$HOME/.cache/unifideck-ci/frontend/tsbuildinfo"
+          run_bg vitest pnpm test
+          run_bg build_decky pnpm run build
+          run_bg build_millennium pnpm run build:millennium
+
+          FAILED=0
+          for i in "${!PIDS[@]}"; do
+            if ! wait "${PIDS[$i]}"; then
+              echo "::error::Frontend gate '${NAMES[$i]}' failed"
+              cat "$LOGDIR/${NAMES[$i]}.log"
+              FAILED=1
+            else
+              echo "✓ ${NAMES[$i]}"
+            fi
+          done
+
+          if [ "$FAILED" -eq 0 ]; then
+            test -s dist/index.js
+            test -s millennium/dist/plugin.json
+            test -s millennium/dist/backend/main.lua
+            test -s millennium/dist/.millennium/Dist/index.js
+          fi
+          exit "$FAILED"
+
+      # Decky CLI packaging downloads 5 external runtime binaries and zips 3k+
+      # vendored files (~30s). Only run on `main` or manual dispatch (release.yml
+      # packages the production archive on tags).
+      - name: Cache Decky CLI
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        id: decky-cli
+        uses: actions/cache@v4
+        with:
+          path: cli/decky
+          key: decky-cli-linux-x86_64-0.0.8
+
+      - name: Download Decky CLI (on cache miss)
+        if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && steps.decky-cli.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p cli
+          curl -fsSL -o cli/decky https://github.com/SteamDeckHomebrew/cli/releases/download/0.0.8/decky-linux-x86_64
+          chmod +x cli/decky
+
+      - name: Package Decky plugin zip
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        run: |
+          chmod +x cli/decky
+          cli/decky plugin build .
+
+      - name: Upload plugin artifact (manual dispatch only)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Unifideck
+          path: out/Unifideck.zip
+          retention-days: 3
+
+  # ── 4. Rust iroh: ONLY runs when tools/unifideck-iroh/** changed ─────────
+  rust:
+    name: Rust (unifideck-iroh clippy + test)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/unifideck-iroh
+
+      - name: Run cargo clippy & test
+        working-directory: tools/unifideck-iroh
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo test --locked

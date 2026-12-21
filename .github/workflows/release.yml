@@ -1,5 +1,12 @@
 name: Build & Publish Release
 
+# Smart release pipeline:
+#   - Skips Linux/macOS Rust builds and Docker seed builds whenever
+#     tools/unifideck-iroh/ (and deploy/iroh-seed/) haven't changed since the
+#     previous Release-* tag, reusing the verified binaries instead.
+#   - Uses Swatinem/rust-cache@v2 on both Linux and macOS when Rust does build.
+#   - Caches pnpm and Decky CLI.
+
 on:
   push:
     tags:
@@ -10,50 +17,147 @@ on:
         description: "Release tag to build/upload (defaults to Release-<package.json version>)"
         required: false
         default: ""
+      force_rebuild_iroh:
+        description: "Force rebuilding unifideck-iroh Rust binaries & seed image even if unchanged"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   packages: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  detect-changes:
+    name: Detect Rust / seed changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build_iroh: ${{ steps.check.outputs.build_iroh }}
+      build_seed: ${{ steps.check.outputs.build_seed }}
+      prev_tag: ${{ steps.check.outputs.prev_tag }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Check whether iroh or seed image changed since previous release
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE_REBUILD: ${{ inputs.force_rebuild_iroh }}
+          CUR_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if [ "$FORCE_REBUILD" = "true" ]; then
+            echo "build_iroh=true" >> "$GITHUB_OUTPUT"
+            echo "build_seed=true" >> "$GITHUB_OUTPUT"
+            echo "prev_tag=" >> "$GITHUB_OUTPUT"
+            echo "force_rebuild_iroh=true: rebuilding Rust binaries and seed image"
+            exit 0
+          fi
+
+          # Find the most recent published Release-* tag (other than CUR_TAG)
+          # that already has both the packaged zip and darwin binary.
+          PREV_TAG=""
+          for candidate in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 10 --json tagName,isDraft,isPrerelease --jq '.[] | select(.isDraft == false and .isPrerelease == false) | .tagName' | grep '^Release-' || true); do
+            if [ "$candidate" = "$CUR_TAG" ]; then
+              continue
+            fi
+            if ! git rev-parse --verify "refs/tags/${candidate}" >/dev/null 2>&1; then
+              continue
+            fi
+            ASSETS=$(gh release view "$candidate" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | join("\n")' 2>/dev/null || true)
+            if printf '%s\n' "$ASSETS" | grep -q '^unifideck-iroh-darwin-arm64$' \
+               && printf '%s\n' "$ASSETS" | grep -Eq '^unifideck\.prod\.v.*\.zip$'; then
+              PREV_TAG="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$PREV_TAG" ]; then
+            echo "build_iroh=true" >> "$GITHUB_OUTPUT"
+            echo "build_seed=true" >> "$GITHUB_OUTPUT"
+            echo "prev_tag=" >> "$GITHUB_OUTPUT"
+            echo "No reusable previous release found: building Rust binaries and seed image"
+            exit 0
+          fi
+
+          BUILD_IROH=false
+          BUILD_SEED=false
+          if ! git diff --quiet "refs/tags/${PREV_TAG}" HEAD -- tools/unifideck-iroh/; then
+            BUILD_IROH=true
+            BUILD_SEED=true
+          fi
+          if ! git diff --quiet "refs/tags/${PREV_TAG}" HEAD -- deploy/iroh-seed/; then
+            BUILD_SEED=true
+          fi
+
+          echo "build_iroh=$BUILD_IROH" >> "$GITHUB_OUTPUT"
+          echo "build_seed=$BUILD_SEED" >> "$GITHUB_OUTPUT"
+          echo "prev_tag=$PREV_TAG" >> "$GITHUB_OUTPUT"
+          echo "Compared against $PREV_TAG -> build_iroh=$BUILD_IROH build_seed=$BUILD_SEED"
+
   build-iroh-linux:
+    name: Build iroh (Linux x86_64)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.build_iroh == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install musl toolchain
-        run: sudo apt-get update && sudo apt-get install -y musl-tools pkg-config
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools pkg-config
       - name: Setup Rust (stable + x86_64-unknown-linux-musl)
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/unifideck-iroh
+          key: release-linux-musl
       - name: Build static unifideck-iroh (Linux x86_64)
         working-directory: tools/unifideck-iroh
         run: |
-          cargo build --release --target x86_64-unknown-linux-musl
+          cargo build --release --locked --target x86_64-unknown-linux-musl
           strip target/x86_64-unknown-linux-musl/release/unifideck-iroh || true
       - uses: actions/upload-artifact@v4
         with:
           name: unifideck-iroh-linux-x86_64
           path: tools/unifideck-iroh/target/x86_64-unknown-linux-musl/release/unifideck-iroh
+          retention-days: 1
 
   build-iroh-macos:
+    name: Build iroh (macOS arm64)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.build_iroh == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Setup Rust (stable)
         uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/unifideck-iroh
+          key: release-darwin-arm64
       - name: Build native unifideck-iroh (macOS arm64)
         working-directory: tools/unifideck-iroh
-        run: cargo build --release
+        run: cargo build --release --locked
       - uses: actions/upload-artifact@v4
         with:
           name: unifideck-iroh-darwin-arm64
           path: tools/unifideck-iroh/target/release/unifideck-iroh
+          retention-days: 1
 
   build-seed-image:
-    if: startsWith(github.ref, 'refs/tags/Release-')
+    name: Build iroh seed image
+    needs: detect-changes
+    if: startsWith(github.ref, 'refs/tags/Release-') && needs.detect-changes.outputs.build_seed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -77,50 +181,100 @@ jobs:
           cache-to: type=gha,mode=max
 
   package-and-release:
-    needs: [build-iroh-linux, build-iroh-macos]
+    name: Package & publish release
+    needs: [detect-changes, build-iroh-linux, build-iroh-macos]
+    if: >-
+      always() &&
+      needs.detect-changes.result == 'success' &&
+      !contains(fromJSON('["failure","cancelled"]'), needs.build-iroh-linux.result) &&
+      !contains(fromJSON('["failure","cancelled"]'), needs.build-iroh-macos.result)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 9
+
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: pnpm
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - uses: actions/download-artifact@v4
+
+      - name: Download freshly built iroh binaries (Linux)
+        if: needs.detect-changes.outputs.build_iroh == 'true'
+        uses: actions/download-artifact@v4
         with:
           name: unifideck-iroh-linux-x86_64
           path: bin
-      - uses: actions/download-artifact@v4
+
+      - name: Download freshly built iroh binaries (macOS)
+        if: needs.detect-changes.outputs.build_iroh == 'true'
+        uses: actions/download-artifact@v4
         with:
           name: unifideck-iroh-darwin-arm64
           path: release-extra
+
+      - name: Reuse unchanged iroh binaries from previous release
+        if: needs.detect-changes.outputs.build_iroh != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PREV_TAG: ${{ needs.detect-changes.outputs.prev_tag }}
+        run: |
+          mkdir -p bin release-extra prev-release
+          gh release download "$PREV_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'unifideck-iroh-darwin-arm64' \
+            --pattern 'unifideck.prod.v*.zip' \
+            --dir prev-release
+          mv prev-release/unifideck-iroh-darwin-arm64 release-extra/unifideck-iroh-darwin-arm64
+          PREV_ZIP=$(ls prev-release/unifideck.prod.v*.zip | head -n 1)
+          unzip -p "$PREV_ZIP" Unifideck/bin/unifideck-iroh > bin/unifideck-iroh
+          test -s bin/unifideck-iroh
+          test -s release-extra/unifideck-iroh-darwin-arm64
+          rm -rf prev-release
+          echo "Reused iroh binaries from $PREV_TAG"
+
       - name: Mark binaries executable
         run: |
           chmod +x bin/unifideck-iroh
-          mv release-extra/unifideck-iroh release-extra/unifideck-iroh-darwin-arm64
+          if [ -f release-extra/unifideck-iroh ]; then
+            mv release-extra/unifideck-iroh release-extra/unifideck-iroh-darwin-arm64
+          fi
           chmod +x release-extra/unifideck-iroh-darwin-arm64
-      - name: Build frontend & Millennium bundle
+
+      - name: Build frontend & Millennium bundle (parallel)
         run: |
-          pnpm install --frozen-lockfile
+          pnpm install --frozen-lockfile --prefer-offline
           python3 scripts/gen_locale_imports.py
-          pnpm run build
-          pnpm run build:millennium
-      - name: Download Decky CLI
+          pnpm run build &
+          PID_DECKY=$!
+          pnpm run build:millennium &
+          PID_MILL=$!
+          wait "$PID_DECKY"
+          wait "$PID_MILL"
+
+      - name: Cache Decky CLI
+        id: decky-cli
+        uses: actions/cache@v4
+        with:
+          path: cli/decky
+          key: decky-cli-linux-x86_64-0.0.8
+
+      - name: Download Decky CLI (on cache miss)
+        if: steps.decky-cli.outputs.cache-hit != 'true'
         run: |
           mkdir -p cli
           curl -fsSL -o cli/decky https://github.com/SteamDeckHomebrew/cli/releases/download/0.0.8/decky-linux-x86_64
           chmod +x cli/decky
+
       - name: Package Decky + Millennium release archive
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
+          chmod +x cli/decky
           VERSION=$(node -p "require('./package.json').version")
           TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
           if [[ "$TAG" != Release-* ]]; then
@@ -142,6 +296,7 @@ jobs:
           (cd "$STAGE" && zip -q -r "$GITHUB_WORKSPACE/$OUT_ZIP" Unifideck)
           (cd release-extra && sha256sum "unifideck.prod.v${VERSION}.zip" "unifideck-iroh-darwin-arm64" > SHA256SUMS.txt)
           cat release-extra/SHA256SUMS.txt
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/Release-') || inputs.tag != ''
         env:

@@ -12,17 +12,23 @@
  *      its stale in-memory `shortcuts.vdf` back to disk and overwrites every
  *      icon path Unifideck wrote.
  *
- * Calling `SteamClient.Apps.SetShortcutIcon(appId, iconPath)` updates Steam's
- * in-memory shortcut entry immediately — sidebar icons appear live and survive
- * subsequent Steam shutdowns/restarts.
+ * Additionally, `AppOverview.icon_data` is NOT a MobX `@observable` field on
+ * Steam's `AppOverview` class, so already-mounted sidebar `<AssetImage>` (`i7`)
+ * rows never re-render when `RequestIconDataForApp` populates `icon_data`
+ * mid-session. After pushing icons via `SetShortcutIcon` +
+ * `RequestIconDataForApp`, we call `forceUpdate()` on mounted `eAssetType === 4`
+ * `<AssetImage>` fibers whose `app.icon_data` is now populated so sidebar icons
+ * appear live without requiring scroll or restart.
  */
 import { call } from "@decky/api";
 import { rpcRoutes } from "../../api/rpc-routes";
 import { unwrapRpcEnvelope } from "../../api/useRPC";
 import { toUnsignedAppId } from "./appid";
+import { desktopMainWindow } from "./kit";
 
 const NON_STEAM_APP_TYPE = 1073741824;
-const CHUNK_SIZE = 25;
+const CHUNK_SIZE = 15;
+const CHUNK_DELAY_MS = 20;
 
 interface IconSyncOverview {
   appid: number;
@@ -38,6 +44,17 @@ interface IconSyncAppStore {
 interface IconSyncAppsApi {
   SetShortcutIcon?: (appId: number, path: string) => unknown;
   RequestIconDataForApp?: (appId: number) => unknown;
+}
+
+interface AssetImageFiber {
+  return?: AssetImageFiber | null;
+  memoizedProps?: {
+    eAssetType?: number;
+    app?: IconSyncOverview;
+  } | null;
+  stateNode?: {
+    forceUpdate?: () => void;
+  } | null;
 }
 
 export interface ShortcutIconSyncResult {
@@ -60,6 +77,75 @@ function getAppsApi(): IconSyncAppsApi | null {
     (window as unknown as { SteamClient?: { Apps?: IconSyncAppsApi } })
       .SteamClient?.Apps ?? null
   );
+}
+
+function getDesktopDocument(): Document | null {
+  try {
+    const win = desktopMainWindow() as {
+      BrowserWindow?: { document?: Document };
+    } | null;
+    if (win?.BrowserWindow?.document) return win.BrowserWindow.document;
+  } catch {
+    /* ignore in tests or headless contexts */
+  }
+  const coreWin = (
+    window as unknown as {
+      PLUGIN_LIST?: { core?: { mainWindow?: { document?: Document } } };
+    }
+  ).PLUGIN_LIST?.core?.mainWindow;
+  if (coreWin?.document) return coreWin.document;
+  return typeof document !== "undefined" ? document : null;
+}
+
+/**
+ * Trigger `forceUpdate()` on already-mounted Steam `<AssetImage eAssetType={4}>`
+ * sidebar icon components whose non-Steam shortcut now has `icon_data`.
+ */
+export function refreshMountedSidebarIcons(targetAppIds?: Set<number>): number {
+  const doc = getDesktopDocument();
+  if (!doc?.querySelectorAll) return 0;
+  const seen = new Set<object>();
+  let refreshed = 0;
+  const imgs = Array.from(doc.querySelectorAll("img"));
+  for (const img of imgs) {
+    const fiberKey = Object.keys(img).find((k) =>
+      k.startsWith("__reactFiber$"),
+    );
+    if (!fiberKey) continue;
+    let fiber = (img as unknown as Record<string, AssetImageFiber | undefined>)[
+      fiberKey
+    ];
+    for (let depth = 0; fiber && depth < 10; depth += 1) {
+      const props = fiber.memoizedProps;
+      const app = props?.app;
+      const inst = fiber.stateNode;
+      if (
+        props?.eAssetType === 4 &&
+        app &&
+        app.app_type === NON_STEAM_APP_TYPE &&
+        typeof inst?.forceUpdate === "function" &&
+        !seen.has(inst)
+      ) {
+        const uId = toUnsignedAppId(app.appid);
+        if (
+          (!targetAppIds || targetAppIds.has(uId)) &&
+          typeof app.icon_data === "string" &&
+          app.icon_data.length > 0
+        ) {
+          seen.add(inst);
+          try {
+            inst.forceUpdate();
+            refreshed++;
+          } catch {
+            /* ignore unmounted component */
+          }
+        }
+        break;
+      }
+      fiber = fiber.return ?? undefined;
+    }
+  }
+  return refreshed;
 }
 
 /** Reset session tracking (used by unit tests). */
@@ -120,16 +206,21 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
   }
 
   let applied = 0;
+  const targetIds = new Set<number>();
   for (let i = 0; i < pending.length; i += CHUNK_SIZE) {
     const chunk = pending.slice(i, i + CHUNK_SIZE);
     for (const item of chunk) {
       try {
+        // If replacing an icon at the exact same path, clear first so Steam's
+        // C++ SetShortcutIcon does not short-circuit on string equality.
+        if (force && appliedIconByAppId.get(item.unsignedId) === item.path) {
+          await Promise.resolve(appsApi.SetShortcutIcon(item.appId, ""));
+        }
         await Promise.resolve(appsApi.SetShortcutIcon(item.appId, item.path));
-        // Clear any stale cached empty icon_data so Steam's GetIconURLForApp /
-        // RequestIconDataForApp reloads the new PNG instead of staying stuck on "".
         item.ov.icon_data = undefined;
         item.ov.icon_data_format = undefined;
         appliedIconByAppId.set(item.unsignedId, item.path);
+        targetIds.add(item.unsignedId);
         appsApi.RequestIconDataForApp?.(item.appId);
         applied++;
       } catch {
@@ -137,24 +228,31 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
       }
     }
     if (i + CHUNK_SIZE < pending.length) {
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, CHUNK_DELAY_MS));
     }
   }
 
-  if (applied > 0 && typeof appsApi.RequestIconDataForApp === "function") {
-    // Steam's SetShortcutIcon IPC persists asynchronously on C++ worker thread;
-    // follow up briefly for any shortcut whose icon_data is still empty.
+  if (applied > 0) {
+    // Steam's SetShortcutIcon / RequestIconDataForApp IPCs settle asynchronously
+    // on C++ worker threads; re-request any still-empty shortcuts and force
+    // already-mounted sidebar <AssetImage> rows to pick up the new icon_data.
     setTimeout(() => {
-      for (const item of pending) {
-        if (!item.ov.icon_data) {
-          try {
-            appsApi.RequestIconDataForApp?.(item.appId);
-          } catch {
-            /* ignore */
+      if (typeof appsApi.RequestIconDataForApp === "function") {
+        for (const item of pending) {
+          if (!item.ov.icon_data) {
+            try {
+              appsApi.RequestIconDataForApp(item.appId);
+            } catch {
+              /* ignore */
+            }
           }
         }
       }
-    }, 400);
+      refreshMountedSidebarIcons(targetIds);
+    }, 600);
+    setTimeout(() => {
+      refreshMountedSidebarIcons(targetIds);
+    }, 1800);
   }
 
   if (applied > 0 || shortcutCount > 0) {
