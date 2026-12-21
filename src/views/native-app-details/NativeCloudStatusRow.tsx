@@ -129,6 +129,7 @@ const CloudStatusLine: FC<{
   const labelSel = selectorOf(c.CloudStatusLabel);
   const iconSel = selectorOf(c.CloudStatusIcon);
   const appButtonsSel = selectorOf(native.details.AppButtons);
+  const actionButtonSel = selectorOf(native.details.ActionButtonAndStatusPanel);
   const cloudRowSel = selectorOf(c.CloudStatusRow);
   const menuBtnSel = selectorOf(c.MenuButton);
   useRestingColours(
@@ -141,10 +142,11 @@ const CloudStatusLine: FC<{
     if (!el) return;
     return observeFloatingCloudRow(el, {
       appButtonsSel,
+      actionButtonSel,
       cloudRowSel,
       menuBtnSel,
     });
-  }, [el, appButtonsSel, cloudRowSel, menuBtnSel]);
+  }, [el, appButtonsSel, actionButtonSel, cloudRowSel, menuBtnSel]);
   const text = line.token ? steamText(line.token, t(line.key)) : t(line.key);
   const body = (
     <CloudLineBody
