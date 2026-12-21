@@ -77,8 +77,9 @@ class _Artwork:
 
 
 class _Metadata:
-    def __init__(self, incomplete: set[str]) -> None:
+    def __init__(self, incomplete: set[str], *, fix: bool = True) -> None:
         self._incomplete = incomplete
+        self._fix = fix
         self.enriched: list[str] = []
 
     def _has_complete_metadata(self, game: Any) -> bool:
@@ -86,6 +87,8 @@ class _Metadata:
 
     async def enrich(self, game: Any) -> dict[str, Any]:
         self.enriched.append(game.title)
+        if self._fix:
+            self._incomplete.discard(game.title)
         return {}
 
 
@@ -192,9 +195,73 @@ async def test_metadata_and_compat_gaps_are_repaired(_patch_gap_probe):
     report = await svc.run()
 
     assert report.metadata_gaps == 2
+    assert report.metadata_repaired == 2
     assert sorted(metadata.enriched) == ["a", "b"]
     assert report.compat_gaps == 1
     assert compat.repaired == ["c"]
+
+
+@pytest.mark.asyncio
+async def test_metadata_still_incomplete_does_not_count_or_toast(
+    _patch_gap_probe,
+):
+    """Unresolved metadata gaps must not falsely count as repaired or toast."""
+    games = [_Game("unmatchable-1"), _Game("unmatchable-2")]
+    metadata = _Metadata(
+        incomplete={"unmatchable-1", "unmatchable-2"}, fix=False,
+    )
+    bus = _Bus()
+    svc = psr.PostSyncReconcileService(bus, _Sync(games), metadata=metadata)
+
+    report = await svc.run()
+
+    assert report.metadata_gaps == 2
+    assert report.metadata_repaired == 0
+    assert bus.emitted == [], "no actual repairs means no toast"
+
+
+@pytest.mark.asyncio
+async def test_metadata_reconcile_runs_appdetails_and_flushes(
+    _patch_gap_probe,
+):
+    """Non-Steam games missing Stage 2/3 must run appdetails and flush caches."""
+    game = _Game("gog-game", store="gog")
+
+    class _FullMetadata:
+        def __init__(self) -> None:
+            self.stage1: list[str] = []
+            self.stage2: list[tuple[str, int | None]] = []
+            self.flushed = 0
+            self._complete: set[str] = set()
+
+        def _has_complete_metadata(self, g: Any) -> bool:
+            return g.title in self._complete
+
+        async def enrich(self, g: Any) -> dict[str, Any]:
+            self.stage1.append(g.title)
+            return {"steam_appid": 4242}
+
+        async def fetch_appdetails_for_game(
+            self, g: Any, *, hint_steam_id: int | None = None,
+        ) -> None:
+            self.stage2.append((g.title, hint_steam_id))
+            self._complete.add(g.title)
+
+        def _flush_deferred_caches(self) -> None:
+            self.flushed += 1
+
+    meta = _FullMetadata()
+    bus = _Bus()
+    svc = psr.PostSyncReconcileService(bus, _Sync([game]), metadata=meta)
+
+    report = await svc.run()
+
+    assert report.metadata_gaps == 1
+    assert report.metadata_repaired == 1
+    assert meta.stage1 == ["gog-game"]
+    assert meta.stage2 == [("gog-game", 4242)]
+    assert meta.flushed == 1
+    assert len(bus.emitted) == 1
 
 
 @pytest.mark.asyncio
@@ -370,6 +437,7 @@ async def test_reconcile_metadata_contract_matches_real_metadata_service(
     cache = CacheManager(str(tmp_path))
     metadata = MetadataService(bus, cache)  # type: ignore[arg-type]
     metadata.enrich = AsyncMock(return_value={})  # type: ignore[method-assign]
+    metadata.fetch_appdetails_for_game = AsyncMock(return_value=None)  # type: ignore[method-assign]
 
     game = Game(
         store="gog",
@@ -382,4 +450,7 @@ async def test_reconcile_metadata_contract_matches_real_metadata_service(
 
     assert report.ran is True
     assert report.metadata_gaps == 1
+    assert report.metadata_repaired == 0
     assert metadata.enrich.await_count == 1
+    assert metadata.fetch_appdetails_for_game.await_count == 1
+    assert bus.emitted == []
