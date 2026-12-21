@@ -1,29 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { adjustFloatingCloudRowPosition } from "./cloud-row-layout";
 
-interface RectSpec {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
+type Box = readonly [x: number, y: number, width: number, height: number];
 
-function makeRect({ left, top, width, height }: RectSpec): DOMRect {
+function makeRect([x, y, width, height]: Box): DOMRect {
   return {
-    x: left,
-    y: top,
-    left,
-    top,
+    x,
+    y,
+    left: x,
+    top: y,
     width,
     height,
-    right: left + width,
-    bottom: top + height,
+    right: x + width,
+    bottom: y + height,
     toJSON: () => ({}),
   } as DOMRect;
 }
 
+function makeComputed(position: string, rightEdge: string): Record<string, string> {
+  const styles: Record<string, string> = { position };
+  styles["right"] = rightEdge;
+  return styles;
+}
+
 function makeNode(
-  rect: RectSpec,
+  box: Box,
   styleProps: Record<string, string> = {},
   childrenMap: Record<string, unknown[]> = {},
 ) {
@@ -38,7 +39,7 @@ function makeNode(
         inline.delete(name);
       },
     },
-    getBoundingClientRect: () => makeRect(rect),
+    getBoundingClientRect: () => makeRect(box),
     querySelector: (sel: string) => childrenMap[sel]?.[0] ?? null,
     querySelectorAll: (sel: string) => childrenMap[sel] ?? [],
     _computed: styleProps,
@@ -66,20 +67,17 @@ describe("adjustFloatingCloudRowPosition", () => {
     // Exact geometry measured live from SteamOS Game Mode + Clean Gameview:
     // AppButtons spans 1282..1456 (Controller 1292..1340, Gear 1350..1398, Uninstall 1408..1456).
     // Clean Gameview places CloudStatusRow at right:152px → x=1310..1358, overlapping Controller.
-    const controller = makeNode({ left: 1292, top: 739, width: 48, height: 48 });
-    const gear = makeNode({ left: 1350, top: 739, width: 48, height: 48 });
-    const uninstall = makeNode({ left: 1408, top: 739, width: 48, height: 48 });
+    const controller = makeNode([1292, 739, 48, 48]);
+    const gear = makeNode([1350, 739, 48, 48]);
+    const uninstall = makeNode([1408, 739, 48, 48]);
     const appBtns = makeNode(
-      { left: 1282, top: 739, width: 174, height: 48 },
+      [1282, 739, 174, 48],
       {},
       { ".MenuButton": [controller, gear, uninstall] },
     );
-    const cloud = makeNode(
-      { left: 1310, top: 739, width: 48, height: 48 },
-      { position: "absolute", right: "152px" },
-    );
+    const cloud = makeNode([1310, 739, 48, 48], makeComputed("absolute", "152px"));
     const parent = makeNode(
-      { left: 0, top: 723, width: 1498, height: 883 },
+      [0, 723, 1498, 883],
       {},
       { ".AppButtons": [appBtns], ".CloudStatusRow": [cloud] },
     );
@@ -95,18 +93,11 @@ describe("adjustFloatingCloudRowPosition", () => {
   });
 
   it("preserves a 10px gap even when Controller has no wrapper left margin", () => {
-    const controller = makeNode({ left: 1292, top: 739, width: 48, height: 48 });
-    const appBtns = makeNode(
-      { left: 1292, top: 739, width: 164, height: 48 },
-      {},
-      { ".MenuButton": [controller] },
-    );
-    const cloud = makeNode(
-      { left: 1310, top: 739, width: 48, height: 48 },
-      { position: "absolute", right: "152px" },
-    );
+    const controller = makeNode([1292, 739, 48, 48]);
+    const appBtns = makeNode([1292, 739, 164, 48], {}, { ".MenuButton": [controller] });
+    const cloud = makeNode([1310, 739, 48, 48], makeComputed("absolute", "152px"));
     const parent = makeNode(
-      { left: 0, top: 723, width: 1498, height: 883 },
+      [0, 723, 1498, 883],
       {},
       { ".AppButtons": [appBtns], ".CloudStatusRow": [cloud] },
     );
@@ -121,13 +112,10 @@ describe("adjustFloatingCloudRowPosition", () => {
   });
 
   it("does nothing for normal-flow rows in vanilla Steam", () => {
-    const appBtns = makeNode({ left: 1282, top: 739, width: 174, height: 48 });
-    const cloud = makeNode(
-      { left: 0, top: 800, width: 1498, height: 28 },
-      { position: "static", right: "auto" },
-    );
+    const appBtns = makeNode([1282, 739, 174, 48]);
+    const cloud = makeNode([0, 800, 1498, 28], makeComputed("static", "auto"));
     const parent = makeNode(
-      { left: 0, top: 723, width: 1498, height: 883 },
+      [0, 723, 1498, 883],
       {},
       { ".AppButtons": [appBtns], ".CloudStatusRow": [cloud] },
     );
@@ -139,14 +127,11 @@ describe("adjustFloatingCloudRowPosition", () => {
   });
 
   it("clears a preceding floating Steam CloudStatusRow on native Steam games", () => {
-    const appBtns = makeNode({ left: 1340, top: 739, width: 116, height: 48 });
-    const steamCloud = makeNode({ left: 1292, top: 739, width: 48, height: 48 });
-    const p2pCloud = makeNode(
-      { left: 1310, top: 739, width: 48, height: 48 },
-      { position: "absolute", right: "152px" },
-    );
+    const appBtns = makeNode([1340, 739, 116, 48]);
+    const steamCloud = makeNode([1292, 739, 48, 48]);
+    const p2pCloud = makeNode([1310, 739, 48, 48], makeComputed("absolute", "152px"));
     const parent = makeNode(
-      { left: 0, top: 723, width: 1498, height: 883 },
+      [0, 723, 1498, 883],
       {},
       { ".AppButtons": [appBtns], ".CloudStatusRow": [steamCloud, p2pCloud] },
     );
@@ -162,13 +147,10 @@ describe("adjustFloatingCloudRowPosition", () => {
   });
 
   it("does not shift when the floating cloud icon is already clear of AppButtons", () => {
-    const appBtns = makeNode({ left: 1340, top: 739, width: 116, height: 48 });
-    const cloud = makeNode(
-      { left: 1200, top: 739, width: 48, height: 48 },
-      { position: "absolute", right: "250px" },
-    );
+    const appBtns = makeNode([1340, 739, 116, 48]);
+    const cloud = makeNode([1200, 739, 48, 48], makeComputed("absolute", "250px"));
     const parent = makeNode(
-      { left: 0, top: 723, width: 1498, height: 883 },
+      [0, 723, 1498, 883],
       {},
       { ".AppButtons": [appBtns], ".CloudStatusRow": [cloud] },
     );
