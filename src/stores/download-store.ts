@@ -209,11 +209,15 @@ export interface DownloadSnapshot {
 
 type Listener = () => void;
 
+const INITIAL_FETCH_RETRY_DELAYS_MS = [1500, 3000, 6000] as const;
+
 class DownloadStoreImpl {
   private _snapshot: DownloadSnapshot = { queue: null, loading: true };
   private _listeners = new Set<Listener>();
   private _unsubs: (() => void)[] = [];
   private _wrapperLaunched = new Set<string>();
+  private _retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private _retryAttempt = 0;
 
   /** Start subscriptions and initial fetch. */
   start(): void {
@@ -341,6 +345,8 @@ class DownloadStoreImpl {
 
   /** Stop all subscriptions. */
   stop(): void {
+    this._clearRetryTimer();
+    this._retryAttempt = 0;
     for (const unsub of this._unsubs) unsub();
     this._unsubs = [];
   }
@@ -361,6 +367,23 @@ class DownloadStoreImpl {
 
   // ── Internals ─────────────────────────────────────────
 
+  private _clearRetryTimer(): void {
+    if (this._retryTimer !== null) {
+      clearTimeout(this._retryTimer);
+      this._retryTimer = null;
+    }
+  }
+
+  private _scheduleRetry(): void {
+    if (this._retryTimer !== null) return;
+    if (this._retryAttempt >= INITIAL_FETCH_RETRY_DELAYS_MS.length) return;
+    const delay = INITIAL_FETCH_RETRY_DELAYS_MS[this._retryAttempt++];
+    this._retryTimer = setTimeout(() => {
+      this._retryTimer = null;
+      void this._fetchQueue();
+    }, delay);
+  }
+
   private async _fetchQueue(): Promise<void> {
     try {
       const raw = await call<[], unknown>(rpcRoutes.getDownloadQueue);
@@ -368,11 +391,14 @@ class DownloadStoreImpl {
         route: rpcRoutes.getDownloadQueue,
         throwing: false,
       });
+      this._clearRetryTimer();
+      this._retryAttempt = 0;
       this._setSnapshot({ queue: adaptQueue(data), loading: false });
     } catch (e) {
       console.warn("[DownloadStore] fetch failed:", e);
       // Keep any queue already shown; only say "failed" when there is none.
       this._setSnapshot((prev) => ({ ...prev, loading: false, error: true }));
+      this._scheduleRetry();
     }
   }
 

@@ -34,6 +34,7 @@ from .installed_game import build_installed_game
 from .models import MAX_FINISHED_HISTORY, DownloadItem, classify_download_error
 from .progress_apply import apply_progress
 from .queue_control import _QueueControlMixin
+from .recovery import cleanup_cancelled_store_partials, maybe_checkpoint_queue
 from .space_reserve import SpaceReserver
 from .worker_helpers import (
     announce_install_ready,
@@ -438,11 +439,12 @@ class _WorkerMixin(_WarmupMixin, _QueueControlMixin):
         await self._bus.emit(Events.DOWNLOAD_STARTED, item=item.to_dict())
 
     async def _mark_cancelled(self, item: DownloadItem, key: str) -> None:
-        """Mark the item cancelled and emit DOWNLOAD_CANCELLED."""
+        """Mark the item cancelled, clean store partials, and emit DOWNLOAD_CANCELLED."""
         from unifideck.core.types.events import Events
 
         item.status = "cancelled"
         item.end_time = time.time()
+        await cleanup_cancelled_store_partials(self._registry, item.store, item.game_id)
         logger.info("[DownloadWorker] cancelled install for %s", key)
         if self._bus:
             await self._bus.emit(Events.DOWNLOAD_CANCELLED, item=item.to_dict())
@@ -506,19 +508,15 @@ class _WorkerMixin(_WarmupMixin, _QueueControlMixin):
             save_history = getattr(self, "_save_history", None)
             if callable(save_history):
                 track_task(asyncio.create_task(save_history()))
+            save_queue = getattr(self, "_save_queue", None)
+            if callable(save_queue):
+                track_task(asyncio.create_task(save_queue()))
 
     async def _update_progress(self, item: DownloadItem, progress: Any) -> None:
-        """Progress callback invoked from the store's ``install_game``.
-
-        ``progress_apply`` merges the report (a bare percentage or a dict)
-        into the item and re-bases it after a resume; ``disk_progress``
-        samples the install directory for Steam's "Installing files" bar and
-        disk rate. The merged item is emitted as ``item=``: the same shape as
-        every other ``DOWNLOAD_*`` event and what ``get_download_queue``
-        returns, so the UI applies it by row id.
-        """
+        """Progress callback invoked from the store's ``install_game``."""
         apply_progress(item, progress)
         await self._disk_sampler().sample(item)
+        maybe_checkpoint_queue(self)
         if self._bus:
             from unifideck.core.types.events import Events
 

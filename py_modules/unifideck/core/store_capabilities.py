@@ -79,12 +79,15 @@ EXE_OVERRIDE_STORES = EXE_OVERRIDE_DIRECT_STORES | {"epic"}
 SUBSCRIPTION_LIBRARY_STORES = frozenset({"microsoft"})
 
 #: Stores whose install can be paused: the download is killed and re-run
-#: later, and the store CLI picks up from the data already on disk (legendary
+#: later, and the store picks up from the data already on disk (legendary
 #: ``.resume``, gogdl ``.gogdl-resume``, maxima ``.maxima-files``, Xodus's
-#: journal; nile skips files that verify). itch and GameVault are absent:
-#: their cancel path deletes the partial data, so a "pause" would restart
-#: from zero. Vendor-client stores are absent: the client owns the download.
-PAUSABLE_STORES = frozenset({"epic", "gog", "amazon", "ea", "microsoft"})
+#: journal, nile skips verified files, DLsite/JAST USA HTTP Range ``.part``
+#: + completed-part reuse). itch and GameVault are absent: their cancel path
+#: deletes partial data. Vendor-client stores are absent: the client owns
+#: the download.
+PAUSABLE_STORES = frozenset({
+    "epic", "gog", "amazon", "ea", "microsoft", "dlsite", "jastusa",
+})
 
 #: Stores whose CLI, after a resume, reports progress over the REMAINING work
 #: only (legendary's percentage, gogdl's written/total). The download worker

@@ -37,10 +37,10 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from unifideck.core.store_capabilities import RESUME_REPORTS_REMAINING_STORES
 from unifideck.core.types import Result
 
 from .persistence import _atomic_json_write
+from .recovery import prepare_item_for_requeue
 
 if TYPE_CHECKING:
     from unifideck.event_bus.event_bus import EventBus
@@ -146,14 +146,7 @@ class _QueueControlMixin:
         item cancelled. Progress is kept: the row shows how far it got.
         """
         target = self._control_state()["pausing"].pop(key, STATUS_PAUSED)
-        item.status = target
-        item.speed_mbps = 0.0
-        item.disk_mbps = 0.0
-        if item.store in RESUME_REPORTS_REMAINING_STORES:
-            # The CLI will report over the remaining work only; remember
-            # where this run stood so ``progress_apply`` can re-base it.
-            item.resume_base_percent = item.progress
-            item.resume_base_bytes = item.downloaded_bytes
+        prepare_item_for_requeue(item, target_status=target)
         async with self._lock:
             self._running.pop(key, None)
             if all(_key(q) != key for q in self._queue):

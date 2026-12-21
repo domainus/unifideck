@@ -21,6 +21,13 @@ from unifideck.launcher.wrapper_stores import uses_manual_download_phase
 
 from .models import MAX_FINISHED_HISTORY, DownloadItem
 from .persistence import load_queue, save_queue
+from .recovery import (
+    TERMINAL_STATUSES,
+    cleanup_cancelled_store_partials,
+    persistable_items,
+    recover_persisted_queue,
+    requeue_running_for_shutdown,
+)
 from .validators import validate_path
 from .warmup_runner import PrefixWarmupRunner
 from .worker import _WorkerMixin
@@ -41,7 +48,7 @@ _CANCEL_SETTLE_S = 3.0
 # in ``_running`` while wearing one of these — the worker publishes the terminal
 # event before its ``finally`` pops the entry — so the read boundary filters on
 # status rather than trusting the dict membership.
-_TERMINAL_STATUSES = frozenset({"complete", "failed", "cancelled"})
+_TERMINAL_STATUSES = TERMINAL_STATUSES
 
 
 def _newest_per_id(items: list[DownloadItem]) -> list[DownloadItem]:
@@ -141,11 +148,11 @@ class DownloadService(_WorkerMixin):
         logger.info("[DownloadService] worker task started, %d items in queue", len(self._queue))
 
     async def stop(self) -> None:
-        """Stop the worker loop — does NOT cancel running downloads.
+        """Stop the worker loop and preserve in-flight downloads for resume.
 
-        Cancels the worker task so new items won't dispatch;
-        in-flight installs complete or fail on their own. Queue
-        is persisted one last time to capture the final state.
+        Cancels the worker loop first so no new items start, then gracefully
+        pauses active non-warming downloads back to the head of the queue so
+        store CLIs / HTTP downloads flush resume state before persisting.
         """
         if self._task is not None:
             self._task.cancel()
@@ -153,6 +160,13 @@ class DownloadService(_WorkerMixin):
                 await self._task
             self._task = None
             logger.info("[DownloadService] worker task stopped")
+
+        requeued = await requeue_running_for_shutdown(self)
+        if requeued:
+            logger.info(
+                "[DownloadService] re-queued %d active download(s) for resume on next start",
+                requeued,
+            )
 
         await self._save_queue()
         await self._save_history()
@@ -336,6 +350,7 @@ class DownloadService(_WorkerMixin):
                 item = orphan
                 origin = "cleared orphaned row (no live task)"
         item.status = "cancelled"
+        await cleanup_cancelled_store_partials(self._registry, store, game_id)
         await self._save_queue()
         if self._bus:
             from unifideck.core.types.events import Events
@@ -438,19 +453,25 @@ class DownloadService(_WorkerMixin):
         self._prefix_warmup = callback
 
     async def _load_queue(self) -> None:
-        """Replace in-memory queue with the persisted file."""
+        """Replace in-memory queue with the persisted file, recovering interrupted runs."""
         try:
-            self._queue = await load_queue(self._queue_file)
+            raw_items = await load_queue(self._queue_file)
+            self._queue, interrupted = recover_persisted_queue(raw_items)
+            if interrupted:
+                logger.info(
+                    "[DownloadService] recovered %d interrupted download(s) for resume",
+                    interrupted,
+                )
+                await self._save_queue()
         except Exception as e:
             logger.warning("[DownloadService] failed to load queue, starting fresh: %s", e)
             self._queue = []
 
     async def _save_queue(self) -> None:
-        """Flush in-memory queue to disk."""
+        """Flush active non-warming + pending queue items to disk."""
         try:
-            # Note: We only persist pending items, not running ones, because
-            # a restart interrupts running installs anyway.
-            await save_queue(self._queue_file, self._queue)
+            items = persistable_items(self._running, self._queue, self._warming)
+            await save_queue(self._queue_file, items)
         except Exception as e:
             logger.warning("[DownloadService] failed to save queue: %s", e)
 
