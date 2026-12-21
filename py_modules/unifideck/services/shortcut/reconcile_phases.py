@@ -68,15 +68,15 @@ class _ReconcilePhasesMixin:
         store, which swept stores that raised, timed out or were never
         fetched, deleting every shortcut they owned (§3.5 B).
         """
-        await self._load_shortcuts()
+        await self._load_shortcuts(reload=True)
         await self._load_games_map()
+        if getattr(self, "_shortcuts_unreadable", False):
+            logger.warning("[ShortcutService] skipping reconcile — shortcuts.vdf unreadable")
+            return {"added": 0, "removed": 0, "kept": 0, "reclaimed": 0}
         await self._reset_lastplaytime_once()
 
         from .registry import load_registry, save_registry
 
-        # Explicit path: ``registry``'s default is expanded at import
-        # time, so omitting it reads and writes a fixed location
-        # regardless of how this service was configured.
         registry_path = self._registry_path
         registry = load_registry(registry_path)
         prev_shortcuts = copy.deepcopy(self._shortcuts)
@@ -106,13 +106,8 @@ class _ReconcilePhasesMixin:
         launcher = getattr(self, "_launcher_path", "") or ""
         valid_keys = {f"{g.store}:{g.store_game_id}" for g in games}
         valid_app_ids = self._compute_valid_app_ids(games, launcher)
-        # Default to stores-with-games. This comment used to end "a caller
-        # (the post-sync reconcile) can widen this to every registered store
-        # so stale shortcuts for a logged-out / empty store also get swept" —
-        # which is precisely the widening that made a sync delete every
-        # shortcut of any store that failed to answer (§3.5 finding B). The
-        # narrow default is the safe one and the parameter is now a
-        # ``SweepableStores``, which only ``_sweepable_stores`` can build.
+        # Narrow default: only stores returning games; post-sync callers pass
+        # ``SweepableStores`` from ``_sweepable_stores`` (§3.5 finding B).
         if valid_stores is None:
             valid_stores = SweepableStores(frozenset(g.store for g in games))
         removed = self._reconcile_phase_prune_map(valid_keys, valid_stores)
@@ -270,11 +265,16 @@ class _ReconcilePhasesMixin:
         the caller's tally. Side effects: updates ``self._games_map``,
         ``shortcuts_dict``, ``registry``.
         """
-        from .registry import register
+        from .registry import get_registered_appid, register
         from .user_title import get_registered_title
 
         key = f"{game.store}:{game.store_game_id}"
-        app_id = game.app_id or generate_app_id(launcher, key)
+        registered_id = get_registered_appid(registry, key)
+        app_id = (
+            registered_id
+            if registered_id is not None
+            else (game.app_id or generate_app_id(launcher, key))
+        )
         self._update_games_map_row(game, key, app_id)
 
         if self._try_reclaim_orphan(

@@ -308,17 +308,35 @@ class UIRPCMixin:
         ok, reason = await validate_api_key(api_key, config=self.config)
         return {"success": ok, "valid": ok, "error": reason or None}
 
-    async def get_shortcut_icons(self) -> dict[str, str]:
-        """Return ``{unsigned_app_id: resolved_icon_path}`` for local PNG/JPG grid icons.
+    async def get_shortcut_icons(self) -> dict[str, Any]:
+        """Return local PNG/JPG grid icons plus on-disk managed shortcut AppIDs.
 
-        Used by the frontend to push shortcut icons into Steam's live in-memory
-        table via ``SteamClient.Apps.SetShortcutIcon`` so sidebar icons render
-        immediately and survive Steam shutdown without being overwritten.
+        The frontend pushes icons into Steam's live in-memory shortcut table via
+        ``SteamClient.Apps.SetShortcutIcon``. Including ``vdf_appids`` lets the
+        frontend detect when ``shortcuts.vdf`` on disk holds newly added
+        shortcuts that Steam has not loaded yet — calling ``SetShortcutIcon`` in
+        that window makes Steam flush its stale in-memory table back to disk and
+        clobber the new shortcuts before restart.
         """
         grid_dir = self._resolve_grid_dir()
         if not grid_dir:
-            return {}
-        return await asyncio.to_thread(_scan_grid_icons, grid_dir)
+            return {"icons": {}, "vdf_appids": [], "vdf_unreadable": False}
+        shortcuts_path, launcher_path = self._resolve_shortcuts_meta()
+        return await asyncio.to_thread(
+            _collect_shortcut_icon_payload, grid_dir, shortcuts_path, launcher_path,
+        )
+
+    def _resolve_shortcuts_meta(self) -> tuple[str, str]:
+        """Return ``(shortcuts_path, launcher_path)`` from ShortcutService."""
+        services = getattr(self, "services", None)
+        shortcuts = getattr(services, "shortcut", None) or getattr(
+            services, "shortcuts", None,
+        )
+        if shortcuts is None:
+            return "", ""
+        sc_path = str(getattr(shortcuts, "_shortcuts_path", "") or "")
+        launcher = str(getattr(shortcuts, "_launcher_path", "") or "")
+        return sc_path, launcher
 
     def _resolve_grid_dir(self) -> str:
         """Resolve the active Steam user's ``config/grid`` directory."""
@@ -327,9 +345,53 @@ class UIRPCMixin:
         grid_dir = getattr(artwork, "grid_dir", "") if artwork is not None else ""
         if grid_dir:
             return str(grid_dir)
-        shortcuts = getattr(services, "shortcuts", None)
+        shortcuts = getattr(services, "shortcut", None) or getattr(
+            services, "shortcuts", None,
+        )
         sc_path = getattr(shortcuts, "_shortcuts_path", "") if shortcuts is not None else ""
         return str(Path(sc_path).parent / "grid") if sc_path else ""
+
+
+def _collect_shortcut_icon_payload(
+    grid_dir: str, shortcuts_path: str, launcher_path: str,
+) -> dict[str, Any]:
+    """Build the ``get_shortcut_icons`` response payload off the event loop."""
+    icons = _scan_grid_icons(grid_dir)
+    vdf_appids, vdf_unreadable = _scan_managed_vdf_appids(
+        shortcuts_path, launcher_path,
+    )
+    return {
+        "icons": icons,
+        "vdf_appids": vdf_appids,
+        "vdf_unreadable": vdf_unreadable,
+    }
+
+
+def _scan_managed_vdf_appids(
+    shortcuts_path: str, launcher_path: str,
+) -> tuple[list[str], bool]:
+    """Return ``(unsigned_appid_strings, unreadable)`` for our entries in ``shortcuts.vdf``."""
+    if not shortcuts_path:
+        return [], False
+    from unifideck.services.shortcut.vdf_read import (
+        VdfStatus,
+        entries_of,
+        read_vdf_sync,
+    )
+    from unifideck.services.shortcut.write_guard import is_ours
+
+    result = read_vdf_sync(shortcuts_path)
+    if result.status is VdfStatus.UNREADABLE:
+        return [], True
+    appids: list[str] = []
+    for entry in entries_of(result.data).values():
+        if not isinstance(entry, dict) or not is_ours(entry, launcher_path):
+            continue
+        aid = entry.get("appid")
+        if isinstance(aid, int):
+            unsigned = (aid & 0xFFFFFFFF) | 0x80000000
+            appids.append(str(unsigned))
+    return appids, False
 
 
 def _scan_grid_icons(grid_dir: str) -> dict[str, str]:

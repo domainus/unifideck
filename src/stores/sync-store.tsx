@@ -25,7 +25,11 @@ import { EventBusClient } from "../api/event-bus-client";
 import { setSyncCooldownMs } from "../hooks/useSyncCooldown";
 import type { SyncProgress } from "../types/syncProgress";
 import { SteamRestartModal } from "../components/modals/SteamRestartModal";
-import { syncShortcutIcons } from "../lib/steam-bridge/shortcut-icon-sync";
+import {
+  isShortcutsPendingRestart,
+  markShortcutsPendingRestart,
+  syncShortcutIcons,
+} from "../lib/steam-bridge/shortcut-icon-sync";
 import { showToast } from "../services/show-toast";
 import { headerText, toastText } from "../services/toast-text";
 
@@ -191,9 +195,15 @@ class SyncStoreImpl {
           );
           if (saved > 0) {
             this._pendingRestart = true;
-            this._iconSyncPromise = syncShortcutIcons({ force: true }).catch(
-              () => undefined,
-            );
+            // Only push live SetShortcutIcon updates when shortcuts.vdf has no
+            // pending additions/removals — calling SetShortcutIcon while Steam
+            // holds a stale shortcut list flushes Steam's old in-memory list
+            // back to disk and wipes out newly synced games before restart.
+            if (!isShortcutsPendingRestart()) {
+              this._iconSyncPromise = syncShortcutIcons({ force: true }).catch(
+                () => undefined,
+              );
+            }
           }
         }
         this._pendingPhases.delete(phase);
@@ -288,6 +298,7 @@ class SyncStoreImpl {
         // Steam needs to re-read.
         if (added > 0 || removed > 0) {
           this._pendingRestart = true;
+          markShortcutsPendingRestart();
         }
       }),
     );

@@ -180,6 +180,7 @@ class _SyncFinalizeMixin:
                 self._generation.record_chain_complete(
                     frozenset(self._all_games.keys()),
                     sum(len(g) for g in self._all_games.values()),
+                    _library_fingerprint(self._all_games),
                 )
         elif end.outcome == "error":
             self._progress.mark_error(end.reason)
@@ -205,7 +206,9 @@ class _SyncFinalizeMixin:
         if run.fetch_force or run.art_replace:
             return False
         stores = frozenset(libraries.keys())
-        redundant = self._generation.chain_is_redundant(stores, total_games)
+        redundant = self._generation.chain_is_redundant(
+            stores, total_games, _library_fingerprint(libraries),
+        )
         if redundant:
             logger.info(
                 "[SyncService] post-sync chain skipped — %d games across "
@@ -295,3 +298,17 @@ def _complete_payload(
         "replace_art_stores": sorted(run.art_replace),
         "force_stores": sorted(run.fetch_force),
     }
+
+
+def _library_fingerprint(
+    libraries: dict[str, list[Game]],
+) -> frozenset[str] | None:
+    """Set of ``store:store_game_id`` keys across *libraries*, or ``None`` for stub rows."""
+    keys: set[str] = set()
+    for store, games in libraries.items():
+        for game in games:
+            game_id = getattr(game, "store_game_id", None)
+            if not isinstance(game_id, str) or not game_id:
+                return None
+            keys.add(f"{store}:{game_id}")
+    return frozenset(keys)

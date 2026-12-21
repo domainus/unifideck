@@ -11,6 +11,8 @@ vi.mock("@decky/api", () => ({ call: vi.fn() }));
 
 import { call } from "@decky/api";
 import {
+  isShortcutsPendingRestart,
+  markShortcutsPendingRestart,
   refreshMountedSidebarIcons,
   resetShortcutIconSyncState,
   syncShortcutIcons,
@@ -139,5 +141,76 @@ describe("syncShortcutIcons", () => {
     const refreshed = refreshMountedSidebarIcons(new Set([3986465771]));
     expect(refreshed).toBe(1);
     expect(forceUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips SetShortcutIcon when shortcuts.vdf has newly added shortcuts not yet in Steam", async () => {
+    const setIcon = vi.fn();
+    (window as unknown as Record<string, unknown>).SteamClient = {
+      Apps: { SetShortcutIcon: setIcon },
+    };
+    (window as unknown as Record<string, unknown>).appStore = {
+      m_mapApps: new Map([[4048050587, { appid: 4048050587, app_type: NON_STEAM, icon_data: "" }]]),
+    };
+    callMock.mockResolvedValue({
+      success: true,
+      error: null,
+      data: {
+        icons: {
+          "4048050587": "/grid/4048050587_icon.png",
+          "3888281502": "/grid/3888281502_icon.png",
+        },
+        // 3888281502 (INNVENTURE) is on disk but not yet loaded into Steam.
+        vdf_appids: ["4048050587", "3888281502"],
+        vdf_unreadable: false,
+      },
+    });
+
+    const res = await syncShortcutIcons({ force: true });
+
+    expect(res).toEqual({ applied: 0, attempted: 0, supported: true });
+    expect(setIcon).not.toHaveBeenCalled();
+    expect(isShortcutsPendingRestart()).toBe(true);
+  });
+
+  it("skips SetShortcutIcon once markShortcutsPendingRestart is latched", async () => {
+    const setIcon = vi.fn();
+    (window as unknown as Record<string, unknown>).SteamClient = {
+      Apps: { SetShortcutIcon: setIcon },
+    };
+    (window as unknown as Record<string, unknown>).appStore = {
+      m_mapApps: new Map([[4048050587, { appid: 4048050587, app_type: NON_STEAM, icon_data: "" }]]),
+    };
+
+    markShortcutsPendingRestart();
+    const res = await syncShortcutIcons({ force: true });
+
+    expect(res).toEqual({ applied: 0, attempted: 0, supported: true });
+    expect(setIcon).not.toHaveBeenCalled();
+    expect(callMock).not.toHaveBeenCalled();
+  });
+
+  it("applies icons normally when all vdf_appids are already loaded in Steam", async () => {
+    const setIcon = vi.fn();
+    (window as unknown as Record<string, unknown>).SteamClient = {
+      Apps: { SetShortcutIcon: setIcon },
+    };
+    (window as unknown as Record<string, unknown>).appStore = {
+      m_mapApps: new Map([[4048050587, { appid: 4048050587, app_type: NON_STEAM, icon_data: "" }]]),
+    };
+    callMock.mockResolvedValue({
+      success: true,
+      error: null,
+      data: {
+        icons: { "4048050587": "/grid/4048050587_icon.png" },
+        vdf_appids: ["4048050587"],
+        vdf_unreadable: false,
+      },
+    });
+
+    const res = await syncShortcutIcons({ force: false });
+
+    expect(res).toEqual({ applied: 1, attempted: 1, supported: true });
+    expect(setIcon).toHaveBeenCalledTimes(1);
+    expect(isShortcutsPendingRestart()).toBe(false);
   });
 });
