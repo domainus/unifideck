@@ -203,6 +203,10 @@ jobs:
           node-version: "22"
           cache: pnpm
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Download freshly built iroh binaries (Linux)
         if: needs.detect-changes.outputs.build_iroh == 'true'
         uses: actions/download-artifact@v4
@@ -262,6 +266,48 @@ jobs:
         with:
           path: cli/decky
           key: decky-cli-linux-x86_64-0.0.8
+
+      - name: Cache vendored Python wheels
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/unifideck-pip-vendor
+          key: pip-vendor-linux-x86_64-3.11-3.14-${{ hashFiles('requirements.txt') }}
+          restore-keys: |
+            pip-vendor-linux-x86_64-3.11-3.14-
+
+      - name: Vendor Linux Python runtime deps into py_modules/ (Decky 3.11 + 3.14)
+        run: |
+          mkdir -p "$HOME/.cache/unifideck-pip-vendor"
+          python3 -m pip install \
+            --quiet \
+            --target py_modules \
+            --platform manylinux2014_x86_64 \
+            --python-version 3.11 \
+            --only-binary ":all:" \
+            --cache-dir "$HOME/.cache/unifideck-pip-vendor" \
+            -r requirements.txt
+          python3 -I scripts/vendor_backend_abis.py py_modules \
+            --primary 3.11 --extra 3.14 \
+            --platform manylinux2014_x86_64 \
+            --cache-dir "$HOME/.cache/unifideck-pip-vendor" \
+            --pip-python python3
+          CFFI_VER=$(sed -nE 's/^__version__ *= *"([^"]+)".*/\1/p' py_modules/cffi/__init__.py | head -1)
+          for ver in 3.12 3.13 3.14; do
+            TMP_CFFI=$(mktemp -d)
+            python3 -m pip install --quiet --no-deps \
+              --target "$TMP_CFFI" \
+              --platform manylinux2014_x86_64 \
+              --python-version "$ver" \
+              --only-binary ":all:" \
+              --cache-dir "$HOME/.cache/unifideck-pip-vendor" \
+              "cffi==$CFFI_VER" || true
+            cp "$TMP_CFFI"/_cffi_backend.*.so py_modules/ 2>/dev/null || true
+            rm -rf "$TMP_CFFI"
+          done
+          test -d py_modules/cryptography
+          test -d py_modules/aiohttp
+          test -d py_modules/jsonschema
+          ls py_modules/_cffi_backend.cpython-314-*.so
 
       - name: Download Decky CLI (on cache miss)
         if: steps.decky-cli.outputs.cache-hit != 'true'
