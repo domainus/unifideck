@@ -87,6 +87,8 @@ def save_frontend_owned_titles(raw_titles: list[str]) -> int:
 
 _FRONTEND_TITLES_CACHE: tuple[tuple[str, int, int], frozenset[str]] | None = None
 _FRONTEND_GAMES_CACHE: tuple[tuple[str, int, int], dict[str, OwnedApp]] | None = None
+_INSTALLED_IDS_CACHE: tuple[tuple[str, int, int], frozenset[int]] | None = None
+_MANIFEST_ENTRY_CACHE: dict[str, tuple[int, int, tuple[str, OwnedApp] | None]] = {}
 
 
 def load_frontend_owned_titles() -> frozenset[str]:
@@ -256,11 +258,74 @@ def get_owned_titles(
     )
     _cache = (fingerprint, titles)
     return titles
+def get_installed_app_ids_fast(
+    config: ConfigManager | None = None,
+) -> frozenset[int] | None:
+    """Return installed Steam AppIDs from ``libraryfolders.vdf`` in O(1) file reads.
+
+    Reading one ~13 KB ``libraryfolders.vdf`` (~1–2 ms, cached by mtime/size)
+    avoids opening hundreds of ``appmanifest_*.acf`` files across external/SATA
+    library drives, which stalled ``prepareForSync`` for 12–75s whenever Steam
+    was actively downloading on one of those drives. Returns ``None`` when
+    ``libraryfolders.vdf`` is absent or unparseable so callers can fall back to
+    scanning ``appmanifest_*.acf``.
+    """
+    global _INSTALLED_IDS_CACHE
+    steam_path = find_steam_path(config)
+    if steam_path is None:
+        return None
+    vdf_path = Path(steam_path) / "steamapps" / "libraryfolders.vdf"
+    try:
+        st = vdf_path.stat()
+    except OSError:
+        _INSTALLED_IDS_CACHE = None
+        return None
+    key = (str(vdf_path), st.st_mtime_ns, st.st_size)
+    if _INSTALLED_IDS_CACHE is not None and _INSTALLED_IDS_CACHE[0] == key:
+        return _INSTALLED_IDS_CACHE[1]
+    appids = _parse_libraryfolders_appids(vdf_path)
+    if appids is None:
+        return None
+    _INSTALLED_IDS_CACHE = (key, appids)
+    return appids
+
+
+def _parse_libraryfolders_appids(vdf_path: Path) -> frozenset[int] | None:
+    """Parse installed appid keys from ``libraryfolders.vdf``."""
+    import vdf
+
+    try:
+        raw = vdf_path.read_text(encoding="utf-8", errors="replace")
+        parsed = vdf.loads(raw)  # type: ignore[no-untyped-call]
+    except Exception:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    folders = parsed.get("libraryfolders") or parsed.get("LibraryFolders")
+    if not isinstance(folders, dict):
+        return None
+    appids: set[int] = set()
+    saw_apps_block = False
+    for entry in folders.values():
+        if not isinstance(entry, dict):
+            continue
+        apps = entry.get("apps")
+        if not isinstance(apps, dict):
+            continue
+        saw_apps_block = True
+        for raw_id in apps:
+            if isinstance(raw_id, str) and raw_id.isdigit():
+                appids.add(int(raw_id))
+    return frozenset(appids) if saw_apps_block else None
+
+
 def invalidate_cache() -> None:
     """Invalidate cache."""
-    global _cache, _appid_cache
+    global _cache, _appid_cache, _INSTALLED_IDS_CACHE
     _cache = None
     _appid_cache = None
+    _INSTALLED_IDS_CACHE = None
+    _MANIFEST_ENTRY_CACHE.clear()
 def _compute_fingerprint(steam_path: Path) -> _Fingerprint:
     """Compute fingerprint."""
     libfolders_vdf = steam_path / "steamapps" / "libraryfolders.vdf"
@@ -340,6 +405,33 @@ def _extract_name_from_manifest(manifest: Path) -> str | None:
     return match.group(1) if match else None
 
 
+def _read_manifest_owned_app(manifest: Path) -> tuple[str, OwnedApp] | None:
+    """Parse one ``appmanifest_*.acf`` into ``(normalized_title, OwnedApp)`` with stat cache."""
+    try:
+        st = manifest.stat()
+    except OSError:
+        return None
+    cache_key = str(manifest)
+    cached = _MANIFEST_ENTRY_CACHE.get(cache_key)
+    if cached is not None and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+        return cached[2]
+    try:
+        content = manifest.read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        logger.warning("[owned_games] cannot read %s: %s", manifest, e)
+        return None
+    name_match = _ACF_NAME_PATTERN.search(content)
+    appid_match = _APPID_PATTERN.search(content)
+    parsed: tuple[str, OwnedApp] | None = None
+    if name_match and appid_match:
+        original_title = name_match.group(1)
+        normalized = normalize_title_for_matching(original_title)
+        if normalized:
+            parsed = (normalized, OwnedApp(appid=int(appid_match.group(1)), title=original_title))
+    _MANIFEST_ENTRY_CACHE[cache_key] = (st.st_mtime_ns, st.st_size, parsed)
+    return parsed
+
+
 def _games_from_library(library_root: Path) -> dict[str, OwnedApp]:
     """Normalized title -> :class:`OwnedApp` for every manifest in one
     library root.
@@ -353,19 +445,7 @@ def _games_from_library(library_root: Path) -> dict[str, OwnedApp]:
         return {}
     mapping: dict[str, OwnedApp] = {}
     for manifest in steamapps.glob("appmanifest_*.acf"):
-        try:
-            content = manifest.read_text(encoding="utf-8", errors="replace")
-        except OSError as e:
-            logger.warning("[owned_games] cannot read %s: %s", manifest, e)
-            continue
-        name_match = _ACF_NAME_PATTERN.search(content)
-        appid_match = _APPID_PATTERN.search(content)
-        if not name_match or not appid_match:
-            continue
-        original_title = name_match.group(1)
-        normalized = normalize_title_for_matching(original_title)
-        if normalized:
-            mapping[normalized] = OwnedApp(
-                appid=int(appid_match.group(1)), title=original_title,
-            )
+        entry = _read_manifest_owned_app(manifest)
+        if entry is not None:
+            mapping[entry[0]] = entry[1]
     return mapping

@@ -258,9 +258,12 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
   }
   const missingInSteam = countUnloadedDiskShortcuts(payload.vdfAppIds, appMap);
   if (missingInSteam > 0) {
-    markShortcutsPendingRestart();
+    // Do NOT permanently latch `shortcutsPendingRestart` here: on Steam boot,
+    // `appStore.m_mapApps` populates native Steam apps before non-Steam
+    // shortcuts finish hydrating. Skipping this single pass prevents clobbering
+    // disk while letting boot retries succeed once shortcuts finish loading.
     console.log(
-      `[Unifideck] syncShortcutIcons: skipped — ${missingInSteam} shortcut(s) on disk are not yet loaded in Steam (awaiting restart)`,
+      `[Unifideck] syncShortcutIcons: skipped — ${missingInSteam} shortcut(s) on disk are not yet loaded in Steam (awaiting hydration/restart)`,
     );
     return { applied: 0, attempted: 0, supported: true };
   }
