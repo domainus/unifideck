@@ -226,7 +226,7 @@ class GOGDlcManager:
         progress_cb: (Callable[[dict[str, Any]], Awaitable[None]] | None) = None,
     ) -> Result:
         """Install dlc."""
-        failure = await self._dlc_preflight()
+        failure = await self._dlc_preflight(dlc_id)
         if failure is not None:
             return failure
         resolved_base = self._dlc_resolve_base_path(
@@ -254,14 +254,14 @@ class GOGDlcManager:
         await self._dlc_read_loop(proc, dlc_id, progress_cb)
         return await self._dlc_finalize(proc, dlc_id)
 
-    async def _dlc_preflight(self) -> Result | None:
+    async def _dlc_preflight(self, dlc_id: str) -> Result | None:
         """Dlc preflight."""
         if not await asyncio.to_thread(lambda: Path(self._gogdl_bin).is_file()):
             return Result(
                 success=False,
                 error="gogdl_not_found",
             )
-        if not await self._tokens.refresh_if_stale():
+        if not await self._tokens.ensure_valid_for_download(dlc_id):
             return Result(
                 success=False,
                 error="not_authenticated",

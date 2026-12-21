@@ -245,7 +245,7 @@ class GOGInstaller:
         """
         if not self._tokens.has_tokens:
             await self._tokens.load()
-        if not await self._tokens.refresh_if_stale():
+        if not await self._tokens.ensure_valid_for_download(ctx.game_id):
             return self._install_failed(
                 ctx.game_id,
                 "not_authenticated",

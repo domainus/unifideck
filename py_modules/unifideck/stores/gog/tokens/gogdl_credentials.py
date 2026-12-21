@@ -57,6 +57,8 @@ class _GogdlCreds:
         self,
         access_token: str,
         refresh_token: str,
+        *,
+        obtained_at: float | None = None,
     ) -> tuple[dict[str, str], str, CleanupFn]:
         """Acquire."""
         tmpdir = await asyncio.to_thread(
@@ -67,6 +69,7 @@ class _GogdlCreds:
         gogdl_data = self._build_gogdl_data(
             access_token,
             refresh_token,
+            obtained_at=obtained_at,
         )
         await asyncio.to_thread(
             self._write_creds_sync,
@@ -101,9 +104,11 @@ class _GogdlCreds:
         self,
         access_token: str,
         refresh_token: str,
+        *,
+        obtained_at: float | None = None,
     ) -> dict[str, dict[str, object]]:
         """Build GOGDL data."""
-        now = time.time()
+        login_time = obtained_at if obtained_at is not None else time.time()
         return {
             self._config.client_id: {
                 "access_token": access_token,
@@ -111,8 +116,8 @@ class _GogdlCreds:
                 "token_type": "Bearer",
                 "expires_in": 3600,
                 "scope": "openid",
-                "created_at": now,
-                "loginTime": now,
+                "created_at": login_time,
+                "loginTime": login_time,
             },
         }
 

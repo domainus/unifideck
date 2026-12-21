@@ -274,7 +274,7 @@ class GOGUpdatesChecker:
         )
         if path_failure is not None:
             return cast("Result", path_failure)
-        if not await self._tokens.refresh_if_stale():
+        if not await self._tokens.ensure_valid_for_download(game_id):
             return Result(
                 success=False,
                 error="not_authenticated",

@@ -59,6 +59,7 @@ class GOGTokenManager:
         )
         self._access_token: str | None = None
         self._refresh_token: str | None = None
+        self._obtained_at: float | None = None
         self._user_info = GOGUserInfo()
         self._storage = _TokenStorage(
             config=config,
@@ -99,6 +100,8 @@ class GOGTokenManager:
 
     def get_token_age_seconds(self) -> float:
         """Get token age seconds."""
+        if self._obtained_at is not None:
+            return max(0.0, time.time() - self._obtained_at)
         path = str(Path(self._config.token_file).expanduser())
         if not Path(path).is_file():
             return float("inf")
@@ -112,14 +115,16 @@ class GOGTokenManager:
         result = await self._storage.load()
         if result is None:
             return False
-        access, refresh, user_info = result
+        access, refresh, user_info, obtained_at = result
         self._access_token = access
         self._refresh_token = refresh
+        self._obtained_at = obtained_at
         self._user_info = user_info
         return True
 
     async def save(self, access_token: str, refresh_token: str) -> bool:
         """Save."""
+        obtained_at = time.time()
         new_user_info = await self._oauth.fetch_user_info(
             access_token,
             self._user_info,
@@ -128,11 +133,13 @@ class GOGTokenManager:
             access_token,
             refresh_token,
             new_user_info,
+            obtained_at=obtained_at,
         )
         if not ok:
             return False
         self._access_token = access_token
         self._refresh_token = refresh_token
+        self._obtained_at = obtained_at
         self._user_info = new_user_info
         return True
 
@@ -140,6 +147,7 @@ class GOGTokenManager:
         """Clear."""
         self._access_token = None
         self._refresh_token = None
+        self._obtained_at = None
         self._user_info = GOGUserInfo()
         await self._storage.clear_files()
 
@@ -147,18 +155,45 @@ class GOGTokenManager:
         """Exchange code (delegates; see :class:`ExchangeOutcome`)."""
         return await self._oauth.exchange_code(auth_code)
 
-    async def refresh_if_stale(self) -> bool:
+    async def refresh_if_stale(self, *, force: bool = False) -> bool:
         """Refresh if stale, one caller at a time.
 
         Waiters re-read the age after the lock: the first refresh saved the
         file, so they see a fresh token and return without refreshing.
         """
         async with self._refresh_lock:
+            age = float("inf") if force else self.get_token_age_seconds()
             return await self._oauth.refresh_if_stale(
                 access_token=self._access_token,
                 refresh_token=self._refresh_token,
-                age_seconds=self.get_token_age_seconds(),
+                age_seconds=age,
             )
+
+    async def ensure_valid_for_download(self, game_id: str) -> bool:
+        """Ensure the access token is accepted by GOG's content-system.
+
+        ``refresh_if_stale`` skips refreshing while the token looks young,
+        which misses tokens revoked server-side or migrated with a fresh
+        file mtime. Probing ``secure_link`` before spawning ``gogdl``
+        prevents gogdl's silent infinite-recursion 401 hang.
+        """
+        prev_access = self._access_token
+        if not await self.refresh_if_stale():
+            return False
+        if self._access_token != prev_access or not self._access_token:
+            return True
+        if not await self._oauth.is_rejected_by_content_system(
+            game_id,
+            self._access_token,
+        ):
+            return True
+        logger.warning(
+            "[GOGTokens] access token rejected by content-system for %s "
+            "(age %.0fs) — forcing refresh",
+            game_id,
+            self.get_token_age_seconds(),
+        )
+        return await self.refresh_if_stale(force=True)
 
     @contextlib.asynccontextmanager
     async def gogdl_credentials(self) -> AsyncIterator[tuple[dict[str, str], str]]:
@@ -188,7 +223,13 @@ class GOGTokenManager:
             raise RuntimeError(
                 "acquire_gogdl_creds called without authenticated tokens",
             )
+        obtained_at = self._obtained_at
+        if obtained_at is None:
+            age = self.get_token_age_seconds()
+            if age < float("inf"):
+                obtained_at = time.time() - age
         return await self._gogdl.acquire(
             self._access_token,
             self._refresh_token,
+            obtained_at=obtained_at,
         )

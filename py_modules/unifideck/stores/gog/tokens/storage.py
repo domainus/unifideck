@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -63,7 +64,7 @@ class _TokenStorage:
             log_prefix=_LOG_PREFIX,
         )
 
-    async def load(self) -> tuple[str, str, GOGUserInfo] | None:
+    async def load(self) -> tuple[str, str, GOGUserInfo, float | None] | None:
         """Load."""
         path = await self._token_path()
         if not await asyncio.to_thread(lambda: Path(path).is_file()):
@@ -79,17 +80,25 @@ class _TokenStorage:
             username=str(data.get("username", "")),
             galaxy_user_id=str(data.get("user_id", "")),
         )
+        raw_obtained = data.get("obtained_at")
+        obtained_at = (
+            float(raw_obtained)
+            if isinstance(raw_obtained, (int, float))
+            else None
+        )
         logger.info(
             "%s loaded tokens from disk (user=%s)",
             _LOG_PREFIX, user_info.username or "unknown",
         )
-        return access, refresh, user_info
+        return access, refresh, user_info, obtained_at
 
     async def persist(
         self,
         access_token: str,
         refresh_token: str,
         user_info: GOGUserInfo,
+        *,
+        obtained_at: float | None = None,
     ) -> bool:
         """Persist."""
         path = await self._token_path()
@@ -98,6 +107,7 @@ class _TokenStorage:
             "refresh_token": refresh_token,
             "username": user_info.username,
             "user_id": user_info.galaxy_user_id,
+            "obtained_at": obtained_at if obtained_at is not None else time.time(),
         })
         if not ok:
             return False
