@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 from unifideck.stores.gog.http import (
     TransientNetworkError,
     fetch_json_get,
+    probe_http_status,
 )
 
 from .user_info import GOGUserInfo
@@ -48,6 +49,8 @@ logger = logging.getLogger(__name__)
 # deadline and the frontend's 10-min ceiling.
 _MAX_EXCHANGE_ATTEMPTS = 3
 _BACKOFF_SECONDS = (1.0, 2.0)
+_CONTENT_SYSTEM_URL = "https://content-system.gog.com"
+_AUTH_REJECTED_STATUSES = (401,)
 
 class ExchangeOutcome(Enum):
     """Result of a GOG authorization-code exchange."""
@@ -108,6 +111,32 @@ class _TokenOAuth:
             "refresh_token": refresh_token,
         }
         return await self._token_request(params)
+
+    async def is_rejected_by_content_system(
+        self,
+        game_id: str,
+        access_token: str,
+    ) -> bool:
+        """Return True if GOG's content-system rejects ``access_token`` (HTTP 401).
+
+        ``gogdl`` calls ``dl_utils.get_secure_link`` with ``logger=None``,
+        which silently recurses every 0.2s forever on any non-200 response,
+        leaking hundreds of sockets until our stall watchdog kills it.
+        Probing this endpoint before spawning ``gogdl`` catches an expired
+        or revoked token immediately even when the local file's mtime looks
+        fresh.
+        """
+        url = (
+            f"{_CONTENT_SYSTEM_URL}/products/{game_id}/secure_link"
+            "?_version=2&generation=2&path=/"
+        )
+        status = await probe_http_status(
+            url,
+            bearer=access_token,
+            user_agent=self._config.user_agent,
+            timeout=5.0,
+        )
+        return status in _AUTH_REJECTED_STATUSES
 
     async def fetch_user_info(
         self,

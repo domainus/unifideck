@@ -79,6 +79,7 @@ def test_unrelated_gameinfo_scheme_is_unknown_not_an_update(tmp_path):
 def _checker(install: Path, gogdl: str = "/nonexistent/gogdl") -> GOGUpdatesChecker:
     tokens = SimpleNamespace(
         refresh_if_stale=AsyncMock(return_value=True),
+        ensure_valid_for_download=AsyncMock(return_value=True),
         access_token=None,
         acquire_gogdl_creds=AsyncMock(return_value=({}, "creds.json", AsyncMock())),
     )

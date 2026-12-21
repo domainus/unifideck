@@ -156,3 +156,38 @@ def _fetch_json_get_sync(
             e,
         )
         return None
+
+
+async def probe_http_status(
+    url: str,
+    *,
+    bearer: str | None = None,
+    user_agent: str,
+    timeout: float = 5.0,  # noqa: ASYNC109 — passed to urllib, not asyncio.timeout
+) -> int | None:
+    """Return the HTTP status code for a GET request, or ``None`` on network error."""
+    headers: dict[str, str] = {"User-Agent": user_agent}
+    if bearer:
+        headers["Authorization"] = f"Bearer {bearer}"
+    return await asyncio.to_thread(_probe_http_status_sync, url, headers, timeout)
+
+
+def _probe_http_status_sync(
+    url: str,
+    headers: dict[str, str],
+    timeout: float,
+) -> int | None:
+    """Blocking body of :func:`probe_http_status`."""
+    try:
+        ctx = build_ssl_context()
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(
+            req,
+            timeout=timeout,
+            context=ctx,
+        ) as response:
+            return int(response.status)
+    except urllib.error.HTTPError as e:
+        return int(e.code)
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return None
