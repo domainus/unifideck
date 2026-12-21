@@ -449,3 +449,26 @@ async def download_many_and_save(
             for kind, url in items
         ))
     return [(kind, ok) for (kind, _url), ok in zip(items, outcomes, strict=True)]
+
+
+async def save_derived_cover_icon(grid_dir: str, app_id: int) -> bool:
+    """Derive and save a 256×256 RGBA PNG icon from existing cover art on disk."""
+    import asyncio
+
+    from unifideck.core.io import async_file_ops as aio
+
+    from .ico_convert import derive_icon_from_cover
+
+    unsigned = to_unsigned(app_id)
+    png_bytes = await asyncio.to_thread(derive_icon_from_cover, grid_dir, unsigned)
+    if not png_bytes:
+        return False
+    try:
+        await aio.write_bytes(str(Path(grid_dir) / f"{unsigned}_icon.png"), png_bytes)
+        await asyncio.to_thread(
+            _mirror_icon_to_librarycache, grid_dir, unsigned, "_icon.png", png_bytes,
+        )
+        return True
+    except Exception:
+        logger.debug("[ArtworkService] cover icon crop write failed for %d", unsigned)
+        return False

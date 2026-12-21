@@ -20,7 +20,12 @@ from unifideck.event_bus.event_bus import EventBus
 from unifideck.event_bus.event_bus_devex import auto_wire
 
 from .event_handlers import _EventHandlersMixin
-from .fetcher import download_and_save, download_many_and_save, get_missing_kinds
+from .fetcher import (
+    download_and_save,
+    download_many_and_save,
+    get_missing_kinds,
+    save_derived_cover_icon,
+)
 from .store_metadata import (
     fetch_store_fallback_urls,
     fetch_store_urls,
@@ -33,18 +38,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Tuning knobs — overridable via config.
+# Per-game artwork pipeline concurrency (override via ``artwork.max_concurrent``).
 DEFAULT_MAX_CONCURRENT = 10
-# Per-game artwork pipeline concurrency. Empirically tuned via
-# tmp_test_sgdb_limits.py — SGDB tolerates 16+ concurrent
-# autocomplete/grids calls without throttling (legacy "30/min"
-# comment was stale; observed ~80 req/s sustained with zero 429s).
-# 10 gives ~2.4× faster throughput than the old 4-wide cap while
-# leaving headroom for the CDN image downloads that share the
-# same semaphore. Cap via ``artwork.max_concurrent`` config key
-# if your network needs a smaller batch.
-DEFAULT_DOWNLOAD_TIMEOUT = 30
-# seconds for the image download
+DEFAULT_DOWNLOAD_TIMEOUT = 30  # seconds for image downloads
 
 # Five canonical Steam-grid artwork kinds + their filename
 # suffixes. The unsigned 32-bit AppID is prepended at write
@@ -378,6 +374,9 @@ class ArtworkService(_EventHandlersMixin):
             await self._download_kinds(
                 fallback, app_id, result, sources, label=f"{store.upper()} fallback",
             )
+        if not result.get("icon") and await save_derived_cover_icon(self._grid_dir, app_id):
+            result["icon"] = True
+            sources["icon"] = "COVER_CROP"
         # Record what's still missing so the next sync can skip this
         # game iff the gaps haven't changed (genuinely-absent art).
         # Deferred write — one per game in the batch; the batch's

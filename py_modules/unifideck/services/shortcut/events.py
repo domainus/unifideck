@@ -123,13 +123,32 @@ def _find_icon_for_appid(grid_dir: str, appid: int) -> str:
     return ""
 
 
+def _derive_missing_icon_for_appid(grid_dir: str, appid: int) -> str:
+    """Create a 256×256 RGBA PNG icon from cover art when no icon exists yet."""
+    from unifideck.services.artwork.fetcher import _mirror_icon_to_librarycache
+    from unifideck.services.artwork.ico_convert import derive_icon_from_cover
+
+    unsigned = (appid & 0xFFFFFFFF) | 0x80000000
+    png_bytes = derive_icon_from_cover(grid_dir, unsigned)
+    if not png_bytes:
+        return ""
+    target = Path(grid_dir) / f"{unsigned}_icon.png"
+    try:
+        target.write_bytes(png_bytes)
+        _mirror_icon_to_librarycache(grid_dir, unsigned, "_icon.png", png_bytes)
+        return _canonical_steam_icon_path(target)
+    except OSError:
+        return ""
+
+
 def _apply_icon_updates(
     shortcuts: dict[str, Any], grid_dir: str, launcher_path: str = "",
 ) -> int:
     """Walk *our* shortcuts and update each entry's ``icon`` field in place.
 
     Replaces stale ``http(s)://`` URLs or ``.ico`` paths with the on-disk
-    PNG/JPG grid icon (or ``""`` when no valid local icon exists).
+    PNG/JPG grid icon (deriving a 256×256 RGBA PNG from cover art when none
+    exists yet, or ``""`` when no art exists at all).
     """
     from .reconcile_helpers import local_icon_path
     from .write_guard import is_ours
@@ -142,6 +161,8 @@ def _apply_icon_updates(
         if not isinstance(appid, int):
             continue
         icon_path = _find_icon_for_appid(grid_dir, appid)
+        if not icon_path:
+            icon_path = _derive_missing_icon_for_appid(grid_dir, appid)
         current = entry.get("icon", "")
         if icon_path:
             if current != icon_path:

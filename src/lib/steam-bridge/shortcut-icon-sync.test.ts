@@ -10,7 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@decky/api", () => ({ call: vi.fn() }));
 
 import { call } from "@decky/api";
-import { resetShortcutIconSyncState, syncShortcutIcons } from "./shortcut-icon-sync";
+import {
+  refreshMountedSidebarIcons,
+  resetShortcutIconSyncState,
+  syncShortcutIcons,
+} from "./shortcut-icon-sync";
 
 const callMock = vi.mocked(call);
 const NON_STEAM = 1073741824;
@@ -103,5 +107,37 @@ describe("syncShortcutIcons", () => {
 
     expect(res).toEqual({ applied: 0, attempted: 0, supported: false });
     expect(callMock).not.toHaveBeenCalled();
+  });
+
+  it("calls forceUpdate on mounted eAssetType=4 sidebar icon fibers once icon_data is populated", () => {
+    const forceUpdate = vi.fn();
+    const fakeImg = {
+      __reactFiber$test: {
+        return: {
+          memoizedProps: {
+            eAssetType: 4,
+            app: {
+              appid: 3986465771,
+              app_type: NON_STEAM,
+              icon_data: "iVBORw0KGgo=",
+            },
+          },
+          stateNode: { forceUpdate },
+        },
+      },
+    };
+    (window as unknown as Record<string, unknown>).PLUGIN_LIST = {
+      core: {
+        mainWindow: {
+          document: {
+            querySelectorAll: () => [fakeImg],
+          },
+        },
+      },
+    };
+
+    const refreshed = refreshMountedSidebarIcons(new Set([3986465771]));
+    expect(refreshed).toBe(1);
+    expect(forceUpdate).toHaveBeenCalledTimes(1);
   });
 });

@@ -12,6 +12,7 @@ RGBA PNG bytes using only the Python standard library (``struct`` and
 """
 from __future__ import annotations
 
+import contextlib
 import shutil
 import struct
 import subprocess
@@ -239,14 +240,63 @@ def _transcode_icon_to_png(data: bytes, ext_hint: str, *, max_dim: int = MAX_ICO
 
 
 def needs_icon_normalization(data: bytes) -> bool:
-    """True when an icon file is ICO, WebP, or an oversized/non-RGBA PNG."""
-    if data.startswith(ICO_MAGIC) or is_webp(data):
+    """True when an icon file is ICO, WebP, JPEG (3-channel), or oversized/non-RGBA PNG."""
+    if data.startswith((ICO_MAGIC, b"\xff\xd8\xff")) or is_webp(data):
         return True
     info = _png_dimensions_and_ctype(data)
     if info is not None:
         w, h, ctype = info
         return w > MAX_ICON_DIMENSION or h > MAX_ICON_DIMENSION or ctype != 6
     return False
+
+
+def _run_square_icon_crop(src_path: str, dst_path: str, *, size: int = MAX_ICON_DIMENSION) -> bool:
+    """Center-crop a cover image into a ``size x size`` 8-bit RGBA PNG icon."""
+    magick = shutil.which("magick") or shutil.which("convert")
+    if magick:
+        cmd = [
+            magick, src_path,
+            "-resize", f"{size}x{size}^",
+            "-gravity", "center",
+            "-extent", f"{size}x{size}",
+            "-alpha", "on", "-depth", "8",
+            f"PNG32:{dst_path}",
+        ]
+        if subprocess.run(cmd, check=False, capture_output=True, timeout=15).returncode == 0:
+            return True
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        vf = (
+            f"crop=min(iw\\,ih):min(iw\\,ih),"
+            f"scale={size}:{size},format=rgba"
+        )
+        cmd = [ffmpeg, "-y", "-loglevel", "error", "-i", src_path, "-vf", vf, "-frames:v", "1", dst_path]
+        if subprocess.run(cmd, check=False, capture_output=True, timeout=15).returncode == 0:
+            return True
+    return False
+
+
+def derive_icon_from_cover(grid_dir: str, unsigned_app_id: int) -> bytes | None:
+    """Derive a 256×256 RGBA PNG icon from an existing cover in ``grid_dir``.
+
+    Last-resort fallback used only when SteamGridDB, store APIs, and store
+    fallbacks produced no icon, so games with cover art never show a blank
+    gray square in Steam's sidebar.
+    """
+    base = Path(grid_dir)
+    if not base.is_dir():
+        return None
+    for suffix in (".png", ".jpg", "p.png", "p.jpg"):
+        src = base / f"{unsigned_app_id}{suffix}"
+        if not src.is_file():
+            continue
+        with contextlib.suppress(Exception), tempfile.TemporaryDirectory(prefix="unifideck-crop-") as tmp:
+            dst = Path(tmp) / "icon.png"
+            if _run_square_icon_crop(str(src), str(dst)):
+                out = dst.read_bytes()
+                if out.startswith(PNG_SIGNATURE):
+                    return out
+    return None
 
 
 def _normalize_png_icon(data: bytes) -> bytes:

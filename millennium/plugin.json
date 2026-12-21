@@ -3,6 +3,6 @@
   "name": "unifideck",
   "common_name": "Unifideck",
   "description": "Unified game library for Desktop Steam \u2014 Decky-compatible Epic, GOG, Amazon, Ubisoft, Battle.net, itch.io, DLsite, JAST USA, GameVault, and iroh P2P save sync.",
-  "version": "0.9.12",
+  "version": "0.9.13",
   "backendType": "lua"
 }
