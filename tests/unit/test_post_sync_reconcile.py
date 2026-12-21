@@ -454,3 +454,66 @@ async def test_reconcile_metadata_contract_matches_real_metadata_service(
     assert metadata.enrich.await_count == 1
     assert metadata.fetch_appdetails_for_game.await_count == 1
     assert bus.emitted == []
+
+
+@pytest.mark.asyncio
+async def test_steam_appid_miss_persists_across_restart_so_toast_stops(
+    tmp_path, _patch_gap_probe, monkeypatch,
+) -> None:
+    """Negative Steam-AppID titles must flush to disk so reboot doesn't re-toast.
+
+    Regression: ``STEAM_APPID_MISS_NS`` was written deferred (``flush=False``)
+    but omitted from ``_flush_deferred_caches()``. Every restart therefore
+    reloaded ``steam_real_appid=-1`` with an empty ``steam_appid_miss``,
+    treated every non-Steam game as stale, "repaired" all ~155 of them in RAM,
+    and fired the "Library sync — gaps repaired" toast on every single boot.
+    """
+    from unittest.mock import AsyncMock
+
+    from unifideck.bootstrap.cache_registry import register_default_caches
+    from unifideck.core.cache_manager import CacheManager
+    from unifideck.core.types import Game
+    from unifideck.services.metadata_completeness import negative_marker
+    from unifideck.services.metadata_service import MetadataService
+    from unifideck.services.metadata_steam_mixin import CACHE_NAMESPACE
+
+    game = Game(
+        store="dlsite",
+        store_game_id="RJ115697",
+        title="Monmusu Quest",
+        app_id=2_000_009_999,
+    )
+
+    monkeypatch.setattr(
+        "unifideck.steam.library.search_store",
+        AsyncMock(return_value=None),
+    )
+
+    # Boot 1: record the negative metadata + negative Steam AppID miss.
+    bus1 = _Bus()
+    cache1 = CacheManager(str(tmp_path))
+    register_default_caches(cache1)
+    cache1.set(
+        CACHE_NAMESPACE,
+        f"{game.store}:{game.store_game_id}",
+        negative_marker(game.title),
+        flush=True,
+    )
+    meta1 = MetadataService(bus1, cache1)  # type: ignore[arg-type]
+    meta1.enrich = AsyncMock(return_value={})  # type: ignore[method-assign]
+    svc1 = psr.PostSyncReconcileService(bus1, _Sync([game]), metadata=meta1)
+    r1 = await svc1.run()
+    assert r1.metadata_gaps == 1
+    assert r1.metadata_repaired == 1
+
+    # Boot 2: fresh CacheManager reading only what was flushed to disk.
+    bus2 = _Bus()
+    cache2 = CacheManager(str(tmp_path))
+    register_default_caches(cache2)
+    meta2 = MetadataService(bus2, cache2)  # type: ignore[arg-type]
+    meta2.enrich = AsyncMock(return_value={})  # type: ignore[method-assign]
+    svc2 = psr.PostSyncReconcileService(bus2, _Sync([game]), metadata=meta2)
+    r2 = await svc2.run()
+    assert r2.metadata_gaps == 0
+    assert r2.metadata_repaired == 0
+    assert bus2.emitted == []

@@ -269,6 +269,7 @@ class _SteamMetadataMixin:
         for namespace in (
             "metadata",
             STEAM_REAL_APPID_NS,
+            STEAM_APPID_MISS_NS,
             STEAM_METADATA_NS,
             STEAM_REVIEWS_NS,
             SHORTCUT_ADDED_NS,
