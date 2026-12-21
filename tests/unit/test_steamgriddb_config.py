@@ -229,8 +229,11 @@ async def test_get_shortcut_icons_returns_resolved_png_and_jpg_only(tmp_path: Pa
     (tmp_path / "4099999999_icon.ico").write_bytes(b"\x00\x00\x01\x00")
     (tmp_path / "notanumber_icon.png").write_bytes(b"\x89PNG\r\n\x1a\n")
 
-    icons = await host.get_shortcut_icons()
+    payload = await host.get_shortcut_icons()
+    icons = payload["icons"]
     assert icons["4048050587"].endswith("4048050587_icon.png")
     assert icons["4061663864"].endswith("4061663864_icon.jpg")
     assert "4099999999" not in icons
     assert "notanumber" not in icons
+    assert payload["vdf_appids"] == []
+    assert payload["vdf_unreadable"] is False
