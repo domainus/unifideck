@@ -290,6 +290,14 @@ def get_installed_app_ids_fast(
     return appids
 
 
+def _folder_appids(entry: Any) -> set[int] | None:
+    """Extract numeric appids from one ``libraryfolders.vdf`` folder entry."""
+    apps = entry.get("apps") if isinstance(entry, dict) else None
+    if not isinstance(apps, dict):
+        return None
+    return {int(k) for k in apps if isinstance(k, str) and k.isdigit()}
+
+
 def _parse_libraryfolders_appids(vdf_path: Path) -> frozenset[int] | None:
     """Parse installed appid keys from ``libraryfolders.vdf``."""
     import vdf
@@ -299,23 +307,20 @@ def _parse_libraryfolders_appids(vdf_path: Path) -> frozenset[int] | None:
         parsed = vdf.loads(raw)  # type: ignore[no-untyped-call]
     except Exception:
         return None
-    if not isinstance(parsed, dict):
-        return None
-    folders = parsed.get("libraryfolders") or parsed.get("LibraryFolders")
+    folders = (
+        parsed.get("libraryfolders") or parsed.get("LibraryFolders")
+        if isinstance(parsed, dict)
+        else None
+    )
     if not isinstance(folders, dict):
         return None
     appids: set[int] = set()
     saw_apps_block = False
     for entry in folders.values():
-        if not isinstance(entry, dict):
-            continue
-        apps = entry.get("apps")
-        if not isinstance(apps, dict):
-            continue
-        saw_apps_block = True
-        for raw_id in apps:
-            if isinstance(raw_id, str) and raw_id.isdigit():
-                appids.add(int(raw_id))
+        found = _folder_appids(entry)
+        if found is not None:
+            saw_apps_block = True
+            appids.update(found)
     return frozenset(appids) if saw_apps_block else None
 
 
