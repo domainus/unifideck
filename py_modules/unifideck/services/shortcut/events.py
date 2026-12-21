@@ -228,6 +228,8 @@ async def _update_icons_from_grid(svc: Any) -> int:
         updated = _apply_icon_updates(shortcuts, grid_dir, launcher)
         if updated > 0:
             await write_vdf(shortcuts_path, data, _data_dir_of(svc))
+            if hasattr(svc, "_shortcuts_loaded"):
+                svc._shortcuts_loaded = False
             logger.info(
                 "[ShortcutService] updated icons for %d shortcuts in shortcuts.vdf",
                 updated,

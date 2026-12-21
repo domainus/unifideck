@@ -16,12 +16,17 @@ vi.mock("../components/modals/SteamRestartModal", () => ({
   SteamRestartModal: () => null,
 }));
 vi.mock("../hooks/useSyncCooldown", () => ({ setSyncCooldownMs: vi.fn() }));
+let pendingRestartFlag = false;
 vi.mock("../lib/steam-bridge/shortcut-icon-sync", () => ({
   syncShortcutIcons: vi.fn().mockResolvedValue({
     applied: 0,
     attempted: 0,
     supported: true,
   }),
+  markShortcutsPendingRestart: vi.fn(() => {
+    pendingRestartFlag = true;
+  }),
+  isShortcutsPendingRestart: vi.fn(() => pendingRestartFlag),
 }));
 
 type Handler = (payload: Record<string, unknown>) => void;
@@ -38,7 +43,10 @@ vi.mock("../api/event-bus-client", () => ({
 
 import { call } from "@decky/api";
 import { showModal } from "@decky/ui";
-import { syncShortcutIcons } from "../lib/steam-bridge/shortcut-icon-sync";
+import {
+  markShortcutsPendingRestart,
+  syncShortcutIcons,
+} from "../lib/steam-bridge/shortcut-icon-sync";
 import { syncStore } from "./sync-store";
 
 const callMock = vi.mocked(call);
@@ -214,9 +222,11 @@ describe("sync-store restart prompt", () => {
 describe("sync-store artwork restart prompt and live icon sync", () => {
   beforeEach(async () => {
     vi.useFakeTimers();
+    pendingRestartFlag = false;
     callMock.mockReset();
     vi.mocked(showModal).mockClear();
     vi.mocked(syncShortcutIcons).mockClear();
+    vi.mocked(markShortcutsPendingRestart).mockClear();
     callMock.mockResolvedValue(status({ status: "idle", syncing: false }));
     syncStore.start();
     await flush();
@@ -239,6 +249,22 @@ describe("sync-store artwork restart prompt and live icon sync", () => {
     await flush();
 
     expect(syncShortcutIcons).toHaveBeenCalledWith({ force: true });
+    expect(showModal).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not push live SetShortcutIcon when reconcile added/removed shortcuts (prevents VDF clobber)", async () => {
+    emit("sync_started", { registered_phases: ["artwork"], run_id: 13 });
+    emit("shortcut_reconcile_complete", { added: 2, removed: 0, run_id: 13 });
+    emit("post_sync_phase_changed", {
+      phase: "artwork",
+      active: false,
+      saved: 2,
+      run_id: 13,
+    });
+    await flush();
+
+    expect(markShortcutsPendingRestart).toHaveBeenCalledTimes(1);
+    expect(syncShortcutIcons).not.toHaveBeenCalled();
     expect(showModal).toHaveBeenCalledTimes(1);
   });
 

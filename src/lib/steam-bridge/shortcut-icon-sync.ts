@@ -65,6 +65,22 @@ export interface ShortcutIconSyncResult {
 
 const appliedIconByAppId = new Map<number, string>();
 let inFlight: Promise<ShortcutIconSyncResult> | null = null;
+let shortcutsPendingRestart = false;
+
+/**
+ * Latch that `shortcuts.vdf` on disk has shortcut additions or removals that
+ * Steam's live in-memory table does not know about yet. Once set, live
+ * `SetShortcutIcon` pushes are disabled for the rest of this Steam session so
+ * Steam's C++ `SaveShortcuts()` cannot overwrite `shortcuts.vdf` with its
+ * stale pre-sync shortcut list and wipe out newly synced games.
+ */
+export function markShortcutsPendingRestart(): void {
+  shortcutsPendingRestart = true;
+}
+
+export function isShortcutsPendingRestart(): boolean {
+  return shortcutsPendingRestart;
+}
 
 function getAppStore(): IconSyncAppStore | null {
   return (
@@ -152,6 +168,59 @@ export function refreshMountedSidebarIcons(targetAppIds?: Set<number>): number {
 export function resetShortcutIconSyncState(): void {
   appliedIconByAppId.clear();
   inFlight = null;
+  shortcutsPendingRestart = false;
+}
+
+interface ParsedShortcutIconsPayload {
+  icons: Record<string, string>;
+  vdfAppIds: string[];
+  vdfUnreadable: boolean;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function parseShortcutIconsPayload(
+  raw: unknown,
+): ParsedShortcutIconsPayload | null {
+  if (!isPlainRecord(raw)) return null;
+  if ("icons" in raw && isPlainRecord(raw.icons)) {
+    const vdfAppIds = Array.isArray(raw.vdf_appids)
+      ? raw.vdf_appids.map(String)
+      : [];
+    return {
+      icons: raw.icons as Record<string, string>,
+      vdfAppIds,
+      vdfUnreadable: Boolean(raw.vdf_unreadable),
+    };
+  }
+  return {
+    icons: raw as Record<string, string>,
+    vdfAppIds: [],
+    vdfUnreadable: false,
+  };
+}
+
+function countUnloadedDiskShortcuts(
+  vdfAppIds: string[],
+  appMap: Map<number, IconSyncOverview>,
+): number {
+  if (vdfAppIds.length === 0) return 0;
+  const loaded = new Set<number>();
+  for (const ov of appMap.values()) {
+    if (ov && ov.app_type === NON_STEAM_APP_TYPE) {
+      loaded.add(toUnsignedAppId(ov.appid));
+    }
+  }
+  let missing = 0;
+  for (const id of vdfAppIds) {
+    const parsed = Number(id);
+    if (Number.isFinite(parsed) && !loaded.has(toUnsignedAppId(parsed))) {
+      missing++;
+    }
+  }
+  return missing;
 }
 
 async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
@@ -160,27 +229,42 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
   if (typeof appsApi?.SetShortcutIcon !== "function" || !appMap) {
     return { applied: 0, attempted: 0, supported: false };
   }
+  if (shortcutsPendingRestart) {
+    console.log(
+      "[Unifideck] syncShortcutIcons: skipped — shortcuts.vdf has pending changes awaiting Steam restart",
+    );
+    return { applied: 0, attempted: 0, supported: true };
+  }
 
-  let icons: Record<string, string> | null = null;
+  let payload: ParsedShortcutIconsPayload | null = null;
   try {
     const raw = await call<[], unknown>(rpcRoutes.getShortcutIcons);
     const unwrapped = unwrapRpcEnvelope<unknown>(raw, {
       route: rpcRoutes.getShortcutIcons,
       throwing: false,
     });
-    if (
-      unwrapped &&
-      typeof unwrapped === "object" &&
-      !Array.isArray(unwrapped)
-    ) {
-      icons = unwrapped as Record<string, string>;
-    }
+    payload = parseShortcutIconsPayload(unwrapped);
   } catch {
     return { applied: 0, attempted: 0, supported: true };
   }
-  if (!icons) {
+  if (!payload) {
     return { applied: 0, attempted: 0, supported: true };
   }
+  if (payload.vdfUnreadable) {
+    console.warn(
+      "[Unifideck] syncShortcutIcons: skipped — shortcuts.vdf is unreadable",
+    );
+    return { applied: 0, attempted: 0, supported: true };
+  }
+  const missingInSteam = countUnloadedDiskShortcuts(payload.vdfAppIds, appMap);
+  if (missingInSteam > 0) {
+    markShortcutsPendingRestart();
+    console.log(
+      `[Unifideck] syncShortcutIcons: skipped — ${missingInSteam} shortcut(s) on disk are not yet loaded in Steam (awaiting restart)`,
+    );
+    return { applied: 0, attempted: 0, supported: true };
+  }
+  const { icons } = payload;
 
   const pending: Array<{
     appId: number;

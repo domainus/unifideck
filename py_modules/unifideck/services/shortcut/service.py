@@ -125,8 +125,8 @@ class ShortcutService(
         """Delegate to module-level generate_app_id in games_map.py."""
         return generate_app_id(launcher, identity)
 
-    async def _load_shortcuts(self) -> None:
-        """Load shortcuts.vdf into memory (idempotent).
+    async def _load_shortcuts(self, *, reload: bool = False) -> None:
+        """Load shortcuts.vdf into memory (idempotent unless ``reload=True``).
 
         An unreadable file is **not** cached as an empty library. That
         conflation is what let a single failed parse look like "the user
@@ -135,14 +135,20 @@ class ShortcutService(
         library with only our entries. Leaving ``_shortcuts_loaded``
         False keeps the read retryable and keeps ``_save_all`` from
         writing, so the next sync gets another chance at the real file.
+
+        ``reconcile`` passes ``reload=True`` so a long-lived daemon
+        always diffs against the actual on-disk ``shortcuts.vdf`` rather
+        than a stale in-memory snapshot (e.g. after Steam restarts or
+        flushes shortcuts.vdf).
         """
-        if self._shortcuts_loaded:
+        if self._shortcuts_loaded and not reload:
             return
 
         result = await read_vdf_checked(self._shortcuts_path)
         if result.status is VdfStatus.UNREADABLE:
             self._shortcuts = {"shortcuts": {}}
             self._shortcuts_unreadable = True
+            self._shortcuts_loaded = False
             return
 
         self._shortcuts = result.data

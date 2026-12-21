@@ -82,7 +82,9 @@ class SyncGeneration:
     def __init__(self) -> None:
         """Start at generation 0 with no completed chain recorded."""
         self._run_id = 0
-        self._last_chain_covered: tuple[frozenset[str], int] | None = None
+        self._last_chain_covered: (
+            tuple[frozenset[str], int, frozenset[str] | None] | None
+        ) = None
 
     @property
     def run_id(self) -> int:
@@ -117,24 +119,41 @@ class SyncGeneration:
             return False
         return run_id != self._run_id
 
-    def chain_is_redundant(self, stores: frozenset[str], games: int) -> bool:
+    def chain_is_redundant(
+        self,
+        stores: frozenset[str],
+        games: int,
+        fingerprint: frozenset[str] | None = None,
+    ) -> bool:
         """Whether the post-sync chain would repeat the last completed one.
 
         Args:
             stores: the stores this run fetched.
             games: total game count this run produced.
+            fingerprint: optional set of ``store:store_game_id`` keys so a
+                library that added one game and removed another (unchanged
+                count) is not misclassified as identical.
 
         Returns:
             True when a chain has already completed for exactly this
-            store set and game count, so metadata/artwork/compat have
-            nothing new to look at.
+            store set, game count, and (when both carry one) game-id set.
         """
-        return self._last_chain_covered == (stores, games)
+        if self._last_chain_covered is None:
+            return False
+        prev_stores, prev_games, prev_fp = self._last_chain_covered
+        if prev_stores != stores or prev_games != games:
+            return False
+        if prev_fp is not None and fingerprint is not None:
+            return prev_fp == fingerprint
+        return True
 
     def record_chain_complete(
-        self, stores: frozenset[str], games: int,
+        self,
+        stores: frozenset[str],
+        games: int,
+        fingerprint: frozenset[str] | None = None,
     ) -> None:
-        """Remember the store set + game count a finished chain covered.
+        """Remember the store set + game count (+ optional IDs) a finished chain covered.
 
         Only call this once every registered phase has reported done for
         the current generation. Recording a chain that was cancelled
@@ -142,7 +161,7 @@ class SyncGeneration:
         actually happened — which is precisely the state that left 13
         Ubisoft games with no artwork at all.
         """
-        self._last_chain_covered = (stores, games)
+        self._last_chain_covered = (stores, games, fingerprint)
 
     def forget_chain(self) -> None:
         """Drop the completed-chain record so the next run cannot skip.
