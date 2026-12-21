@@ -352,20 +352,45 @@ class PostSyncReconcileService:
 
         async def _one(game: Game) -> bool:
             async with gate:
-                try:
-                    await self._metadata.enrich(game)
-                except Exception as e:
-                    logger.debug(
-                        "[PostSyncReconcile] metadata repair failed for "
-                        "%s: %s", game.title, e,
-                    )
-                    return False
-                return True
+                return await self._repair_one_metadata(game)
 
         results = await asyncio.gather(
             *(_one(g) for g in batch), return_exceptions=True,
         )
+        flush = getattr(self._metadata, "_flush_deferred_caches", None)
+        if callable(flush):
+            flush()
         report.metadata_repaired = sum(1 for r in results if r is True)
+
+    async def _repair_one_metadata(self, game: Game) -> bool:
+        """Run both enrichment stages for one game and check if it completed."""
+        try:
+            enriched = await self._metadata.enrich(game)
+        except Exception as e:
+            logger.debug(
+                "[PostSyncReconcile] metadata repair failed for %s: %s",
+                game.title, e,
+            )
+            return False
+
+        fetch_appdetails = getattr(
+            self._metadata, "fetch_appdetails_for_game", None,
+        )
+        if game.store != "steam" and callable(fetch_appdetails):
+            raw_id = enriched.get("steam_appid") if isinstance(enriched, dict) else None
+            hint_id = raw_id if isinstance(raw_id, int) and raw_id > 0 else None
+            try:
+                await fetch_appdetails(game, hint_steam_id=hint_id)
+            except Exception as e:
+                logger.debug(
+                    "[PostSyncReconcile] appdetails repair failed for %s: %s",
+                    game.title, e,
+                )
+
+        try:
+            return bool(self._metadata._has_complete_metadata(game))
+        except Exception:
+            return False
 
     # ── compat ───────────────────────────────────────────
 
