@@ -1,0 +1,130 @@
+/**
+ * Layout guard for CSS Loader themes that float Steam's `CloudStatusRow`
+ * beside `AppButtons` (e.g. Clean Gameview's `steamcloud.css`).
+ *
+ * Those themes hardcode `position: absolute; right: <N>px` assuming Steam's
+ * stock two-button `AppButtons` (controller + gear). Unifideck appends an
+ * Uninstall icon button inside `AppButtons`, widening it leftward into the
+ * floating cloud icon — and on tracked native Steam games with Steam Cloud,
+ * a second floating cloud row would stack directly on top of Steam's own.
+ *
+ * Measuring the live rects and shifting `right` just enough to clear both
+ * `AppButtons` and any preceding floating `CloudStatusRow` fixes the overlap
+ * for every theme while leaving normal-flow rows (vanilla Steam) untouched.
+ */
+
+const ICON_GAP_PX = 10;
+
+export interface FloatingCloudSelectors {
+  appButtonsSel: string;
+  cloudRowSel: string;
+  menuBtnSel: string;
+}
+
+/**
+ * Shift an absolutely/fixed-positioned cloud status row leftward when it
+ * overlaps the sibling `AppButtons` row or an earlier floating cloud row.
+ */
+export function adjustFloatingCloudRowPosition(
+  el: HTMLElement,
+  selectors: FloatingCloudSelectors,
+): void {
+  const view = el.ownerDocument.defaultView;
+  const parent = el.parentElement;
+  if (!view || !parent) return;
+
+  // Clear our previous inline override before measuring so repeated runs
+  // (resizes, Uninstall mounting/unmounting, theme toggles) stay idempotent.
+  el.style.removeProperty("right");
+  const cs = view.getComputedStyle(el);
+  if (cs.position !== "absolute" && cs.position !== "fixed") return;
+
+  const baseRight = Number.parseFloat(cs.right);
+  if (!Number.isFinite(baseRight)) return;
+
+  const elRect = el.getBoundingClientRect();
+  if (elRect.width <= 0 || elRect.height <= 0) return;
+
+  let maxRight = Number.POSITIVE_INFINITY;
+  const avoid = (rect: DOMRect, gap: number): void => {
+    if (rect.width <= 0 || rect.height <= 0) return;
+    if (rect.bottom <= elRect.top || rect.top >= elRect.bottom) return;
+    maxRight = Math.min(maxRight, rect.left - gap);
+  };
+
+  const appBtns = selectors.appButtonsSel
+    ? parent.querySelector<HTMLElement>(selectors.appButtonsSel)
+    : null;
+  if (appBtns) {
+    avoid(appBtns.getBoundingClientRect(), 0);
+    if (selectors.menuBtnSel) {
+      for (const btn of Array.from(
+        appBtns.querySelectorAll<HTMLElement>(selectors.menuBtnSel),
+      )) {
+        avoid(btn.getBoundingClientRect(), ICON_GAP_PX);
+      }
+    }
+  }
+
+  if (selectors.cloudRowSel) {
+    for (const sib of Array.from(
+      parent.querySelectorAll<HTMLElement>(selectors.cloudRowSel),
+    )) {
+      if (sib === el) break;
+      avoid(sib.getBoundingClientRect(), ICON_GAP_PX);
+    }
+  }
+
+  if (!Number.isFinite(maxRight)) return;
+  const shift = Math.ceil(elRect.right - maxRight);
+  if (shift > 0) {
+    el.style.setProperty("right", `${baseRight + shift}px`, "important");
+  }
+}
+
+/**
+ * Observe `el`, its parent, and sibling `AppButtons` so the cloud icon stays
+ * clear whenever buttons mount/unmount or the viewport resizes.
+ */
+export function observeFloatingCloudRow(
+  el: HTMLElement,
+  selectors: FloatingCloudSelectors,
+): () => void {
+  const run = (): void => adjustFloatingCloudRowPosition(el, selectors);
+  run();
+
+  const view = el.ownerDocument.defaultView;
+  const parent = el.parentElement;
+  if (!view || !parent) return () => {};
+
+  let raf = view.requestAnimationFrame(run);
+  const schedule = (): void => {
+    view.cancelAnimationFrame(raf);
+    raf = view.requestAnimationFrame(run);
+  };
+
+  const appBtns = selectors.appButtonsSel
+    ? parent.querySelector<HTMLElement>(selectors.appButtonsSel)
+    : null;
+
+  const ro =
+    typeof view.ResizeObserver === "function"
+      ? new view.ResizeObserver(schedule)
+      : null;
+  ro?.observe(el);
+  ro?.observe(parent);
+  if (appBtns) ro?.observe(appBtns);
+
+  const mo =
+    typeof view.MutationObserver === "function"
+      ? new view.MutationObserver(schedule)
+      : null;
+  mo?.observe(appBtns ?? parent, { childList: true, subtree: true });
+
+  return () => {
+    view.cancelAnimationFrame(raf);
+    ro?.disconnect();
+    mo?.disconnect();
+    el.style.removeProperty("right");
+  };
+}

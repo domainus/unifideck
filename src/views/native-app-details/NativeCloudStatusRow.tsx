@@ -36,6 +36,7 @@ import {
 import { useIrohStore } from "../../stores/iroh-store";
 import { IrohSteamGameModal } from "../../components/modals/IrohSteamGameModal";
 import type { Game } from "../../types/api";
+import { observeFloatingCloudRow } from "./cloud-row-layout";
 
 /** First class of a CSS-module name, for a selector. */
 function selectorOf(name: string | undefined): string {
@@ -123,15 +124,27 @@ const CloudStatusLine: FC<{
 }> = ({ line, open, disabled, labelOverride }) => {
   const { t } = useTranslation();
   const [el, setEl] = useState<HTMLDivElement | null>(null);
-  const c = getNativeClasses().playBar;
+  const native = getNativeClasses();
+  const c = native.playBar;
   const labelSel = selectorOf(c.CloudStatusLabel);
   const iconSel = selectorOf(c.CloudStatusIcon);
+  const appButtonsSel = selectorOf(native.details.AppButtons);
+  const cloudRowSel = selectorOf(c.CloudStatusRow);
+  const menuBtnSel = selectorOf(c.MenuButton);
   useRestingColours(
     el,
     labelSel,
     iconSel,
     `${line.key}|${line.problem ? 1 : 0}|${line.busy ? 1 : 0}`,
   );
+  useEffect(() => {
+    if (!el) return;
+    return observeFloatingCloudRow(el, {
+      appButtonsSel,
+      cloudRowSel,
+      menuBtnSel,
+    });
+  }, [el, appButtonsSel, cloudRowSel, menuBtnSel]);
   const text = line.token ? steamText(line.token, t(line.key)) : t(line.key);
   const body = (
     <CloudLineBody
@@ -144,7 +157,12 @@ const CloudStatusLine: FC<{
   if (!open) {
     return (
       <div
-        className={cx(c.CloudStatusRow, line.problem && c.CloudStatusSyncFail)}
+        ref={setEl}
+        className={cx(
+          ROW_MARKER,
+          c.CloudStatusRow,
+          line.problem && c.CloudStatusSyncFail,
+        )}
       >
         {body}
       </div>
