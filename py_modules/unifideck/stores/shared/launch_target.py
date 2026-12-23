@@ -31,12 +31,10 @@ from __future__ import annotations
 
 import logging
 import os
-import plistlib
 import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
-from xml.parsers.expat import ExpatError
 
 logger = logging.getLogger(__name__)
 
@@ -102,8 +100,13 @@ def is_macho_header(header: bytes) -> bool:
 
 def _mac_entry(bundle: Path) -> Path | None:
     try:
+        import plistlib  # Only macOS has to ship the XML parser.
+
         with (bundle / "Contents/Info.plist").open("rb") as stream:
             name = plistlib.load(stream).get("CFBundleExecutable")
+    except Exception:  # plistlib also propagates parser-specific errors for malformed bundles.
+        return None
+    try:
         if not isinstance(name, str) or not name or Path(name).name != name:
             return None
         binary = bundle / "Contents/MacOS" / name
@@ -111,7 +114,7 @@ def _mac_entry(bundle: Path) -> Path | None:
             return None
         with binary.open("rb") as stream:
             return binary if is_macho_header(stream.read(4)) else None
-    except (OSError, ValueError, AttributeError, ExpatError, plistlib.InvalidFileException):
+    except (OSError, ValueError, RuntimeError):
         return None
 
 
