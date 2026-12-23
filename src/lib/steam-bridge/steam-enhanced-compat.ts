@@ -106,7 +106,7 @@ html body.se-header-actions-ready:has(.d6lC1DgobB8- .title-area.OSX) .d6lC1DgobB
 }
 html body.se-header-actions-ready:has(.d6lC1DgobB8- .title-area.OSX) .se-list-brand:not(#se-none),
 html body.se-header-actions-ready:has(.d6lC1DgobB8- .title-area.OSX) .d6lC1DgobB8- .wea-05Lcymo-:not(#se-none) {
-  left: 80px !important;
+  inset-inline-start: 80px !important;
 }
 :root [data-se-lib-menu] .unifideck-se-menu-uninstall:not(#se-none),
 :root [data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-uninstall):not(#se-none) {
