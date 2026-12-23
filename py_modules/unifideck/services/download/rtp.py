@@ -102,25 +102,29 @@ def _digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _download_package(package: Package, work: Path, archive: Path) -> None:
+    request = urllib.request.Request(
+        "https://assets.rpgmakerweb.com/" + package.filename,
+        headers={"User-Agent": "OpenAI File Downloader, XaiImageApiFetch/1.0"},
+    )
+    tmp = work / package.filename
+    with urllib.request.urlopen(request, timeout=45) as response, tmp.open("wb") as output:
+        while chunk := response.read(1024 * 1024):
+            if output.tell() + len(chunk) > 210_000_000:
+                raise ValueError("Unexpected RTP download size")
+            output.write(chunk)
+    if _digest(tmp) != package.sha256:
+        raise ValueError("RTP checksum mismatch")
+    tmp.replace(archive)
+
+
 def installer(package: Package, work: Path) -> Path:
     """Verify cached files too. Only extract pinned installer files."""
     archive = cache() / package.filename
     if not consent(package).is_file():
         raise PermissionError("RTP license not accepted")
     if not archive.is_file() or _digest(archive) != package.sha256:
-        request = urllib.request.Request(
-            "https://assets.rpgmakerweb.com/" + package.filename,
-            headers={"User-Agent": "OpenAI File Downloader, XaiImageApiFetch/1.0"},
-        )
-        tmp = work / package.filename
-        with urllib.request.urlopen(request, timeout=45) as response, tmp.open("wb") as output:
-            while chunk := response.read(1024 * 1024):
-                if output.tell() + len(chunk) > 210_000_000:
-                    raise ValueError("Unexpected RTP download size")
-                output.write(chunk)
-        if _digest(tmp) != package.sha256:
-            raise ValueError("RTP checksum mismatch")
-        tmp.replace(archive)
+        _download_package(package, work, archive)
     if not package.installer:
         return archive
     with zipfile.ZipFile(archive) as bundle:

@@ -39,7 +39,10 @@ vi.mock("../../stores/sync-store", () => ({
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    cancel: () => {notifyCancelRequestedMock(); return callMock("cancel_sync");},
+    cancel: () => {
+      notifyCancelRequestedMock();
+      return callMock("cancel_sync");
+    },
   },
 }));
 
@@ -205,17 +208,27 @@ describe("background-sync-hud", () => {
 
   it("opens the matching panel for a concurrent extraction and sync", () => {
     const open = vi.fn();
-    const row = { game_title: "Example", status: "running", download_phase: "extracting",
-      progress_percent: 100, speed_mbps: 0, eta_seconds: 0, store: "dlsite" };
-    const stop = startBackgroundSyncHud({
-      getSnapshot:()=>({queue:{active:[row]},loading:false} as never),
-      subscribe:()=>()=>{},
-    },open);
-    const button=document.querySelector<HTMLButtonElement>(".ud-hud-download")!;
+    const row = {
+      game_title: "Example",
+      status: "running",
+      download_phase: "extracting",
+      progress_percent: 100,
+      speed_mbps: 0,
+      eta_seconds: 0,
+      store: "dlsite",
+    };
+    const stop = startBackgroundSyncHud(
+      {
+        getSnapshot: () => ({ queue: { active: [row] }, loading: false } as never),
+        subscribe: () => () => {},
+      },
+      open,
+    );
+    const button = document.querySelector<HTMLButtonElement>(".ud-hud-download")!;
     expect(button.textContent).toContain("Example");
     button.click();
     expect(open).toHaveBeenCalledWith("downloads");
-    emitSnapshot({...snapshot,isSyncing:true});
+    emitSnapshot({ ...snapshot, isSyncing: true });
     document.querySelector<HTMLElement>(".ud-hud-track")!.click();
     expect(open).toHaveBeenLastCalledWith("settings");
     expect(button.hidden).toBe(false);

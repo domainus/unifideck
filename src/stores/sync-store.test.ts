@@ -109,10 +109,14 @@ describe("sync-store final post-sync phase", () => {
 
   it("skips overlapping timer polls and ignores a late response after completion", async () => {
     let resolve!: (raw: unknown) => void;
-    callMock.mockClear().mockReturnValueOnce(new Promise(r => { resolve = r; }));
+    callMock.mockClear().mockReturnValueOnce(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
     await vi.advanceTimersByTimeAsync(1500);
     expect(callMock).toHaveBeenCalledTimes(1);
-    callMock.mockResolvedValueOnce(status({status:"complete", syncing:false}));
+    callMock.mockResolvedValueOnce(status({ status: "complete", syncing: false }));
     await syncStore.refresh();
     resolve(status(MID_COMPAT));
     await flush();
