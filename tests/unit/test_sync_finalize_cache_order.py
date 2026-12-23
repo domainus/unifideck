@@ -15,6 +15,7 @@ from __future__ import annotations
 import pytest
 
 from unifideck.core import sync_finalize_mixin as m
+from unifideck.core.sync_changes import SyncChanges
 from unifideck.core.sync_generation import SyncGeneration
 from unifideck.core.sync_progress import SyncProgress
 from unifideck.core.sync_queue import sync_plan
@@ -29,8 +30,10 @@ class _Registry:
 
 
 class _Svc(m._SyncFinalizeMixin):
-    def __init__(self, bus: EventBus) -> None:
+    def __init__(self, bus: EventBus, changes: SyncChanges) -> None:
         self._bus = bus
+        self._changes = changes
+        self._store_sync_times = {}
         self._progress = SyncProgress()
         self._all_games: dict[str, list[Game]] = {}
         self._last_sync_time: float | None = None
@@ -70,9 +73,9 @@ class _Svc(m._SyncFinalizeMixin):
 
 
 @pytest.mark.asyncio
-async def test_aggregate_runs_before_cache_save():
+async def test_aggregate_runs_before_cache_save(tmp_path):
     bus = EventBus()
-    svc = _Svc(bus)
+    svc = _Svc(bus, SyncChanges(tmp_path / "checkpoint.json"))
     libraries = {
         "epic": [Game(app_id=0, store="epic", store_game_id="a", title="A")],
     }

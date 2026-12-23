@@ -15,6 +15,7 @@
  * fallback for anything the scan missed, and a "Reset to default" that always
  * gets the user back.
  */
+import { GameRuntime } from "../downloads/GameRuntime";
 import { FC, useState } from "react";
 import { ConfirmModal, DialogButton, Focusable } from "@decky/ui";
 import { openFilePicker, FileSelectionType } from "@decky/api";
@@ -46,6 +47,7 @@ interface SetResult {
 }
 
 interface Props {
+  appId: number;
   store: string;
   gameId: string;
   gameTitle: string;
@@ -61,6 +63,7 @@ const rowStyle = {
 } as const;
 
 export const ChangeExecutableModal: FC<Props> = ({
+  appId,
   store,
   gameId,
   gameTitle,
@@ -173,6 +176,15 @@ export const ChangeExecutableModal: FC<Props> = ({
         {t("play.exe.subtitle")}
       </div>
 
+      {data && (
+        <GameRuntime
+          game={{
+            app_id: appId,
+            title: gameTitle,
+            exe_path: data.current_rel ?? data.default_rel ?? undefined,
+          }}
+        />
+      )}
       {list.loading && <div>{t("common.loading")}</div>}
       {list.error && <div>{t("play.exe.unavailable")}</div>}
 

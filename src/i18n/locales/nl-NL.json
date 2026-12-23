@@ -182,7 +182,38 @@
     "replaceImagesBody": "Alle afbeeldingen worden opnieuw gedownload. Afbeeldingen die je zelf koos, worden vervangen.",
     "replaceImagesConfirm": "Vervangen"
   },
+  "steamCompatibility": {
+    "title": "Steam-compatibiliteit",
+    "empty": "Open de bibliotheek of een spelpagina om de integraties te controleren.",
+    "ok": "Werkt",
+    "degraded": "Beperkt",
+    "off": "Niet beschikbaar",
+    "notNeeded": "Niet nodig"
+  },
+  "gameRuntime": {
+    "all": "Alle platforms",
+    "mac": "Native voor macOS",
+    "linux": "Native voor Linux",
+    "wine": "Vereist Wine",
+    "proton": "Vereist Proton",
+    "unknown": "Onbekend platform",
+    "repair": "Afhankelijkheden herstellen",
+    "license": "Dit spel vereist het RTP van RPG Maker {{edition}}. Lees de licentie van de uitgever voordat je akkoord gaat. De runtime wordt in de prefix van het spel geïnstalleerd. Het pakket wordt hergebruikt voor andere spellen.",
+    "review": "Licentie lezen",
+    "accept": "Akkoord en installeren",
+    "waiting": "Licentie van RPG Maker {{edition}} bekijken",
+    "installing": "RPG Maker {{edition}} RTP wordt geïnstalleerd",
+    "checking": "Afhankelijkheden controleren…",
+    "failed": "Installatie mislukt. Probeer het opnieuw.",
+    "ready": "Installatie van RPG Maker {{edition}} voltooid",
+    "busy": "Sluit eerst het spel.",
+    "none": "Geen externe RPG Maker-runtime gedetecteerd.",
+    "missing": "Spelbestanden niet beschikbaar.",
+    "unsupported": "De runtime kan alleen worden geïnstalleerd voor een spel dat Proton op Linux gebruikt."
+  },
   "librarySync": {
+    "changeSummary": "{{added}} toegevoegd · {{updated}} bijgewerkt · {{removed}} verwijderd · {{failedStores}} winkels met fouten",
+    "remaining": "Nog {{count}}",
     "title": "BIBLIOTHEEK SYNC",
     "syncLibraries": "Bibliotheken synchroniseren",
     "forceSync": "Synchronisatie forceren",
@@ -1025,6 +1056,11 @@
     "cloudUnknown": "Onbekend"
   },
   "downloads": {
+    "verify": "Installatie controleren",
+    "verified": "Startdoel gecontroleerd",
+    "repaired": "Startdoel hersteld",
+    "verifyMissing": "Geen startdoel gevonden. Installeer het spel opnieuw.",
+    "verifyFailed": "Kan de installatie niet controleren.",
     "title": "Downloads",
     "empty": "Geen downloads. Installeer games uit je bibliotheek om ze hier te zien.",
     "current": "Nu aan het downloaden",

@@ -182,7 +182,38 @@
     "replaceImagesBody": "Tüm görseller yeniden indirilir. Kendi seçtiğin görseller değiştirilir.",
     "replaceImagesConfirm": "Değiştir"
   },
+  "steamCompatibility": {
+    "title": "Steam uyumluluğu",
+    "empty": "Entegrasyonları kontrol etmek için kütüphaneyi veya bir oyun sayfasını açın.",
+    "ok": "Çalışıyor",
+    "degraded": "Sınırlı",
+    "off": "Kullanılamıyor",
+    "notNeeded": "Gerekli değil"
+  },
+  "gameRuntime": {
+    "all": "Tüm platformlar",
+    "mac": "Yerel macOS sürümü",
+    "linux": "Yerel Linux sürümü",
+    "wine": "Wine gerekli",
+    "proton": "Proton gerekli",
+    "unknown": "Bilinmeyen platform",
+    "repair": "Bağımlılıkları onar",
+    "license": "Bu oyun RPG Maker {{edition}} RTP paketini gerektirir. Kabul etmeden önce yayıncının lisansını inceleyin. Çalışma ortamı oyunun önek dizinine kurulacak ve bu paket diğer oyunlarda da kullanılacaktır.",
+    "review": "Lisansı oku",
+    "accept": "Kabul et ve yükle",
+    "waiting": "RPG Maker {{edition}} lisansını incele",
+    "installing": "RPG Maker {{edition}} RTP yükleniyor",
+    "checking": "Bağımlılıklar kontrol ediliyor…",
+    "failed": "Kurulum başarısız oldu. Tekrar deneyin.",
+    "ready": "RPG Maker {{edition}} kurulumu tamamlandı",
+    "busy": "Önce oyunu kapatın.",
+    "none": "Harici bir RPG Maker çalışma ortamı algılanmadı.",
+    "missing": "Oyun dosyaları kullanılamıyor.",
+    "unsupported": "Çalışma ortamı kurulumu için Linux üzerinde Proton kullanan bir oyun gerekir."
+  },
   "librarySync": {
+    "changeSummary": "Eklenen: {{added}} · Güncellenen: {{updated}} · Kaldırılan: {{removed}} · Hata veren mağaza: {{failedStores}}",
+    "remaining": "Kalan: {{count}}",
     "title": "KÜTÜPHANE SENK.",
     "syncLibraries": "Kütüphaneleri Senkronize Et",
     "forceSync": "Zorla Senkronize Et",
@@ -1025,6 +1056,11 @@
     "cloudUnknown": "Bilinmiyor"
   },
   "downloads": {
+    "verify": "Kurulumu doğrula",
+    "verified": "Başlatma hedefi doğrulandı",
+    "repaired": "Başlatma hedefi onarıldı",
+    "verifyMissing": "Başlatma hedefi bulunamadı. Oyunu yeniden yükleyin.",
+    "verifyFailed": "Kurulum doğrulanamadı.",
     "title": "İndirmeler",
     "empty": "Aktif indirme yok. Kütüphanenizden oyun yükleyerek burada görebilirsiniz.",
     "current": "Şu Anda İndirilen",

@@ -6,6 +6,7 @@ Resolves ``XDG_DATA_HOME`` / ``Path.home()`` on every call so pytest's
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -13,7 +14,12 @@ import re
 from pathlib import Path
 from typing import Any
 
+from unifideck.config.config_persistence import atomic_write_json
+from unifideck.core.safe_delete import canonical_prefix
 from unifideck.core.types import Events, Result
+
+from .archive_validation import usable_target
+from .launch_target import find_executable
 
 logger = logging.getLogger(__name__)
 
@@ -49,15 +55,35 @@ class InstallMarkerStore:
 
     def save(self, game_id: str, payload: dict[str, Any]) -> None:
         """Write *payload* for *game_id*."""
-        try:
-            directory = self.marker_dir()
-            directory.mkdir(parents=True, exist_ok=True)
-            record = {"game_id": str(game_id), **payload}
-            self.marker_path(game_id).write_text(
-                json.dumps(record, indent=2), encoding="utf-8",
+        atomic_write_json(self.marker_path(game_id), {**payload, "game_id": game_id})
+
+    def verify(self, game_id: str, current: str) -> tuple[str, str, bool] | None:
+        """Repair stale marker paths only. Never remove an install or touch saves."""
+        record = self.load(game_id)
+        if not record or record.get("game_id") != game_id:
+            return None
+        root = Path(record.get("install_path") or "")
+        if not root.is_absolute() or not root.is_dir():
+            return None
+        saved = record.get("exe_path") or ""
+        # Honour a working override, including a game promoted out of Setup.exe
+        # into this game's own Proton prefix.
+        prefix = canonical_prefix(game_id) / "drive_c"
+        for candidate in (current, saved):
+            if usable_target(root, candidate) or usable_target(prefix, candidate):
+                target = candidate
+                break
+        else:
+            target = find_executable(
+                str(root), prefer_native=bool(record.get("prefer_native")), title=record.get("title"),
             )
-        except Exception:
-            logger.exception("[%s] Could not save marker for %s", self._log_tag, game_id)
+            if not usable_target(root, target):
+                return None
+        if self.load(game_id) != record:
+            raise RuntimeError("Installation changed while verifying.")
+        if target != saved:
+            self.save(game_id, {**record, "exe_path": target})
+        return str(root), target, target != saved
 
     def load(self, game_id: str) -> dict[str, Any] | None:
         """Load the persisted marker for *game_id*, or None if absent/invalid."""
@@ -157,8 +183,6 @@ async def uninstall_marked_game(
     game_id: str,
 ) -> Result:
     """Delete the installed directory recorded in *markers* and remove its record."""
-    import asyncio
-
     from unifideck.core.safe_delete import safe_rmtree
 
     info = markers.load(game_id)
@@ -176,6 +200,10 @@ class ArchiveStoreMixin:
 
     _installer: Any
     store_info: Any
+
+    async def verify_installation(self, game_id: str, current: str) -> tuple[str, str, bool] | None:
+        markers: InstallMarkerStore = self._installer._markers
+        return await asyncio.to_thread(markers.verify, game_id, current)
 
     async def uninstall_game(self, game_id: str, **kwargs: Any) -> Result:
         del kwargs

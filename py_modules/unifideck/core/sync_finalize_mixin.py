@@ -17,6 +17,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+from .sync_changes import revision
 from .sync_queue import ResolvedRun
 from .sync_scope import scoped_games
 from .types import Events, Game, SyncResult
@@ -24,6 +25,7 @@ from .types import Events, Game, SyncResult
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from unifideck.core.sync_changes import SyncChanges
     from unifideck.core.sync_generation import SyncGeneration
     from unifideck.core.sync_progress import SyncProgress
     from unifideck.core.sync_run_tracker import RunEnd, RunTracker
@@ -46,6 +48,8 @@ class _SyncFinalizeMixin:
     # State provided by the host SyncService at runtime.
     _registry: StoreRegistry
     _bus: EventBus
+    _store_sync_times: dict[str, float]
+    _changes: SyncChanges
     _all_games: dict[str, list[Game]]
     _last_sync_time: float | None
     _progress: SyncProgress
@@ -74,10 +78,16 @@ class _SyncFinalizeMixin:
 
     def _adopt_libraries(
         self, libraries: dict[str, list[Game]], errors: dict[str, str],
-    ) -> None:
-        """Give this run's games their app ids and make them the library."""
+        run: ResolvedRun,
+    ) -> dict[str, list[str]]:
+        """Compare against the previous library before replacing it."""
+        summary, changed = self._changes.compare(
+            self._all_games, libraries, run, errors, self._store_sync_times,
+        )
+        self._progress.summary = summary if run.fetched else None
         self._populate_app_ids(libraries)
         self._all_games = self._with_unanswered_stores(libraries, errors)
+        return changed
 
     def _with_unanswered_stores(
         self, libraries: dict[str, list[Game]], errors: dict[str, str],
@@ -128,10 +138,14 @@ class _SyncFinalizeMixin:
         """
         duration_ms = int((time.monotonic() - started) * 1000)
         fetched = tuple(name for name in libraries if name in run.fetched)
-        self._adopt_libraries(libraries, errors)
+        changed = self._adopt_libraries(libraries, errors, run)
         total_games = sum(len(g) for g in libraries.values())
         self._progress.set_library_totals(total_games)
-        skip_chain = self._chain_is_redundant(libraries, total_games, run)
+        # A library may be unchanged even though the prior run skipped
+        # artwork or was interrupted before it reached this store.
+        skip_chain = run.artwork_stores <= changed.keys() and self._chain_is_redundant(
+            libraries, total_games, run,
+        )
         # _aggregate_results (via _maybe_annotate_duplicate_groups) mutates
         # the Game objects backing `libraries`/`self._all_games` in place
         # (dedupe_group_id, edition_label). The cache save in `_persist_run`
@@ -142,6 +156,8 @@ class _SyncFinalizeMixin:
         # silently lost the annotation.
         result = self._aggregate_results(libraries, errors, duration_ms, total)
         payload = _complete_payload(run, fetched, errors, skip_chain)
+        if changed:
+            payload["changed_game_ids"] = changed
         self._start_artwork_progress(run, result.games, payload)
         self._persist_run(fetched, errors)
         # Tracked before the emit: a phase can report done during it.
@@ -173,7 +189,9 @@ class _SyncFinalizeMixin:
         artwork it never fetched (thirteen Ubisoft games with none), and
         a partial run skipped the other stores' games entirely.
         """
-        if end.outcome == "complete" and self._progress.status != "cancelled":
+        success = end.outcome == "complete" and self._progress.status != "cancelled"
+        self._changes.finish(self._store_sync_times if success else None)
+        if success:
             self._progress.mark_complete()
             self._spawn_size_backfill()
             if not end.partial:
@@ -203,7 +221,7 @@ class _SyncFinalizeMixin:
         A force fetch or an artwork replace never skips: both exist
         precisely to redo work the caches would otherwise short-circuit.
         """
-        if run.fetch_force or run.art_replace:
+        if run.fetch_force or run.art_replace or run.artwork_stores - run.fetched:
             return False
         stores = frozenset(libraries.keys())
         redundant = self._generation.chain_is_redundant(
@@ -310,5 +328,5 @@ def _library_fingerprint(
             game_id = getattr(game, "store_game_id", None)
             if not isinstance(game_id, str) or not game_id:
                 return None
-            keys.add(f"{store}:{game_id}")
+            keys.add(f"{store}:{game_id}:{revision(game)!r}")
     return frozenset(keys)

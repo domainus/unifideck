@@ -18,6 +18,7 @@ the head of the queue until no warmup is running.
 from __future__ import annotations
 
 import logging
+import platform
 from typing import TYPE_CHECKING, Any
 
 from unifideck.launcher.wrapper_stores import is_wrapper_store
@@ -98,7 +99,14 @@ class _WarmupMixin:
         try:
             await self._emit_queue_refresh(item)
             logger.info("[DownloadWorker] running prefix warmup for %s", key)
-            outcome = await runner.run(key, lambda: hook(item))
+            async def prepare() -> None:
+                from .rtp import after_warmup
+
+                await hook(item)
+                if platform.system() == "Linux":
+                    await after_warmup(item, self._emit_queue_refresh)
+
+            outcome = await runner.run(key, prepare)
             logger.info("[DownloadWorker] prefix warmup %s for %s", outcome, key)
         finally:
             warming.discard(key)

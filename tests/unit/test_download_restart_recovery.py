@@ -327,3 +327,27 @@ async def test_resumable_http_download_preserves_part_and_resumes_with_range(
     )
     assert (dest2, size2) == (dest, len(full_payload))
     assert session.calls == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("status", "headers", "reason"), [
+    (401, {}, "login expired"),
+    (206, {"Content-Range": "bytes 4-7/8"}, "range"),
+    (206, {"Content-Range": "bytes 0-3/8"}, "range"),
+    (206, {"Content-Range": "bytes 0-7/8"}, "incomplete"),
+    (200, {"Content-Length": "8"}, "incomplete"),
+])
+async def test_download_does_not_promote_expired_or_short_response(
+    tmp_path: Path, status: int, headers: dict[str, str], reason: str,
+) -> None:
+    url = "https://cdn.example/game.zip"
+    response = _FakeResponse(status, [b"AAAA"], headers, url)
+    response.content_length = int(headers.get("Content-Length", "4"))
+    session = MagicMock()
+    session.get.return_value = response
+    with pytest.raises(RuntimeError, match=reason):
+        await resumable_download_part(
+            session, url, staging=tmp_path, part_key="part1",
+            default_name="game.zip", error_label="Test",
+        )
+    assert find_completed_staged_part(tmp_path, "part1") is None

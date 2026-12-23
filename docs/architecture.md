@@ -115,6 +115,7 @@ an RPC mixin calls into:
 | `sync_worker_mixin.py`   | The request queue, its one background worker, and cancel |
 | `sync_run_tracker.py`    | When a run has really finished, post-sync chain included |
 | `sync_run_mixin.py`      | Drives one sync run across the stores          |
+| `sync_changes.py`        | Store revision deltas, completion counts and interrupted-run checkpoints |
 | `sync_cache_mixin.py`    | Reads and writes the library cache             |
 | `sync_queries_mixin.py`  | Per-game lookups against a synced library      |
 | `sync_results_mixin.py`  | Assembles the per-store result envelope        |
@@ -186,7 +187,8 @@ The `Plugin` class in `main.py` is composed from the RPC mixin classes enumerate
 | -------------------------- | ------------------------------------------------------------------------------- |
 | `StoreRPCMixin`            | `check_store_status`, `get_store_infos`, `store_auth`, `connect_gamevault`, `connect_gamevault_local`, `clear_store_auths` |
 | `SyncRPCMixin`             | `sync_libraries`, `force_sync_libraries`, `sync_store_libraries`, `resync_store_artwork`, `get_game_info`, `get_sync_progress` |
-| `DownloadRPCMixin`         | `install_game`, `uninstall_game`, `update_game`, `cancel_download`, `get_download_queue`, `pause_download`, `resume_download`, `set_download_paused`, `set_download_queue_index` (Steam Downloads page controls), `get_available_updates`, `get_gog_game_languages`, `get_install_languages` (install-language picker; Epic and EA through the store's `get_install_language_options`), `get_anticheat_status` (Easy Anti-Cheat Linux v2 host checks before an install; `launcher/anticheat/`) |
+| `RuntimeRPCMixin`          | `respond_runtime_license`, `repair_dependencies` use `services/download/rtp.py` for consent, verified downloads and per-game setup |
+| `DownloadRPCMixin`         | `verify_installation`, `install_game`, `uninstall_game`, `update_game`, `cancel_download`, `get_download_queue`, `pause_download`, `resume_download`, `set_download_paused`, `set_download_queue_index` (Steam Downloads page controls), `get_available_updates`, `get_gog_game_languages`, `get_install_languages` (install-language picker; Epic and EA through the store's `get_install_language_options`), `get_anticheat_status` (Easy Anti-Cheat Linux v2 host checks before an install; `launcher/anticheat/`) |
 | `StorageRPCMixin`          | `get_storage_locations`, `get_browseable_devices`, `set_custom_install_path`    |
 | `LaunchRPCMixin`           | `notify_game_launched`, `notify_game_stopped`, `get_launch_failures`, `get_battlenet_launch_choices`, `set_battlenet_launch_choice` |
 | `AuthShortcutsRPCMixin`    | `get_<store>_auth_shortcut_context`, `get_compat_tool_for_game`                  |

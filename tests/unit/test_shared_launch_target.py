@@ -255,3 +255,20 @@ def test_title_match_ignores_punctuation_and_case(tmp_path):
     assert find_executable(
         str(tmp_path), title="Baldur's Gate",
     ) == str(script)
+
+
+def test_macos_prefers_bundle_entry_over_helper_and_windows(tmp_path, monkeypatch):
+    import plistlib
+    import sys
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    contents = tmp_path / "Example.app/Contents"
+    binary = contents / "MacOS/Example.Game"
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(bytes.fromhex("cffaedfe"))
+    binary.chmod(0o755)
+    (contents / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": binary.name}))
+    (tmp_path / "Game.exe").write_bytes(b"MZ")
+    assert find_executable(str(tmp_path)) == str(binary)
+    (contents / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "../Example.Game"}))
+    assert find_executable(str(tmp_path)) == str(tmp_path / "Game.exe")

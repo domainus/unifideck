@@ -78,6 +78,8 @@ class SyncStoreImpl {
   };
   private _listeners = new Set<Listener>();
   private _unsubs: (() => void)[] = [];
+  private _pollVersion = 0;
+  private _polling = false;
   private _pollTimer: ReturnType<typeof setInterval> | null = null;
   private _pendingPhases = new Set<string>();
   private _observedActiveSync = false;
@@ -126,6 +128,8 @@ class SyncStoreImpl {
             : ["artwork", "metadata", "proton_meta"],
         );
         // Latch this run's generation; later phase events must match it.
+        this._pollVersion++;
+        this._polling = false;
         this._currentRunId = readRunId(payload);
         // A new generation supersedes any restart armed by the previous
         // one — that reconcile's counters described a library state this
@@ -356,9 +360,18 @@ class SyncStoreImpl {
     }
   }
 
-  /** Notify the store that a cancel was requested. */
-  notifyCancelRequested(): void {
+  async cancel(): Promise<void> {
+    if (this._snapshot.isCancelling || !this._snapshot.isSyncing) return;
+    const run = this._currentRunId;
     this._update({ isCancelling: true });
+    try {
+      const raw = await call<[], unknown>(rpcRoutes.cancelSync);
+      if (unwrapRpcEnvelope<boolean>(raw) === false)
+        throw new Error("Cancel declined");
+    } catch (error) {
+      if (run === this._currentRunId) this._update({ isCancelling: false });
+      console.warn("[SyncStore] cancel failed", error);
+    }
   }
 
   /**
@@ -390,8 +403,11 @@ class SyncStoreImpl {
   // ── Internals ─────────────────────────────────────────
 
   private async _pollOnce(): Promise<void> {
+    const version = ++this._pollVersion;
+    this._polling = true;
     try {
       const raw = await call<[], unknown>(rpcRoutes.getSyncProgress);
+      if (version !== this._pollVersion) return;
       const data = unwrapRpcEnvelope<
         SyncProgress & { syncing?: boolean; cooldown_ms?: number }
       >(raw, { route: rpcRoutes.getSyncProgress, throwing: false });
@@ -426,18 +442,21 @@ class SyncStoreImpl {
       this._update(partial);
     } catch (e) {
       console.warn("[SyncStore] poll failed", e);
+    } finally {
+      if (version === this._pollVersion) this._polling = false;
     }
   }
 
   private _startPolling(): void {
     if (this._pollTimer) return;
-    this._pollTimer = setInterval(
-      () => void this._pollOnce(),
-      PROGRESS_POLL_MS,
-    );
+    this._pollTimer = setInterval(() => {
+      if (!this._polling) void this._pollOnce();
+    }, PROGRESS_POLL_MS);
   }
 
   private _stopPolling(): void {
+    this._pollVersion++;
+    this._polling = false;
     if (this._pollTimer) {
       clearInterval(this._pollTimer);
       this._pollTimer = null;

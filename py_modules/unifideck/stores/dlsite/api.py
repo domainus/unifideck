@@ -147,6 +147,10 @@ def classify_download_redirect(location: str) -> str:
     """Classify a ``/api/v3/download`` redirect location."""
     parsed = urlparse(location)
     path = parsed.path.lower()
+    if "restricted-access-notice" in path:
+        return "restricted"
+    if "/login" in path or "/signin" in path:
+        return "login"
     if "/home/download/split" in path or "/home/split" in path:
         return "split"
     if "/home/serial" in path or "/home/download/serial" in path:
@@ -439,6 +443,10 @@ class DlsiteApiClient:
                 target = urljoin(DOWNLOAD_URL, location)
 
             kind = classify_download_redirect(target)
+            if kind == "restricted":
+                raise RuntimeError(f"DLsite restricted access to {work_id} from this region.")
+            if kind == "login":
+                raise DlsiteAuthError("DLsite login expired. Please sign in again.")
             if kind == "split":
                 return await self._resolve_split_plan(session, work_id, target)
             if kind == "serial":

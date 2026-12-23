@@ -259,6 +259,7 @@ async def _boot_layer5_services(
     # instead of waiting for the next sync. No-ops once the cache is full.
     plugin.sync_service.resume_size_backfill()
     await start_async_services(plugin.services)
+    await plugin.sync_service.resume_interrupted_sync()
 
 async def _boot_updater(plugin: Any, decky_plugin_dir: str) -> None:
     """Wire the self-updater service.

@@ -33,6 +33,7 @@ from .sync_queue import SyncPlan
 from .types import Events, SyncResult
 
 if TYPE_CHECKING:
+    from unifideck.core.sync_changes import SyncChanges
     from unifideck.core.sync_progress import SyncProgress
     from unifideck.core.sync_run_tracker import RunTracker
     from unifideck.event_bus import EventBus
@@ -44,6 +45,7 @@ class _SyncWorkerMixin:
     """Request queue + background worker for :class:`SyncService`."""
 
     # State provided by the host SyncService at runtime.
+    _changes: SyncChanges
     _bus: EventBus
     _lock: asyncio.Lock
     _lock_acquired_at: float | None
@@ -146,6 +148,7 @@ class _SyncWorkerMixin:
             self._work_ready.clear()
         _resolve(tickets, _cancelled())
         self._cancel_event.set()
+        self._changes.finish()
         # Mark progress cancelled before the tracker ends the run, so the
         # post-sync loops see it and the end callback keeps the status.
         self._progress.mark_cancelled()
@@ -232,6 +235,7 @@ class _SyncWorkerMixin:
         if not self._tracker.is_idle():
             self._tracker.abort(reason)
             return
+        self._changes.finish()
         self._progress.mark_error(reason)
         self._bus.set_sync_progress(None)
 

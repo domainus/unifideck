@@ -24,6 +24,7 @@ from .types import Game
 
 if TYPE_CHECKING:
     from unifideck.config import ConfigManager
+    from unifideck.core.sync_changes import SyncChanges
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,7 @@ class _SyncCacheMixin:
 
     # Provided by the host SyncService at runtime.
     _config: ConfigManager | None
+    _changes: SyncChanges
     _all_games: dict[str, list[Game]]
     _last_sync_time: float | None
     _bus: Any
@@ -194,6 +196,7 @@ class _SyncCacheMixin:
         self._all_games = {}
         self._last_sync_time = None
         self._store_sync_times = {}
+        self._changes.reset()
         with contextlib.suppress(OSError):
             self._get_library_cache_path().unlink(missing_ok=True)
         logger.info("[SyncService] library state reset (in-memory + cache file)")

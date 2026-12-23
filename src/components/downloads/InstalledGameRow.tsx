@@ -16,6 +16,9 @@
 import { FC, useMemo, useState } from "react";
 import { DialogButton, showModal } from "@decky/ui";
 import { useTranslation } from "react-i18next";
+import { useRPCMutation } from "../../api/useRPC";
+import { rpcRoutes } from "../../api/rpc-routes";
+import { GameRuntime } from "./GameRuntime";
 import { useGameActions } from "../../hooks/useGameActions";
 import { useGameUpdate } from "../../hooks/useGameUpdate";
 import { useToast } from "../../hooks/useToast";
@@ -66,6 +69,62 @@ const META_STYLE = {
   color: UI.muted,
   marginTop: 2,
 } as const;
+
+const VerifyInstallation: FC<{
+  appId: number;
+  busy: boolean;
+  setBusy: (value: boolean) => void;
+}> = ({ appId, busy, setBusy }) => {
+  const { t } = useTranslation();
+  const { mutate } = useRPCMutation<
+    [number],
+    { status: "verified" | "repaired" | "missing" }
+  >(rpcRoutes.verifyInstallation);
+  const [message, setMessage] = useState("");
+  const verify = async () => {
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await mutate(appId);
+      setMessage(
+        result?.status === "verified"
+          ? t("downloads.verified", "Launch target verified")
+          : result?.status === "repaired"
+          ? t("downloads.repaired", "Launch target repaired")
+          : result?.status === "missing"
+          ? t(
+              "downloads.verifyMissing",
+              "No launch target found. Reinstall the game.",
+            )
+          : t("downloads.verifyFailed", "Could not verify installation."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div style={{ marginTop: 6 }}>
+      <DialogButton
+        style={{
+          ...ACTION_BTN_STYLE,
+          maxWidth: "100%",
+          whiteSpace: "normal",
+          height: "auto",
+          minHeight: TARGET_MIN_QAM,
+        }}
+        disabled={busy}
+        onClick={verify}
+      >
+        {t("downloads.verify", "Verify installation")}
+      </DialogButton>
+      {message && (
+        <div role="status" style={META_STYLE}>
+          {message}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const InstalledGameRow: FC<Props> = ({ game, disk, onUninstalled }) => {
   const { t } = useTranslation();
@@ -211,6 +270,15 @@ export const InstalledGameRow: FC<Props> = ({ game, disk, onUninstalled }) => {
           {game.title}
         </div>
         {meta !== "" && <div style={META_STYLE}>{meta}</div>}
+        <GameRuntime game={game} />
+        {appId != null &&
+          (game.store === "dlsite" || game.store === "jastusa") && (
+            <VerifyInstallation
+              appId={appId}
+              busy={busy || actions.isWorking}
+              setBusy={setBusy}
+            />
+          )}
       </div>
       {appId != null && (
         // A PLAIN div, not a Focusable: the whole Installed list is wrapped in

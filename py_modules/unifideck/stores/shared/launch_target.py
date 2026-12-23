@@ -32,6 +32,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -89,6 +90,49 @@ _MONO_KICKSTART_MARKERS = ("monoconfig", "monomachineconfig")
 _MONO_LIB_GLOB = "libmono-*.so*"
 
 
+def is_macho_header(header: bytes) -> bool:
+    """Thin and universal Mach-O binaries, in either byte order."""
+    return int.from_bytes(header[:4], "big") in {
+        0xFEEDFACE, 0xFEEDFACF, 0xCEFAEDFE, 0xCFFAEDFE,
+        0xCAFEBABE, 0xBEBAFECA, 0xCAFEBABF, 0xBFBAFECA,
+    }
+
+
+def _mac_entry(bundle: Path) -> Path | None:
+    try:
+        import plistlib  # Only macOS has to ship the XML parser.
+
+        with (bundle / "Contents/Info.plist").open("rb") as stream:
+            name = plistlib.load(stream).get("CFBundleExecutable")
+    except Exception:  # plistlib also propagates parser-specific errors for malformed bundles.
+        return None
+    try:
+        if not isinstance(name, str) or not name or Path(name).name != name:
+            return None
+        binary = bundle / "Contents/MacOS" / name
+        if not binary.resolve().is_relative_to(bundle.resolve()) or not os.access(binary, os.X_OK):
+            return None
+        with binary.open("rb") as stream:
+            return binary if is_macho_header(stream.read(4)) else None
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def _mac_game(root: Path, title: str | None) -> str | None:
+    # Stop at each bundle so Chromium helpers and framework tools cannot win.
+    choices = []
+    for base, dirs, _ in os.walk(root):
+        folder = Path(base)
+        dirs[:] = [d for d in dirs if d.lower() not in _PRUNE_DIRS]
+        if folder.suffix.lower() != ".app":
+            continue
+        dirs.clear()
+        target = _mac_entry(folder)
+        if target and not _looks_like_a_utility(str(target)):
+            choices.append((_matches_title(folder.stem, title), -len(folder.parts), str(target)))
+    return max(choices)[2] if choices else None
+
+
 def find_executable(
     install_dir: str,
     *,
@@ -107,6 +151,10 @@ def find_executable(
     Optional so the remote path, which has no title to offer here, is
     unaffected.
     """
+    if sys.platform.startswith("darwin"):
+        native = _mac_game(Path(install_dir), title)
+        if native or Path(install_dir).suffix.lower() == ".app":
+            return native
     pools = _collect(install_dir, title=title)
     order = (
         (_KIND_NATIVE, _KIND_WINDOWS)
@@ -187,6 +235,8 @@ def _iter_candidates(
     """
     root = Path(install_dir)
     for dirpath, dirs, files in os.walk(install_dir):
+        if sys.platform.startswith("darwin"):
+            dirs[:] = [d for d in dirs if not d.lower().endswith(".app")]
         dirs[:] = [d for d in dirs if d.lower() not in _PRUNE_DIRS]
         try:
             depth = len(Path(dirpath).relative_to(root).parts)
@@ -250,7 +300,9 @@ def _is_native_runnable(full: str) -> bool:
             header = fh.read(4)
     except OSError:
         return False
-    return header == _ELF_MAGIC or header.startswith(_SHEBANG)
+    return header == _ELF_MAGIC or header.startswith(_SHEBANG) or (
+        sys.platform.startswith("darwin") and is_macho_header(header)
+    )
 
 
 def _bonus(kind: str, full: str, title: str | None = None) -> float:

@@ -20,6 +20,11 @@ from unifideck.stores.shared.archive_extract import (
     unpack_or_stage,
     zip_install_size,
 )
+from unifideck.stores.shared.archive_validation import (
+    DownloadLoginError,
+    check_downloads,
+    require_launch_target,
+)
 from unifideck.stores.shared.http_download import (
     ProgressCallback,
     find_completed_staged_part,
@@ -30,7 +35,6 @@ from unifideck.stores.shared.install_markers import (
     uninstall_marked_game,
 )
 from unifideck.stores.shared.install_target import announce_install_target
-from unifideck.stores.shared.launch_target import find_executable
 
 from .api import (
     JastDownloadLink,
@@ -210,8 +214,8 @@ class JastUsaInstaller:
             downloaded_files, game_dir, fallback_zip_encoding="cp932",
         )
         exe_path = await asyncio.to_thread(
-            find_executable,
-            str(game_dir),
+            require_launch_target,
+            game_dir,
             prefer_native=prefer_native,
             title=title,
         )
@@ -220,7 +224,7 @@ class JastUsaInstaller:
             {
                 "title": title,
                 "install_path": str(game_dir),
-                "exe_path": exe_path or "",
+                "exe_path": exe_path,
                 "prefer_native": prefer_native,
                 "installed_revision": jast_links_revision(links or []),
             },
@@ -230,7 +234,7 @@ class JastUsaInstaller:
             store=STORE_NAME,
             game_id=game_id,
             install_path=str(game_dir),
-            metadata={"exe_path": exe_path or "", "title": title},
+            metadata={"exe_path": exe_path, "title": title},
         )
 
     async def install_game(
@@ -256,6 +260,7 @@ class JastUsaInstaller:
                 game_id=game_id,
                 progress_callback=progress_callback,
             )
+            await asyncio.to_thread(check_downloads, "JAST USA", game_id, downloaded_files)
             if progress_callback:
                 await progress_callback({"phase": "extracting"})
             game_dir, created_dir = await asyncio.to_thread(
@@ -289,6 +294,7 @@ class JastUsaInstaller:
             return InstallResult(
                 success=False,
                 error=str(exc),
+                metadata={"auth_expired": isinstance(exc, (JastUsaAuthError, DownloadLoginError))},
                 store=STORE_NAME,
                 game_id=game_id,
             )

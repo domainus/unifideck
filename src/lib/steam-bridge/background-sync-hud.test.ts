@@ -39,7 +39,10 @@ vi.mock("../../stores/sync-store", () => ({
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    notifyCancelRequested: () => notifyCancelRequestedMock(),
+    cancel: () => {
+      notifyCancelRequestedMock();
+      return callMock("cancel_sync");
+    },
   },
 }));
 
@@ -84,7 +87,7 @@ describe("background-sync-hud", () => {
         status: "artwork",
         artwork_synced: 12,
         artwork_total: 40,
-        progress_percent: 30,
+        progress_percent: 69,
         current_game: {
           label: "sync.downloadingArtwork",
           values: { game: "Shenmue 3" },
@@ -97,7 +100,7 @@ describe("background-sync-hud", () => {
     expect(hud?.getAttribute("data-state")).toBe("active");
     expect(hud?.querySelector(".ud-hud-label")?.textContent).toBe("Downloading artwork: Shenmue 3");
     expect(hud?.querySelector(".ud-hud-counter")?.textContent).toBe("Artwork: 12/40");
-    expect(hud?.querySelector(".ud-hud-pct")?.textContent).toBe("30%");
+    expect(hud?.querySelector(".ud-hud-pct")?.textContent).toBe("69%");
 
     emitSnapshot({
       isSyncing: false,
@@ -200,6 +203,35 @@ describe("background-sync-hud", () => {
     expect(document.querySelector(".ud-hud-pct")).toBeNull();
     emitSnapshot({ ...snapshot, progress: { status: "complete" } });
     expect(document.querySelector(".ud-hud-pct")?.textContent).toBe("100%");
+    stop();
+  });
+
+  it("opens the matching panel for a concurrent extraction and sync", () => {
+    const open = vi.fn();
+    const row = {
+      game_title: "Example",
+      status: "running",
+      download_phase: "extracting",
+      progress_percent: 100,
+      speed_mbps: 0,
+      eta_seconds: 0,
+      store: "dlsite",
+    };
+    const stop = startBackgroundSyncHud(
+      {
+        getSnapshot: () => ({ queue: { active: [row] }, loading: false } as never),
+        subscribe: () => () => {},
+      },
+      open,
+    );
+    const button = document.querySelector<HTMLButtonElement>(".ud-hud-download")!;
+    expect(button.textContent).toContain("Example");
+    button.click();
+    expect(open).toHaveBeenCalledWith("downloads");
+    emitSnapshot({ ...snapshot, isSyncing: true });
+    document.querySelector<HTMLElement>(".ud-hud-track")!.click();
+    expect(open).toHaveBeenLastCalledWith("settings");
+    expect(button.hidden).toBe(false);
     stop();
   });
 });

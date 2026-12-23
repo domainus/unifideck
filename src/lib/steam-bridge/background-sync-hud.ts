@@ -9,9 +9,13 @@
  *
  * Completely inert outside Millennium (SteamOS / Decky).
  */
-import { call } from "@decky/api";
+import type { DownloadSnapshot } from "../../stores/download-store";
+import {
+  describeDownload,
+  formatEta,
+} from "../../components/downloads/download-progress-text";
 import i18n from "i18next";
-import { rpcRoutes } from "../../api/rpc-routes";
+
 import { syncStore, type SyncSnapshot } from "../../stores/sync-store";
 import { desktopMainWindow } from "./kit";
 
@@ -47,6 +51,21 @@ export const BACKGROUND_SYNC_HUD_CSS = `
 #${HUD_ID}[data-state="stopped"] .ud-hud-track,
 #${HUD_ID}[data-state="stopped"] .ud-hud-meta {
   display: none;
+}
+#${HUD_ID} [hidden] { display: none !important; }
+#${HUD_ID} .ud-hud-sync, #${HUD_ID} .ud-hud-download {
+  cursor: pointer;
+}
+#${HUD_ID} .ud-hud-download {
+  width: 100%;
+  text-align: start;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 #${HUD_ID} .ud-hud-row {
   display: flex;
@@ -180,11 +199,9 @@ export function buildHudViewModel(
   const artTotal =
     progress?.status === "artwork" ? progress?.artwork_total ?? 0 : 0;
   const artSynced = hasLive ? progress?.artwork_synced ?? 0 : 0;
-  const pct = !hasLive
-    ? 0
-    : artTotal > 0
-    ? Math.min(100, Math.round((artSynced / artTotal) * 100))
-    : Math.max(0, Math.min(100, Math.round(progress?.progress_percent ?? 0)));
+  const pct = hasLive
+    ? Math.max(0, Math.min(100, Math.round(progress.progress_percent ?? 0)))
+    : 0;
 
   const label =
     hasLive && progress?.current_game?.label
@@ -220,12 +237,19 @@ export function buildHudViewModel(
  * Mount the floating background sync progress pill on Desktop Steam.
  * Returns a cleanup callback for `teardown.ts`.
  */
-export function startBackgroundSyncHud(): () => void {
+export function startBackgroundSyncHud(
+  downloads?: {
+    getSnapshot(): DownloadSnapshot;
+    subscribe(fn: () => void): () => void;
+  },
+  open?: (tab: "settings" | "downloads") => void,
+): () => void {
   const isMillennium = Boolean(
     (window as unknown as { MILLENNIUM_API?: unknown }).MILLENNIUM_API,
   );
   if (!isMillennium) return () => {};
 
+  let sample: { phase: string; count: number; time: number } | undefined;
   let wasSyncing = false;
   let showDone = false;
   let doneTimer: ReturnType<typeof setTimeout> | null = null;
@@ -261,14 +285,21 @@ export function startBackgroundSyncHud(): () => void {
     el.setAttribute("role", "status");
     el.setAttribute("aria-live", "polite");
     el.innerHTML =
-      '<div class="ud-hud-row">' +
+      '<div class="ud-hud-sync"><div class="ud-hud-row">' +
       '<div class="ud-hud-title"><span class="ud-hud-dot"></span><span class="ud-hud-label"></span></div>' +
       '<button type="button" class="ud-hud-cancel" aria-label="Cancel">×</button>' +
       "</div>" +
       '<div class="ud-hud-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">' +
       '<div class="ud-hud-fill"></div>' +
       "</div>" +
-      '<div class="ud-hud-meta"><span class="ud-hud-counter"></span><span class="ud-hud-pct"></span></div>';
+      '<div class="ud-hud-meta"><span class="ud-hud-counter"></span><span class="ud-hud-pct"></span></div></div>' +
+      '<button type="button" class="ud-hud-download" hidden></button>';
+    el.querySelector(".ud-hud-sync")?.addEventListener("click", () =>
+      open?.("settings"),
+    );
+    el.querySelector(".ud-hud-download")?.addEventListener("click", () =>
+      open?.("downloads"),
+    );
 
     const cancelBtn = el.querySelector<HTMLButtonElement>(".ud-hud-cancel");
     cancelBtn?.addEventListener("click", (ev) => {
@@ -279,12 +310,7 @@ export function startBackgroundSyncHud(): () => void {
         removeHud(doc);
         return;
       }
-      if (!syncStore.getSnapshot().isCancelling) {
-        syncStore.notifyCancelRequested();
-        void call(rpcRoutes.cancelSync).catch((e) =>
-          console.warn("[BackgroundSyncHud] cancelSync failed", e),
-        );
-      }
+      void syncStore.cancel();
     });
     doc.body.appendChild(el);
     return el;
@@ -316,7 +342,8 @@ export function startBackgroundSyncHud(): () => void {
     if (!doc) return;
 
     const vm = buildHudViewModel(snap, showDone);
-    if (!vm.visible) {
+    const active = downloads?.getSnapshot().queue?.active ?? [];
+    if (!vm.visible && !active.length) {
       removeHud(doc);
       return;
     }
@@ -338,8 +365,47 @@ export function startBackgroundSyncHud(): () => void {
       !vm.done ? "active" : vm.pct === 100 ? "done" : "stopped",
     );
 
+    el.querySelector<HTMLElement>(".ud-hud-sync")!.hidden = !vm.visible;
+    const download = el.querySelector<HTMLButtonElement>(".ud-hud-download")!;
+    download.hidden = !active.length;
+    if (active.length) {
+      download.textContent = active
+        .map((item) => {
+          const detail = describeDownload(item, i18n.t.bind(i18n));
+          const amount = detail.indeterminate
+            ? detail.detail
+            : [detail.pct + "%", detail.rate].filter(Boolean).join(" · ");
+          return [item.game_title, detail.label, amount]
+            .filter(Boolean)
+            .join(" · ");
+        })
+        .join("\n");
+    }
+    const values = snap.progress?.current_game?.values;
+    const count = Number(values?.synced);
+    const remaining = Number(values?.total) - count;
+    if (!snap.isSyncing || !Number.isFinite(remaining) || remaining <= 0) {
+      sample = undefined;
+    } else {
+      const phase = snap.progress!.current_game.label;
+      const now = Date.now();
+      if (!sample || sample.phase !== phase || count < sample.count)
+        sample = { phase, count, time: now };
+      const delta = count - sample.count;
+      const seconds = (now - sample.time) / 1000;
+      vm.counter = i18n.t("librarySync.remaining", { count: remaining });
+      if (delta > 0 && seconds >= 3)
+        vm.counter +=
+          " · " +
+          i18n.t("downloadsTab.etaLabel", {
+            eta: formatEta(Math.ceil((remaining * seconds) / delta)),
+          });
+    }
     const labelEl = el.querySelector<HTMLElement>(".ud-hud-label");
-    if (labelEl) labelEl.textContent = vm.label;
+    if (labelEl) {
+      labelEl.textContent = vm.label;
+      labelEl.title = vm.label;
+    }
 
     const counterEl = el.querySelector<HTMLElement>(".ud-hud-counter");
     if (counterEl) counterEl.textContent = vm.counter;
@@ -364,10 +430,12 @@ export function startBackgroundSyncHud(): () => void {
   };
 
   const unsub = syncStore.subscribe(render);
+  const stopDownloads = downloads?.subscribe(render);
   render();
 
   return () => {
     unsub();
+    stopDownloads?.();
     clearDoneTimer();
     if (currentDoc) {
       removeHud(currentDoc);

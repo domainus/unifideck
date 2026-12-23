@@ -280,6 +280,35 @@ class DownloadRPCMixin:
         # frontend's mutation hooks see it.
         return Result(success=result.success, error=result.error)
 
+    async def verify_installation(self, app_id: int) -> dict[str, str]:
+        """Reconcile archive install markers, games.map and the cached library."""
+        info = self.sync_service.get_game_info(app_id)
+        if not info or info.get("store") not in {"dlsite", "jastusa"}:
+            raise RpcError("game_not_found")
+        store, game_id = self._validate_pair(info["store"], info["store_game_id"])
+        queue = self._require_download().get_queue()
+        if any(
+            item["store"] == store and item["game_id"] == game_id
+            for item in queue["running"] + queue["queued"]
+        ):
+            raise RpcError("already_running")
+        shortcut = self.services.shortcut
+        entry = await shortcut.get_entry_for_game_key(store, game_id)
+        current = entry.exe if entry else ""
+        result = await self._require_store(store).verify_installation(game_id, current)
+        if not result:
+            return {"status": "missing"}
+        root, target, repaired = result
+        if (
+            not entry or entry.work_dir != root or current != target
+            or info.get("exe_path") != target or info.get("install_path") != root
+            or not info.get("installed")
+        ):
+            if await shortcut.mark_installed(store, game_id, target, root) is None:
+                raise RpcError("game_not_found")
+            repaired = True
+        return {"status": "repaired" if repaired else "verified"}
+
     async def uninstall_game(self, app_id: int, delete_prefix: bool = False) -> Any:
         """Uninstall a game via the responsible store connector.
 

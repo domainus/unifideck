@@ -38,6 +38,7 @@ from unifideck.event_bus import EventBus
 from unifideck.stores import StoreRegistry
 
 from .sync_cache_mixin import _SyncCacheMixin
+from .sync_changes import SyncChanges
 from .sync_finalize_mixin import POST_SYNC_WATCHDOG_SECONDS, _SyncFinalizeMixin
 from .sync_generation import run_id_of
 from .sync_queries_mixin import _SyncQueriesMixin
@@ -123,6 +124,7 @@ class SyncService(
         # Per-store "last fetched cleanly" stamps for the store rows.
         self._store_sync_times: dict[str, float] = {}
         self._load_library_cache()
+        self._changes = SyncChanges(self._get_library_cache_path().with_name("sync_checkpoint.json"))
         self._current_store: str | None = None
         self._init_progress_tracking()
         self._subscribe_events()
@@ -252,6 +254,13 @@ class SyncService(
         if phase == "artwork":
             self._progress.artwork_synced = int(kwargs.get("total", 0) or 0)
         self._tracker.phase_done(run_id_of(kwargs), phase)
+
+    async def resume_interrupted_sync(self) -> None:
+        """Requeue an interrupted plan after all phase listeners are ready."""
+        plan = self._changes.resume_plan()
+        if not plan.is_empty:
+            logger.info("[SyncService] resuming an interrupted sync")
+            await self.enqueue(plan)
 
     def resume_size_backfill(self) -> None:
         """Restart an interrupted size warm-up at plugin boot.

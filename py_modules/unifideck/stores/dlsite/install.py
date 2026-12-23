@@ -20,6 +20,11 @@ from unifideck.stores.shared.archive_extract import (
     unpack_or_stage,
     zip_install_size,
 )
+from unifideck.stores.shared.archive_validation import (
+    DownloadLoginError,
+    check_downloads,
+    require_launch_target,
+)
 from unifideck.stores.shared.http_download import (
     ProgressCallback,
     resumable_download_part,
@@ -29,7 +34,6 @@ from unifideck.stores.shared.install_markers import (
     uninstall_marked_game,
 )
 from unifideck.stores.shared.install_target import announce_install_target
-from unifideck.stores.shared.launch_target import find_executable
 
 from .api import (
     DlsiteApiClient,
@@ -55,21 +59,6 @@ def _write_serial_file(
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     path.chmod(0o600)
     return path
-
-
-def _check_downloads(game_id: str, files: list[Path]) -> None:
-    # DLsite can redirect to an HTTP 200 notice. Check staged parts too, since
-    # unpack_or_stage intentionally accepts standalone files without an archive.
-    for path in files:
-        with path.open("rb") as stream:
-            header = stream.read(1024).removeprefix(b"\xef\xbb\xbf").lstrip().lower()
-        if path.name == "restricted-access-notice":
-            raise RuntimeError(f"DLsite restricted access to {game_id} from this region.")
-        if header.startswith((b"<!doctype html", b"<html")):
-            raise RuntimeError(
-                f"DLsite returned a web page instead of {game_id}. "
-                "Check your sign-in and access on DLsite."
-            )
 
 
 class DlsiteInstaller:
@@ -125,8 +114,8 @@ class DlsiteInstaller:
                 _write_serial_file, game_dir, plan.serial_numbers,
             )
         exe_path = await asyncio.to_thread(
-            find_executable,
-            str(game_dir),
+            require_launch_target,
+            game_dir,
             prefer_native=False,
             title=title,
         )
@@ -137,7 +126,7 @@ class DlsiteInstaller:
             {
                 "title": title,
                 "install_path": str(game_dir),
-                "exe_path": exe_path or "",
+                "exe_path": exe_path,
                 "installed_revision": installed_revision,
                 "has_serial": bool(plan.serial_numbers),
                 "serial_path": str(serial_path) if serial_path else "",
@@ -150,7 +139,7 @@ class DlsiteInstaller:
             game_id=game_id,
             install_path=str(game_dir),
             metadata={
-                "exe_path": exe_path or "",
+                "exe_path": exe_path,
                 "title": title,
                 "serial_path": str(serial_path) if serial_path else "",
                 "serial_count": len(plan.serial_numbers),
@@ -186,7 +175,7 @@ class DlsiteInstaller:
                 expected_total=expected_total,
                 progress_callback=progress_callback,
             )
-            await asyncio.to_thread(_check_downloads, game_id, downloaded_files)
+            await asyncio.to_thread(check_downloads, "DLsite", game_id, downloaded_files)
             if progress_callback:
                 await progress_callback({"phase": "extracting"})
             game_dir, created_dir = await asyncio.to_thread(
@@ -221,7 +210,7 @@ class DlsiteInstaller:
                 error=str(exc),
                 store=STORE_NAME,
                 game_id=game_id,
-                metadata={"auth_expired": isinstance(exc, DlsiteAuthError)},
+                metadata={"auth_expired": isinstance(exc, (DlsiteAuthError, DownloadLoginError))},
             )
         finally:
             if not preserve_staging:

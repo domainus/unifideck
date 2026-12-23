@@ -80,9 +80,16 @@ def scoped_games(
 ) -> list[Game]:
     """Filter ``games`` to the stores the payload's ``key`` names."""
     scope = scope_of(payload, key)
-    if scope is None:
+    if scope is not None:
+        games = [g for g in games if getattr(g, "store", None) in scope]
+    changes = (payload or {}).get("changed_game_ids")
+    if not changes:
         return games
-    return [g for g in games if getattr(g, "store", None) in scope]
+    by_store = {store: set(ids) for store, ids in changes.items()}
+    return [
+        game for game in games
+        if game.store not in by_store or game.store_game_id in by_store[game.store]
+    ]
 
 
 def merge_scoped_libraries(

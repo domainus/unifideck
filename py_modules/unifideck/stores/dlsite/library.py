@@ -164,6 +164,7 @@ class DlsiteLibraryReader:
             icon_url=thumb_url or cover_url or None,
             hero_url=cover_url or None,
             metadata={
+                "revision": revision,
                 "maker": maker,
                 "work_type": str(work.get("work_type") or ""),
                 "age": str(work.get("age") or ""),

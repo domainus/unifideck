@@ -92,6 +92,7 @@ export interface Game {
   installed?: boolean;
   cover_image?: string;
   install_path?: string;
+  exe_path?: string;
   executable?: string;
   app_id?: number;
   steam_app_id?: number;

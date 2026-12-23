@@ -27,6 +27,7 @@ from typing import Any
 import pytest
 
 from unifideck.core.sync_cache_mixin import _SyncCacheMixin
+from unifideck.core.sync_changes import SyncChanges
 from unifideck.core.types.domain import Game
 from unifideck.core.types.events import Events
 from unifideck.rpc.mixins.sync import SyncRPCMixin
@@ -377,6 +378,7 @@ class _CacheHost(_SyncCacheMixin):
 
     def __init__(self) -> None:
         self._config = None
+        self._changes = SyncChanges(self._get_library_cache_path().with_name("sync_checkpoint.json"))
         self._all_games: dict[str, list[Game]] = {}
         self._last_sync_time: float | None = None
         self._store_sync_times: dict[str, float] = {}
@@ -404,8 +406,11 @@ def test_reset_library_state_clears_memory_and_cache_file(
     host._save_library_cache()
     cache_file = host._get_library_cache_path()
     assert cache_file.is_file()
+    host._changes.finish()
+    assert host._changes.path.is_file()
 
     host.reset_library_state()
+    assert not host._changes.path.exists()
 
     assert host._all_games == {}
     assert host._last_sync_time is None

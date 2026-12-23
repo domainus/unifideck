@@ -26,6 +26,7 @@ from .sync_queue import ResolvedRun, SyncPlan
 from .types import Events, Game, SyncResult
 
 if TYPE_CHECKING:
+    from unifideck.core.sync_changes import SyncChanges
     from unifideck.core.sync_generation import SyncGeneration
     from unifideck.core.sync_progress import SyncProgress
     from unifideck.event_bus import EventBus
@@ -53,6 +54,7 @@ class _SyncRunMixin:
     _cache: Any
     _launcher_path: str
     _cancel_event: asyncio.Event
+    _changes: SyncChanges
     _all_games: dict[str, list[Game]]
     _last_sync_time: float | None
     _current_store: str | None
@@ -187,6 +189,9 @@ class _SyncRunMixin:
             )
             return [], "timeout"
         except asyncio.CancelledError:
+            # A worker shutdown interrupts the run. Only a user cancel ends it.
+            if not self._cancel_event.is_set():
+                raise
             return [], "cancelled"
         finally:
             self._current_store_task = None
@@ -263,6 +268,8 @@ class _SyncRunMixin:
         available_stores = [s for s in in_scope if s.store_name in run.stores]
         if not available_stores and not run.everyone:
             return started, [], run
+        if available_stores:
+            self._changes.begin(run)
         await self._announce_run(
             run_id, [s.store_name for s in available_stores], run,
         )

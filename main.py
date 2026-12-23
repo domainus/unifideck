@@ -83,6 +83,7 @@ from unifideck.rpc.mixins.launch import LaunchRPCMixin  # noqa: E402
 from unifideck.rpc.mixins.library_facets import LibraryFacetsRPCMixin  # noqa: E402
 from unifideck.rpc.mixins.observability import ObservabilityRPCMixin  # noqa: E402
 from unifideck.rpc.mixins.playtime import PlaytimeRPCMixin  # noqa: E402
+from unifideck.rpc.mixins.runtime import RuntimeRPCMixin  # noqa: E402
 from unifideck.rpc.mixins.storage import StorageRPCMixin  # noqa: E402
 from unifideck.rpc.mixins.store import StoreRPCMixin  # noqa: E402
 from unifideck.rpc.mixins.store_ownership import StoreOwnershipRPCMixin  # noqa: E402
@@ -98,6 +99,7 @@ logger = logging.getLogger(__name__)
 class Plugin(
     ObservabilityRPCMixin,
     DownloadRPCMixin,
+    RuntimeRPCMixin,
     StorageRPCMixin,
     LaunchRPCMixin,
     StoreRPCMixin,

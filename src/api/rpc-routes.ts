@@ -69,6 +69,7 @@ export const rpcRoutes = {
   // Downloads (DownloadRPCMixin)
   installGame: "install_game",
   uninstallGame: "uninstall_game",
+  verifyInstallation: "verify_installation",
   cancelDownload: "cancel_download",
   getDownloadQueue: "get_download_queue",
   clearDownloadHistory: "clear_download_history",
@@ -86,6 +87,8 @@ export const rpcRoutes = {
   // machine run it? Asked before the download starts.
   getAnticheatStatus: "get_anticheat_status",
   // Game info / metadata (StoreRPCMixin)
+  respondRuntimeLicense: "respond_runtime_license",
+  repairDependencies: "repair_dependencies",
   getGameInfo: "get_game_info",
   getGameMetadataDisplay: "get_game_metadata_display",
   getStorageLocations: "get_storage_locations",

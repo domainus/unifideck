@@ -182,7 +182,38 @@
     "replaceImagesBody": "Alle Bilder werden neu geladen. Selbst gewählte Bilder werden ersetzt.",
     "replaceImagesConfirm": "Ersetzen"
   },
+  "steamCompatibility": {
+    "title": "Steam-Kompatibilität",
+    "empty": "Öffne die Bibliothek oder eine Spielseite, um die Integrationen zu prüfen.",
+    "ok": "Funktioniert",
+    "degraded": "Eingeschränkt",
+    "off": "Nicht verfügbar",
+    "notNeeded": "Nicht erforderlich"
+  },
+  "gameRuntime": {
+    "all": "Alle Plattformen",
+    "mac": "Nativ für macOS",
+    "linux": "Nativ für Linux",
+    "wine": "Benötigt Wine",
+    "proton": "Benötigt Proton",
+    "unknown": "Unbekannte Plattform",
+    "repair": "Abhängigkeiten reparieren",
+    "license": "Dieses Spiel benötigt das RTP für RPG Maker {{edition}}. Lies die Lizenz des Herausgebers, bevor du zustimmst. Die Laufzeitumgebung wird im Präfix des Spiels installiert. Das Paket wird für weitere Spiele wiederverwendet.",
+    "review": "Lizenz lesen",
+    "accept": "Zustimmen und installieren",
+    "waiting": "Lizenz für RPG Maker {{edition}} prüfen",
+    "installing": "RTP für RPG Maker {{edition}} wird installiert",
+    "checking": "Abhängigkeiten werden geprüft…",
+    "failed": "Einrichtung fehlgeschlagen. Versuche es erneut.",
+    "ready": "Einrichtung von RPG Maker {{edition}} abgeschlossen",
+    "busy": "Schließe zuerst das Spiel.",
+    "none": "Keine externe RPG Maker-Laufzeitumgebung erkannt.",
+    "missing": "Spieldateien nicht verfügbar.",
+    "unsupported": "Die Einrichtung erfordert ein Spiel, das unter Linux mit Proton läuft."
+  },
   "librarySync": {
+    "changeSummary": "{{added}} hinzugefügt · {{updated}} aktualisiert · {{removed}} entfernt · Fehler bei {{failedStores}} Shops",
+    "remaining": "Noch {{count}}",
     "title": "BIBLIOTHEKS-SYNC",
     "syncLibraries": "Bibliotheken synchronisieren",
     "forceSync": "Synchronisierung erzwingen",
@@ -1025,6 +1056,11 @@
     "cloudUnknown": "Unbekannt"
   },
   "downloads": {
+    "verify": "Installation prüfen",
+    "verified": "Startziel geprüft",
+    "repaired": "Startziel repariert",
+    "verifyMissing": "Kein Startziel gefunden. Installiere das Spiel neu.",
+    "verifyFailed": "Installation konnte nicht geprüft werden.",
     "title": "Downloads",
     "empty": "Keine Downloads. Installieren Sie Spiele aus Ihrer Bibliothek, um sie hier zu sehen.",
     "current": "Wird jetzt heruntergeladen",

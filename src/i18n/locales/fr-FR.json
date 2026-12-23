@@ -182,7 +182,38 @@
     "replaceImagesBody": "Toutes les images sont téléchargées à nouveau. Celles que vous avez choisies sont remplacées.",
     "replaceImagesConfirm": "Remplacer"
   },
+  "steamCompatibility": {
+    "title": "Compatibilité avec Steam",
+    "empty": "Ouvrez la bibliothèque ou la page d’un jeu pour vérifier les intégrations.",
+    "ok": "Fonctionne",
+    "degraded": "Limitée",
+    "off": "Indisponible",
+    "notNeeded": "Non requise"
+  },
+  "gameRuntime": {
+    "all": "Toutes les plateformes",
+    "mac": "Natif pour macOS",
+    "linux": "Natif pour Linux",
+    "wine": "Nécessite Wine",
+    "proton": "Nécessite Proton",
+    "unknown": "Plateforme inconnue",
+    "repair": "Réparer les dépendances",
+    "license": "Ce jeu nécessite le RTP de RPG Maker {{edition}}. Lisez la licence de l’éditeur avant de l’accepter. L’environnement d’exécution sera installé dans le préfixe du jeu et ce paquet sera réutilisé pour d’autres jeux.",
+    "review": "Lire la licence",
+    "accept": "Accepter et installer",
+    "waiting": "Consulter la licence de RPG Maker {{edition}}",
+    "installing": "Installation du RTP de RPG Maker {{edition}}",
+    "checking": "Vérification des dépendances…",
+    "failed": "Échec de l’installation. Réessayez.",
+    "ready": "Installation de RPG Maker {{edition}} terminée",
+    "busy": "Fermez d’abord le jeu.",
+    "none": "Aucun environnement d’exécution externe de RPG Maker détecté.",
+    "missing": "Fichiers du jeu indisponibles.",
+    "unsupported": "L’installation nécessite un jeu utilisant Proton sous Linux."
+  },
   "librarySync": {
+    "changeSummary": "Ajouts : {{added}} · Mises à jour : {{updated}} · Suppressions : {{removed}} · Boutiques en échec : {{failedStores}}",
+    "remaining": "Reste : {{count}}",
     "title": "SYNCHRO DE LA BIBLIOTHÈQUE",
     "syncLibraries": "Synchroniser les bibliothèques",
     "forceSync": "Forcer la synchronisation",
@@ -1025,6 +1056,11 @@
     "cloudUnknown": "Inconnu"
   },
   "downloads": {
+    "verify": "Vérifier l’installation",
+    "verified": "Cible de lancement vérifiée",
+    "repaired": "Cible de lancement réparée",
+    "verifyMissing": "Aucune cible de lancement trouvée. Réinstallez le jeu.",
+    "verifyFailed": "Impossible de vérifier l’installation.",
     "title": "Téléchargements",
     "empty": "Aucun téléchargement. Installez des jeux depuis votre bibliothèque pour les voir ici.",
     "current": "Téléchargement en cours",

@@ -96,6 +96,7 @@ function openModal(appId: number): void {
   const title = overview?.display_name ?? g.gameId;
   showModal(
     createElement(ChangeExecutableModal, {
+      appId,
       store: g.store,
       gameId: g.gameId,
       gameTitle: String(title),
