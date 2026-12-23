@@ -57,6 +57,21 @@ def _write_serial_file(
     return path
 
 
+def _check_downloads(game_id: str, files: list[Path]) -> None:
+    # DLsite can redirect to an HTTP 200 notice. Check staged parts too, since
+    # unpack_or_stage intentionally accepts standalone files without an archive.
+    for path in files:
+        with path.open("rb") as stream:
+            header = stream.read(1024).removeprefix(b"\xef\xbb\xbf").lstrip().lower()
+        if path.name == "restricted-access-notice":
+            raise RuntimeError(f"DLsite restricted access to {game_id} from this region.")
+        if header.startswith((b"<!doctype html", b"<html")):
+            raise RuntimeError(
+                f"DLsite returned a web page instead of {game_id}. "
+                "Check your sign-in and access on DLsite."
+            )
+
+
 class DlsiteInstaller:
     """Downloads, unpacks, and tracks installed DLsite games."""
 
@@ -171,6 +186,7 @@ class DlsiteInstaller:
                 expected_total=expected_total,
                 progress_callback=progress_callback,
             )
+            await asyncio.to_thread(_check_downloads, game_id, downloaded_files)
             if progress_callback:
                 await progress_callback({"phase": "extracting"})
             game_dir, created_dir = await asyncio.to_thread(

@@ -410,6 +410,30 @@ def test_split_volume_and_nsis_detection(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("filename", ["restricted-access-notice", "RJ259845.zip"])
+async def test_dlsite_rejects_access_page_before_registration(
+    tmp_path: Path, monkeypatch: Any, filename: str,
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    api = MagicMock(spec=DlsiteApiClient)
+    api.resolve_download_plan = AsyncMock(
+        return_value=DlsiteDownloadPlan(work_id="RJ259845", urls=("https://www.dlsite.com/",)),
+    )
+    installer = DlsiteInstaller(
+        api=api, work_lookup=None, default_install_root=str(tmp_path / "Games"),
+        download_dir=str(tmp_path / "staging"),
+    )
+    notice = tmp_path / filename
+    notice.write_bytes(b'<!DOCTYPE html PUBLIC "XHTML"><html><title>Notice | DLsite</title>')
+    monkeypatch.setattr(installer, "_download_plan_files", AsyncMock(return_value=[notice]))
+    result = await installer.install_game("RJ259845")
+    assert not result.success
+    assert "DLsite" in result.error and "RJ259845" in result.error
+    assert installer.get_install_info("RJ259845") is None
+    assert not list((tmp_path / "Games").iterdir())
+
+
+@pytest.mark.asyncio
 async def test_dlsite_install_discards_partial_dir_on_exception(
     tmp_path: Path, monkeypatch: Any,
 ) -> None:
