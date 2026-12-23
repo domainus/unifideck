@@ -15,7 +15,7 @@
  * spinner without each caller managing its own loading state.
  */
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { useDownloads } from "../contexts/DownloadContext";
+import { type InstallOptions, useDownloads } from "../contexts/DownloadContext";
 import { invalidateGameInfo } from "./useGameInfo";
 import { bumpGameStateVersion } from "../lib/game-state-version";
 import { UpdateStore } from "../stores/update-store";
@@ -55,7 +55,7 @@ export interface UseGameActionsResult {
   install: (
     store: StoreId,
     gameId: string,
-    options?: { storage?: string; language?: string; title?: string },
+    options?: InstallOptions,
   ) => Promise<Result>;
   /** A refusal resolves as `{ success: false, error }`, never `null`. */
   uninstall: (appId: number, deletePrefix?: boolean) => Promise<Result>;
@@ -96,11 +96,7 @@ export function useGameActions(
   const isWorking = localWorking || isAppBusy(appId);
 
   const install = useCallback(
-    async (
-      store: StoreId,
-      gameId: string,
-      options?: { storage?: string; language?: string; title?: string },
-    ) => {
+    async (store: StoreId, gameId: string, options?: InstallOptions) => {
       setWorking(true);
       try {
         // A queued install answers with no data at all (the envelope lifts

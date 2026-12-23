@@ -2,6 +2,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -194,6 +195,28 @@ class LaunchRPCMixin:
             return {"recorded": False}
         uid = game_id.removeprefix("battlenet:")
         return {"recorded": await store.record_launch_choice(uid, choice)}
+
+    async def launch_report(self, game_key: str, action: str = "local") -> dict[str, Any]:
+        """On-demand diagnosis and optional sharing between paired devices."""
+        from unifideck.launcher.proton import profiles
+        from unifideck.rpc.mixins.download import DownloadRPCMixin
+
+        store, _, game_id = game_key.partition(":")
+        DownloadRPCMixin._validate_pair(store, game_id)
+        cloud = getattr(self.services, "cloudsave", None)
+        client = cloud.iroh_client() if cloud else None
+        if action == "local":
+            profile = await asyncio.to_thread(profiles.read_profile, profiles.profile_path(game_key), game_key)
+        elif client and action in {"share", "peer"}:
+            profile = await profiles.exchange(client, game_key, action)
+        else:
+            raise RpcError("service_unavailable", service="iroh")
+        failures = self._require_launch_history().get_recent_failures(game_key)
+        return {
+            "failure": failures[-1] if failures else None,
+            "profile": profile,
+            "paired": bool(client and client.is_active()),
+        }
 
     async def get_launch_failures(self, game_key: str) -> Any:
         """Return recent failures + circuit state for a game.

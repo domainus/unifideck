@@ -125,6 +125,7 @@ export const rpcRoutes = {
   // implemented with no frontend caller: after three failed launches the
   // user got a flicker, no message, and no way to reset short of waiting
   // out the window.
+  launchReport: "launch_report",
   getLaunchFailures: "get_launch_failures",
   clearLaunchFailures: "clear_launch_failures",
   armCircuitBypass: "arm_circuit_bypass",

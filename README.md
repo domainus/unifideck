@@ -51,6 +51,14 @@ This fork (`domainus/unifideck`) adds the following capabilities on top of upstr
 - **Smart filtering**: JAST USA automatically filters out Steam 18+ patches and add-on DLC entries (`*_dlc`, `*_r18dlc`, `*_patch`, `[Steam]` titles), and picks the newest build while preserving multi-part installer sets; itch.io excludes non-games and mobile-only (`.ipa`/`.aab`/Android/iOS) builds.
 - **Japanese visual novel & RPG Maker hardening**: ASCII-safe install folder names, CP932/Shift-JIS ZIP filename decoding with Zip Slip protection, automatic `ja_JP.UTF-8` locale injection for RGSS/Wolf RPG/Kirikiri/BGI/Yu-Ris/Artemis/Majiro engines (override via `UNIFIDECK_JA_LOCALE=0|1`), RGSS GDI `no3d` compatibility, Xalia overlay suppression, NSIS direct extraction & post-installer `.exe` promotion, and Gaming Mode serial-key / session-expiry toast notifications.
 
+### Installation and recovery
+
+- **Local ZIPs.** Select an uninstalled DLsite or JAST USA library game, choose **Install → Import local ZIP**, then select its archive and destination. Use the ZIP for that exact game. Unifideck checks the format and launch target but cannot confirm the identity of an arbitrary ZIP. Keep the original until installation completes.
+- **Interrupted installs.** Retry the same download to reuse partial data when the server supports range requests. For a fresh single-ZIP install on the same filesystem as staging, Unifideck checks each extracted file against the ZIP size and CRC before skipping it. Changing archives, crossing filesystems or using another archive format can require a fresh extraction.
+- **Dependencies.** On Linux, eligible Proton games can request RPG Maker runtimes and Winetricks packages for Visual C++, legacy DirectX, .NET or Japanese fonts. Review the proposed packages and terms before accepting. Run **Repair dependencies** from the installed game row to check again.
+- **Launch diagnostics.** Open **Downloads → Installed → Launch diagnostics** for the most recent failure in the launch history window and the last clean Proton exit. Paired devices can share the Proton version and recognized fixes on request. Viewing a shared profile leaves local settings unchanged.
+- **Save backups.** Before an update, repair or uninstall, Unifideck copies detected saves to `~/.local/share/unifideck/save_backups/<store>/<game_id>/` (or under `$XDG_DATA_HOME`). It keeps five snapshots per game, including pre-sync backups. If a copy fails, the operation stops. If no saves are detected, it proceeds without a snapshot. To restore, close the game, keep a separate copy of the current saves, then copy the desired snapshot’s contents back into the game's save folder.
+
 ### Peer-to-Peer Save Sync (`iroh`)
 
 - **Encrypted QUIC + BLAKE3 sync** powered by a bundled static Rust helper (`bin/unifideck-iroh`, built with `iroh`, `iroh-blobs`, `iroh-docs`, and `iroh-gossip`).

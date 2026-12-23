@@ -190,7 +190,23 @@
     "off": "Indisponible",
     "notNeeded": "Non requise"
   },
+  "launchReport": {
+    "title": "Diagnostic de lancement",
+    "clean": "Aucun échec de lancement récent.",
+    "last": "Dernier lancement réussi avec Proton",
+    "share": "Partager les paramètres avec les appareils associés",
+    "peer": "Afficher les paramètres d’un autre appareil",
+    "proton": "Proton ou son lanceur est indisponible. Dans Steam, vérifiez Propriétés → Compatibilité.",
+    "prefix": "Le préfixe Proton est endommagé. Copiez vos sauvegardes avant de le recréer.",
+    "runtime": "Un environnement d’exécution requis manque. Vérifiez les dépendances ci-dessous.",
+    "license": "La boutique a refusé la licence. Connectez-vous et vérifiez que vous possédez le jeu."
+  },
   "gameRuntime": {
+    "packagesLicense": "Installer {{edition}} dans le préfixe Proton de ce jeu ? Winetricks télécharge et exécute automatiquement des programmes d’installation tiers. Continuez uniquement si vous acceptez les conditions de leurs licences.",
+    "packagesReview": "Consulter les sources des paquets",
+    "packagesInstalling": "Installation de {{edition}}",
+    "packagesReady": "Configuration de {{edition}} terminée",
+    "packagesWaiting": "Vérifier {{edition}}",
     "all": "Toutes les plateformes",
     "mac": "Natif pour macOS",
     "linux": "Natif pour Linux",
@@ -207,7 +223,7 @@
     "failed": "Échec de l’installation. Réessayez.",
     "ready": "Installation de RPG Maker {{edition}} terminée",
     "busy": "Fermez d’abord le jeu.",
-    "none": "Aucun environnement d’exécution externe de RPG Maker détecté.",
+    "none": "Aucun environnement d’exécution externe pris en charge détecté.",
     "missing": "Fichiers du jeu indisponibles.",
     "unsupported": "L’installation nécessite un jeu utilisant Proton sous Linux."
   },
@@ -1243,6 +1259,9 @@
     }
   },
   "pickStorage": {
+    "importZip": "Importer un ZIP local",
+    "useStore": "Télécharger depuis la boutique",
+    "zipUnavailable": "Impossible d’ouvrir ce fichier ZIP.",
     "title": "Emplacement d'installation",
     "customOption": "Choisir un autre emplacement...",
     "customLabel": "Emplacement personnalisé",

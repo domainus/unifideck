@@ -80,6 +80,8 @@ class DownloadService(_WorkerMixin):
         queue_file: str,
         max_concurrent: int = 1,
         launcher_path: str = "",
+        config: Any = None,
+        cache: Any = None,
     ) -> None:
         """Store refs + queue path, init empty state."""
         self._bus = bus
@@ -92,6 +94,8 @@ class DownloadService(_WorkerMixin):
         self._history_file = str(Path(queue_file).parent / "download_history.json")
         self._max_concurrent = max_concurrent
         self._launcher_path = launcher_path
+        self._config = config
+        self._cache = cache
 
         self._queue: list[DownloadItem] = []
         self._running: dict[str, DownloadItem] = {}
@@ -184,6 +188,7 @@ class DownloadService(_WorkerMixin):
         language: str | None = None,
         required_bytes: int | None = None,
         download_dir: str = "",
+        local_archive: str = "",
     ) -> Result:
         """Queue a new download request.
 
@@ -231,6 +236,7 @@ class DownloadService(_WorkerMixin):
                 is_update=is_update,
                 language=language or "",
                 download_dir=download_dir,
+                local_archive=local_archive,
                 # Known size up front, so a queued row shows it (Steam's
                 # Downloads page lists every queued game with its size). The
                 # store's own progress replaces it once the download starts.

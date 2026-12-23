@@ -16,6 +16,7 @@ import shutil
 import sys
 import threading
 import zipfile
+import zlib
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -259,6 +260,17 @@ def _safe_zip_member_target(dest_root: Path, filename: str) -> Path:
     return target
 
 
+def _already_extracted(target: Path, member: zipfile.ZipInfo) -> bool:
+    """A partial or damaged entry must be rewritten, even if its size matches."""
+    if not target.is_file() or target.stat().st_size != member.file_size:
+        return False
+    crc = 0
+    with target.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            crc = zlib.crc32(chunk, crc)
+    return crc == member.CRC
+
+
 def _extract_zip_member(
     zf: zipfile.ZipFile,
     member: zipfile.ZipInfo,
@@ -278,8 +290,9 @@ def _extract_zip_member(
         target.mkdir(parents=True, exist_ok=True)
         return
     target.parent.mkdir(parents=True, exist_ok=True)
-    with zf.open(member, "r") as src, target.open("wb") as out:
-        shutil.copyfileobj(src, out)
+    if not _already_extracted(target, member):
+        with zf.open(member, "r") as src, target.open("wb") as out:
+            shutil.copyfileobj(src, out)
     unix_mode = (member.external_attr >> 16) & 0o777
     if unix_mode & 0o111:
         with contextlib.suppress(OSError):

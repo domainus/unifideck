@@ -56,6 +56,7 @@ class DownloadItem:
     # verbatim store language code. Empty = use the store default.
     language: str = ""
     download_dir: str = ""
+    local_archive: str = ""
     progress: float = 0.0
     status: str = "queued"
     error: str = ""
@@ -129,6 +130,7 @@ class DownloadItem:
             # Path
             "install_path": self.install_path,
             "download_dir": self.download_dir,
+            "local_archive": self.local_archive,
             # Progress (both names)
             "progress": self.progress,
             "progress_percent": self.progress,

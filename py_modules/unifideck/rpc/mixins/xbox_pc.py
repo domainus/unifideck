@@ -24,6 +24,7 @@ from typing import Any
 from unifideck.launcher.xbox_pc.dlc_records import pending_dlc
 from unifideck.launcher.xbox_pc.layout import is_xodus_store
 from unifideck.rpc.errors import RpcError
+from unifideck.services.cloud_save.protect import protect_saves
 from unifideck.stores.microsoft.save_status_mixin import NOT_APPLICABLE
 from unifideck.stores.microsoft.xodus.dlc_choice import apply_choice as apply_dlc_choice
 from unifideck.stores.microsoft.xodus.dlc_choice import view_for as dlc_view_for
@@ -113,6 +114,10 @@ class XboxPcRPCMixin:
             logger.info("[XboxPcRPC] repair of %s refused: %s", game_id, target["reason"])
             return {"success": False, "error": target["reason"]}
         logger.info("[XboxPcRPC] repairing %s in %s", game_id, target["base_path"])
+        await protect_saves(
+            "microsoft", str(game_id), title=target["title"],
+            config=getattr(self, "config", None), cache=getattr(self, "cache", None),
+        )
         result: dict[str, Any] = await self._queue_install(
             "microsoft", str(game_id), target["base_path"], target["title"],
         )

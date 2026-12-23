@@ -91,6 +91,8 @@ def _detect_in_install_dir(base_dir: Path) -> SaveTarget | None:
         candidate = base_dir / rel
         if candidate.is_dir():
             return SaveTarget(str(candidate))
+    if (base_dir / "RPG_RT.ldb").is_file():
+        return SaveTarget(str(base_dir), ("Save*.lsd", "save*.lsd", "Save*.LSD"))
     if _dir_is_rgss(base_dir):
         return SaveTarget(str(base_dir), RGSS_SAVE_GLOBS)
     return None
@@ -200,7 +202,7 @@ def _detect_native_os_save_target(title: str) -> SaveTarget | None:
 
 
 def _resolve_install_roots(
-    store: str, game_id: str, config: Any,
+    store: str, game_id: str, config: Any, fallback: str,
 ) -> list[Path]:
     roots: list[Path] = []
     for raw in (
@@ -212,12 +214,13 @@ def _resolve_install_roots(
         p = Path(raw)
         if p.is_dir() and p not in roots:
             roots.append(p)
+    if not roots and fallback and Path(fallback).is_absolute():
+        roots.append(Path(fallback))
     return roots
 
 
-def _detect_prefix_save_target(prefix_root: Path, config: Any, game_id: str) -> SaveTarget | None:
+def _detect_prefix_save_target(prefix_root: Path, title: str) -> SaveTarget | None:
     drive_c = resolve_drive_c(prefix_root)
-    title = str(config.get(f"games.{game_id}.title") or "") if config else ""
     renpy = _detect_renpy_save_dir(drive_c, title)
     if renpy:
         return SaveTarget(renpy)
@@ -316,7 +319,7 @@ def mirror_glob_files(
         return 0
     matched: list[Path] = []
     for entry in src_root.iterdir():
-        if not entry.is_file():
+        if entry.is_symlink() or not entry.is_file():
             continue
         name = entry.name
         if any(fnmatch.fnmatchcase(name, pat) or fnmatch.fnmatch(name, pat) for pat in include_globs):
@@ -338,6 +341,8 @@ def resolve_iroh_save_target(
     config: Any = None,
     cache: Any = None,
     native_strategy: Any = None,
+    title: str = "",
+    install_path: str = "",
 ) -> SaveTarget | None:
     """Resolve the best local save folder (and optional globs) for any store."""
     if config and config.get(f"games.{game_id}.save_path"):
@@ -352,7 +357,7 @@ def resolve_iroh_save_target(
             return SaveTarget(str(native_dir))
 
     prefix_root = Path(local_save_root).parent / "prefixes" / game_id
-    install_roots = _resolve_install_roots(store, game_id, config)
+    install_roots = _resolve_install_roots(store, game_id, config, install_path)
     enriched = resolve_save_dir(
         store,
         game_id,
@@ -361,12 +366,14 @@ def resolve_iroh_save_target(
         config=config,
         cache=cache,
     )
-    if enriched:
+    if enriched and Path(enriched).is_dir():
         return SaveTarget(enriched)
 
-    title = str(config.get(f"games.{game_id}.title") or "") if config else ""
+    if not title and config:
+        title = str(config.get(f"games.{game_id}.title") or "")
     return (
         _detect_in_roots(install_roots)
-        or _detect_prefix_save_target(prefix_root, config, game_id)
+        or _detect_prefix_save_target(prefix_root, title)
+        or (SaveTarget(enriched) if enriched else None)
         or (_detect_native_os_save_target(title) if title else None)
     )

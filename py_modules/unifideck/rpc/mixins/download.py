@@ -40,6 +40,7 @@ from unifideck.core.types.identifiers import (
 )
 from unifideck.rpc.errors import RpcError
 from unifideck.services import update_check_cache
+from unifideck.services.cloud_save.protect import protect_saves
 
 from ._storage_paths import _resolve_storage_path, _size_cache_file
 
@@ -97,12 +98,9 @@ class DownloadRPCMixin:
     async def install_game(self, store: str, game_id: str, options: Any = None, **kw: Any) -> Any:
         """Queue a game install via the download service.
 
-        Accepts an optional ``options`` dict as a positional arg
-        (the frontend passes ``{storage, language, title}``
-        positionally through the RPC bridge). Resolves the
-        ``storage`` type (``"internal"|"sdcard"|"custom"``) to a
-        filesystem path, extracts the game title for the queue UI,
-        and enqueues the install via ``DownloadService.add()``.
+        The frontend passes storage, language, title and an optional
+        local ZIP in a positional options dict. ZIP imports preflight the
+        extracted size without asking the store for a download plan.
 
         Returns immediately with ``{success: true/false, error: ...}``
         — the actual install runs asynchronously through the
@@ -131,9 +129,33 @@ class DownloadRPCMixin:
             store, game_id, storage_type, base_path, title, language,
         )
 
+        if opts.get("local_archive"):
+            return await self._queue_archive(store, game_id, base_path, opts["local_archive"])
         return await self._queue_install(
             store, game_id, base_path, title, language=language, download_dir=download_dir,
         )
+
+    async def _queue_archive(
+        self, store: str, game_id: str, base_path: str, archive: str,
+    ) -> dict[str, Any]:
+        """Import an owned library title without contacting the store."""
+        from unifideck.stores.shared.archive_validation import local_zip_size
+
+        if store not in {"dlsite", "jastusa"} or not isinstance(archive, str):
+            raise RpcError("invalid_archive")
+        games = self.sync_service.get_games_by_store(store)
+        game = next((g for g in games if g.store_game_id == game_id), None)
+        if not game or game.installed:
+            raise RpcError("game_not_found" if not game else "already_installed")
+        try:
+            size = await asyncio.to_thread(local_zip_size, Path(archive))
+        except (OSError, ValueError) as exc:
+            raise RpcError("invalid_archive") from exc
+        result = await self._require_download().add(
+            store=store, game_id=game_id, install_path=base_path,
+            title=game.title, required_bytes=size, local_archive=archive,
+        )
+        return {"success": result.success, "error": result.error}
 
     async def _queue_install(
         self, store: str, game_id: str, base_path: str, title: str,
@@ -295,6 +317,10 @@ class DownloadRPCMixin:
         shortcut = self.services.shortcut
         entry = await shortcut.get_entry_for_game_key(store, game_id)
         current = entry.exe if entry else ""
+        await protect_saves(
+            store, game_id, title=info.get("title", ""), install_path=info.get("install_path", ""),
+            config=getattr(self, "config", None), cache=getattr(self, "cache", None),
+        )
         result = await self._require_store(store).verify_installation(game_id, current)
         if not result:
             return {"status": "missing"}
@@ -343,6 +369,10 @@ class DownloadRPCMixin:
         # falsy, so ``useGameActions`` never invalidates the game-info cache
         # and the Play section stays "installed" until a manual reload.
         # A dataclass return lands in ``data`` as ``{success, error, ...}``.
+        await protect_saves(
+            store, game_id, title=info.get("title", ""), install_path=info.get("install_path", ""),
+            config=getattr(self, "config", None), cache=getattr(self, "cache", None),
+        )
         result = await self._require_store(store).uninstall_game(
             game_id, delete_prefix=delete_prefix,
         )

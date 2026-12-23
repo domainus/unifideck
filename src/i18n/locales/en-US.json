@@ -190,7 +190,23 @@
     "off": "Unavailable",
     "notNeeded": "Not needed"
   },
+  "launchReport": {
+    "title": "Launch diagnostics",
+    "clean": "No recent launch failures.",
+    "last": "Last successful Proton run",
+    "share": "Share settings with paired devices",
+    "peer": "View settings from another device",
+    "proton": "Proton or its launcher is unavailable. Check Steam Properties → Compatibility.",
+    "prefix": "The Proton prefix is damaged. Back up saves before rebuilding it.",
+    "runtime": "A required runtime is missing. Check dependencies below.",
+    "license": "The store refused the license. Sign in and check ownership."
+  },
   "gameRuntime": {
+    "packagesLicense": "Install {{edition}} into this game’s Proton prefix? Winetricks downloads and runs third-party installers unattended. Proceed only if you accept their license terms.",
+    "packagesReview": "Review package sources",
+    "packagesInstalling": "Installing {{edition}}",
+    "packagesReady": "Finished setting up {{edition}}",
+    "packagesWaiting": "Review {{edition}}",
     "all": "All platforms",
     "mac": "Native macOS",
     "linux": "Native Linux",
@@ -207,7 +223,7 @@
     "failed": "Setup failed. Try again.",
     "ready": "RPG Maker {{edition}} setup finished",
     "busy": "Close the game first.",
-    "none": "No external RPG Maker runtime detected.",
+    "none": "No supported external runtime detected.",
     "missing": "Game files unavailable.",
     "unsupported": "Runtime setup requires a Proton game on Linux."
   },
@@ -1282,6 +1298,9 @@
     }
   },
   "pickStorage": {
+    "importZip": "Import local ZIP",
+    "useStore": "Download from store",
+    "zipUnavailable": "Could not open this ZIP.",
     "title": "Install Location",
     "customOption": "Choose Another Location...",
     "customLabel": "Custom Location",

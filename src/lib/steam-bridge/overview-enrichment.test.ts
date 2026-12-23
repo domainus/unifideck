@@ -301,6 +301,24 @@ describe("install-state enrichment", () => {
     stop();
   });
 
+  it("defers background enrichment until idle and cancels it on unload", async () => {
+    mockCall.mockResolvedValue({ success: true, data: {} });
+    cachedShortcut(true);
+    const idle = vi.fn(() => 7);
+    const cancel = vi.fn();
+    vi.stubGlobal("requestIdleCallback", idle);
+    vi.stubGlobal("cancelIdleCallback", cancel);
+    const stop = startOverviewEnrichment();
+    try {
+      await vi.waitFor(() => expect(idle).toHaveBeenCalledOnce());
+      expect(mockCall).not.toHaveBeenCalledWith("get_all_playtimes");
+    } finally {
+      stop();
+      vi.unstubAllGlobals();
+    }
+    expect(cancel).toHaveBeenCalledWith(7);
+  });
+
   it("keeps waiting past 15s when Desktop Steam login populates appStore late", async () => {
     vi.useFakeTimers();
     try {

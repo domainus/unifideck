@@ -190,7 +190,23 @@
     "off": "Niedostępna",
     "notNeeded": "Niewymagana"
   },
+  "launchReport": {
+    "title": "Diagnostyka uruchamiania",
+    "clean": "Ostatnio nie wystąpiły błędy uruchamiania.",
+    "last": "Ostatnie udane uruchomienie przez Proton",
+    "share": "Udostępnij ustawienia sparowanym urządzeniom",
+    "peer": "Pokaż ustawienia z innego urządzenia",
+    "proton": "Proton lub jego program uruchamiający jest niedostępny. W Steam sprawdź Właściwości → Zgodność.",
+    "prefix": "Prefiks Proton jest uszkodzony. Przed ponownym utworzeniem prefiksu wykonaj kopię zapasową zapisów gry.",
+    "runtime": "Brakuje wymaganego środowiska uruchomieniowego. Sprawdź zależności poniżej.",
+    "license": "Sklep odrzucił licencję. Zaloguj się i sprawdź, czy posiadasz grę."
+  },
   "gameRuntime": {
+    "packagesLicense": "Zainstalować {{edition}} w prefiksie Proton tej gry? Winetricks pobiera i automatycznie uruchamia instalatory innych firm. Kontynuuj tylko wtedy, gdy akceptujesz warunki ich licencji.",
+    "packagesReview": "Sprawdź źródła pakietów",
+    "packagesInstalling": "Instalowanie {{edition}}",
+    "packagesReady": "Zakończono konfigurację {{edition}}",
+    "packagesWaiting": "Sprawdź {{edition}}",
     "all": "Wszystkie platformy",
     "mac": "Natywnie na macOS",
     "linux": "Natywnie na Linuksie",
@@ -207,7 +223,7 @@
     "failed": "Konfiguracja nie powiodła się. Spróbuj ponownie.",
     "ready": "Zakończono konfigurację RPG Maker {{edition}}",
     "busy": "Najpierw zamknij grę.",
-    "none": "Nie wykryto zewnętrznego środowiska uruchomieniowego RPG Maker.",
+    "none": "Nie wykryto obsługiwanego zewnętrznego środowiska uruchomieniowego.",
     "missing": "Pliki gry są niedostępne.",
     "unsupported": "Instalacja środowiska wymaga gry korzystającej z Proton w systemie Linux."
   },
@@ -1243,6 +1259,9 @@
     }
   },
   "pickStorage": {
+    "importZip": "Importuj lokalny plik ZIP",
+    "useStore": "Pobierz ze sklepu",
+    "zipUnavailable": "Nie udało się otworzyć tego pliku ZIP.",
     "title": "Lokalizacja instalacji",
     "customOption": "Wybierz inną lokalizację...",
     "customLabel": "Niestandardowa lokalizacja",

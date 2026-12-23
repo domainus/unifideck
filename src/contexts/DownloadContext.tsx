@@ -24,6 +24,13 @@ import { downloadStore } from "../stores/download-store";
 import type { DownloadQueueInfo } from "../types/downloads";
 import type { Result, StoreId } from "../types/api";
 
+export interface InstallOptions {
+  storage?: string;
+  language?: string;
+  title?: string;
+  local_archive?: string;
+}
+
 /** Download context value. */
 interface DownloadContextValue {
   queue: DownloadQueueInfo | null;
@@ -38,7 +45,7 @@ interface DownloadContextValue {
   installGame: (
     store: StoreId,
     gameId: string,
-    options?: { storage?: string; language?: string; title?: string },
+    options?: InstallOptions,
   ) => Promise<Result | null>;
   /** Rejects like `installGame`. */
   uninstallGame: (appId: number, deletePrefix?: boolean) => Promise<Result>;
@@ -66,11 +73,7 @@ export const DownloadProvider: FC<{ children: ReactNode }> = ({ children }) => {
   // uninstall use the throwing call: a mutation turns a refusal into
   // `null`, which hid every precondition refusal from the user.
   const installRpc = useRPC<
-    [
-      StoreId,
-      string,
-      { storage?: string; language?: string; title?: string } | undefined,
-    ],
+    [StoreId, string, InstallOptions | undefined],
     Result | null
   >(rpcRoutes.installGame);
 
@@ -89,11 +92,8 @@ export const DownloadProvider: FC<{ children: ReactNode }> = ({ children }) => {
   }, []);
 
   const installGame = useCallback(
-    (
-      store: StoreId,
-      gameId: string,
-      options?: { storage?: string; language?: string; title?: string },
-    ) => installRpc(store, gameId, options),
+    (store: StoreId, gameId: string, options?: InstallOptions) =>
+      installRpc(store, gameId, options),
     [installRpc],
   );
 

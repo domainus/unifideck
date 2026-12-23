@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 import shutil
 import time
@@ -12,17 +11,13 @@ from typing import Any
 
 from unifideck.core.types import InstallResult, Result
 from unifideck.stores.shared.archive_extract import (
-    allocate_ascii_game_dir,
     discard_partial_extract,
     mkdir_p,
     prepare_install_root,
     sanitize_dir_name,
-    unpack_or_stage,
-    zip_install_size,
 )
 from unifideck.stores.shared.archive_validation import (
     DownloadLoginError,
-    check_downloads,
     require_launch_target,
 )
 from unifideck.stores.shared.http_download import (
@@ -33,7 +28,7 @@ from unifideck.stores.shared.install_markers import (
     InstallMarkerStore,
     uninstall_marked_game,
 )
-from unifideck.stores.shared.install_target import announce_install_target
+from unifideck.stores.shared.zip_install import prepare_archive, staged_install, unpack_install
 
 from .api import (
     DlsiteApiClient,
@@ -96,18 +91,11 @@ class DlsiteInstaller:
         title: str,
         plan: DlsiteDownloadPlan,
         downloaded_files: list[Path],
+        staging: Path,
         game_dir: Path,
         progress_callback: ProgressCallback | None,
     ) -> InstallResult:
-        primary = downloaded_files[0]
-        await announce_install_target(
-            progress_callback,
-            game_dir,
-            await asyncio.to_thread(zip_install_size, primary),
-        )
-        await unpack_or_stage(
-            downloaded_files, game_dir, fallback_zip_encoding="cp932",
-        )
+        await unpack_install(downloaded_files, game_dir, staging, progress_callback)
         serial_path: Path | None = None
         if plan.serial_numbers:
             serial_path = await asyncio.to_thread(
@@ -120,7 +108,7 @@ class DlsiteInstaller:
             title=title,
         )
         cached = self._work_lookup(game_id) if self._work_lookup else None
-        installed_revision = str((cached or {}).get("revision") or "")
+        installed_revision = str((cached or {}).get("revision") or "") if plan.urls else ""
         self._markers.save(
             game_id,
             {
@@ -158,6 +146,7 @@ class DlsiteInstaller:
         game_id: str,
         *,
         install_path: str | None = None,
+        local_archive: str | None = None,
         progress_callback: ProgressCallback | None = None,
     ) -> InstallResult:
         """Download and install *game_id* into *install_path*."""
@@ -166,36 +155,33 @@ class DlsiteInstaller:
         )
         title, expected_total, staging = self._cached_work_info(game_id)
         created_dir: Path | None = None
-        preserve_staging = False
         try:
-            plan = await self._api.resolve_download_plan(game_id)
-            downloaded_files = await self._download_plan_files(
-                plan,
-                staging=staging,
-                expected_total=expected_total,
-                progress_callback=progress_callback,
-            )
-            await asyncio.to_thread(check_downloads, "DLsite", game_id, downloaded_files)
-            if progress_callback:
-                await progress_callback({"phase": "extracting"})
-            game_dir, created_dir = await asyncio.to_thread(
-                allocate_ascii_game_dir,
-                target_root,
-                title,
-                game_id,
-                store_name=STORE_NAME,
-                display_label="DLsite",
-            )
-            return await self._extract_and_register(
-                game_id=game_id,
-                title=title,
-                plan=plan,
-                downloaded_files=downloaded_files,
-                game_dir=game_dir,
-                progress_callback=progress_callback,
-            )
+            async with staged_install(staging, local_archive) as local:
+                if local:
+                    downloaded_files = local
+                    plan = DlsiteDownloadPlan(game_id, ())
+                else:
+                    plan = await self._api.resolve_download_plan(game_id)
+                    downloaded_files = await self._download_plan_files(
+                        plan,
+                        staging=staging,
+                        expected_total=expected_total,
+                        progress_callback=progress_callback,
+                    )
+                game_dir, created_dir = await prepare_archive(
+                    downloaded_files, target_root, title, game_id, store=STORE_NAME,
+                    label="DLsite", local=bool(local), progress=progress_callback,
+                )
+                return await self._extract_and_register(
+                    staging=staging,
+                    game_id=game_id,
+                    title=title,
+                    plan=plan,
+                    downloaded_files=downloaded_files,
+                    game_dir=game_dir,
+                    progress_callback=progress_callback,
+                )
         except asyncio.CancelledError:
-            preserve_staging = True
             await discard_partial_extract(
                 created_dir, store_name=STORE_NAME, game_id=game_id,
             )
@@ -212,10 +198,6 @@ class DlsiteInstaller:
                 game_id=game_id,
                 metadata={"auth_expired": isinstance(exc, (DlsiteAuthError, DownloadLoginError))},
             )
-        finally:
-            if not preserve_staging:
-                with contextlib.suppress(OSError):
-                    shutil.rmtree(staging, ignore_errors=True)
 
     async def cleanup_partial_download(self, game_id: str) -> None:
         """Delete preserved staging files when the user explicitly cancels."""

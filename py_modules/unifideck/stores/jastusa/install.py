@@ -12,17 +12,13 @@ from typing import Any
 
 from unifideck.core.types import InstallResult, Result
 from unifideck.stores.shared.archive_extract import (
-    allocate_ascii_game_dir,
     discard_partial_extract,
     mkdir_p,
     prepare_install_root,
     sanitize_dir_name,
-    unpack_or_stage,
-    zip_install_size,
 )
 from unifideck.stores.shared.archive_validation import (
     DownloadLoginError,
-    check_downloads,
     require_launch_target,
 )
 from unifideck.stores.shared.http_download import (
@@ -34,7 +30,7 @@ from unifideck.stores.shared.install_markers import (
     InstallMarkerStore,
     uninstall_marked_game,
 )
-from unifideck.stores.shared.install_target import announce_install_target
+from unifideck.stores.shared.zip_install import prepare_archive, staged_install, unpack_install
 
 from .api import (
     JastDownloadLink,
@@ -200,19 +196,12 @@ class JastUsaInstaller:
         title: str,
         prefer_native: bool,
         downloaded_files: list[Path],
+        staging: Path,
         game_dir: Path,
         progress_callback: ProgressCallback | None,
         links: list[JastDownloadLink] | None = None,
     ) -> InstallResult:
-        primary = downloaded_files[0]
-        await announce_install_target(
-            progress_callback,
-            game_dir,
-            await asyncio.to_thread(zip_install_size, primary),
-        )
-        await unpack_or_stage(
-            downloaded_files, game_dir, fallback_zip_encoding="cp932",
-        )
+        await unpack_install(downloaded_files, game_dir, staging, progress_callback)
         exe_path = await asyncio.to_thread(
             require_launch_target,
             game_dir,
@@ -242,6 +231,7 @@ class JastUsaInstaller:
         game_id: str,
         *,
         install_path: str | None = None,
+        local_archive: str | None = None,
         progress_callback: ProgressCallback | None = None,
     ) -> InstallResult:
         """Download and unpack *game_id* into *install_path*."""
@@ -250,38 +240,38 @@ class JastUsaInstaller:
         )
         staging = self._download_dir / sanitize_dir_name(game_id, fallback="jast")
         created_dir: Path | None = None
-        preserve_staging = False
         try:
-            title, chosen, prefer_native, token = await self._fetch_selected_links(game_id)
-            downloaded_files = await self._download_links(
-                token,
-                chosen,
-                staging=staging,
-                game_id=game_id,
-                progress_callback=progress_callback,
-            )
-            await asyncio.to_thread(check_downloads, "JAST USA", game_id, downloaded_files)
-            if progress_callback:
-                await progress_callback({"phase": "extracting"})
-            game_dir, created_dir = await asyncio.to_thread(
-                allocate_ascii_game_dir,
-                target_root,
-                title,
-                game_id,
-                store_name=STORE_NAME,
-                display_label="JAST USA",
-            )
-            return await self._extract_and_register(
-                game_id=game_id,
-                title=title,
-                prefer_native=prefer_native,
-                downloaded_files=downloaded_files,
-                game_dir=game_dir,
-                progress_callback=progress_callback,
-                links=chosen,
-            )
+            async with staged_install(staging, local_archive) as local:
+                if local:
+                    downloaded_files = local
+                    cached = self._game_lookup(game_id) if self._game_lookup else None
+                    title = str((cached or {}).get("title") or game_id)
+                    chosen: list[JastDownloadLink] = []
+                    prefer_native = True
+                else:
+                    title, chosen, prefer_native, token = await self._fetch_selected_links(game_id)
+                    downloaded_files = await self._download_links(
+                        token,
+                        chosen,
+                        staging=staging,
+                        game_id=game_id,
+                        progress_callback=progress_callback,
+                    )
+                game_dir, created_dir = await prepare_archive(
+                    downloaded_files, target_root, title, game_id, store=STORE_NAME,
+                    label="JAST USA", local=bool(local), progress=progress_callback,
+                )
+                return await self._extract_and_register(
+                    staging=staging,
+                    game_id=game_id,
+                    title=title,
+                    prefer_native=prefer_native,
+                    downloaded_files=downloaded_files,
+                    game_dir=game_dir,
+                    progress_callback=progress_callback,
+                    links=chosen,
+                )
         except asyncio.CancelledError:
-            preserve_staging = True
             await discard_partial_extract(
                 created_dir, store_name=STORE_NAME, game_id=game_id,
             )
@@ -298,10 +288,6 @@ class JastUsaInstaller:
                 store=STORE_NAME,
                 game_id=game_id,
             )
-        finally:
-            if not preserve_staging:
-                with contextlib.suppress(OSError):
-                    shutil.rmtree(staging, ignore_errors=True)
 
     async def cleanup_partial_download(self, game_id: str) -> None:
         """Delete preserved staging files when the user explicitly cancels."""

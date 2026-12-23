@@ -190,7 +190,23 @@
     "off": "不可用",
     "notNeeded": "无需启用"
   },
+  "launchReport": {
+    "title": "启动诊断",
+    "clean": "最近没有启动失败记录。",
+    "last": "上次使用 Proton 成功启动",
+    "share": "与已配对设备共享设置",
+    "peer": "查看另一台设备的设置",
+    "proton": "Proton 或其启动器不可用。请在 Steam 中检查“属性”→“兼容性”。",
+    "prefix": "Proton 前缀已损坏。请先备份存档，再重建前缀。",
+    "runtime": "缺少必要的运行库。请检查下方的依赖项。",
+    "license": "商店拒绝了许可。请登录并确认你拥有此游戏。"
+  },
   "gameRuntime": {
+    "packagesLicense": "要将 {{edition}} 安装到此游戏的 Proton 前缀中吗？Winetricks 将下载并自动运行第三方安装程序。请仅在接受其许可条款的情况下继续。",
+    "packagesReview": "查看软件包来源",
+    "packagesInstalling": "正在安装 {{edition}}",
+    "packagesReady": "{{edition}} 设置完成",
+    "packagesWaiting": "查看 {{edition}}",
     "all": "所有平台",
     "mac": "macOS 原生",
     "linux": "Linux 原生",
@@ -207,7 +223,7 @@
     "failed": "安装失败。请重试。",
     "ready": "RPG Maker {{edition}} 安装完成",
     "busy": "请先关闭游戏。",
-    "none": "未检测到外部 RPG Maker 运行库。",
+    "none": "未检测到支持的外部运行库。",
     "missing": "游戏文件不可用。",
     "unsupported": "仅可为 Linux 上使用 Proton 的游戏安装运行库。"
   },
@@ -1243,6 +1259,9 @@
     }
   },
   "pickStorage": {
+    "importZip": "导入本地 ZIP 文件",
+    "useStore": "从商店下载",
+    "zipUnavailable": "无法打开此 ZIP 文件。",
     "title": "安装路径选择",
     "customOption": "定位至其他路径...",
     "customLabel": "自定义路径",

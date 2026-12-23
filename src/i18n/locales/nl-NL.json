@@ -190,7 +190,23 @@
     "off": "Niet beschikbaar",
     "notNeeded": "Niet nodig"
   },
+  "launchReport": {
+    "title": "Opstartdiagnose",
+    "clean": "Er zijn onlangs geen opstartfouten opgetreden.",
+    "last": "Laatste geslaagde start met Proton",
+    "share": "Instellingen delen met gekoppelde apparaten",
+    "peer": "Instellingen van een ander apparaat bekijken",
+    "proton": "Proton of het startprogramma is niet beschikbaar. Controleer Eigenschappen → Compatibiliteit in Steam.",
+    "prefix": "Het Proton-prefix is beschadigd. Maak een back-up van je opgeslagen spellen voordat je het opnieuw aanmaakt.",
+    "runtime": "Een vereiste runtime ontbreekt. Controleer de onderstaande afhankelijkheden.",
+    "license": "De winkel heeft de licentie geweigerd. Meld je aan en controleer of je het spel bezit."
+  },
   "gameRuntime": {
+    "packagesLicense": "{{edition}} installeren in het Proton-prefix van dit spel? Winetricks downloadt installatieprogramma’s van derden en voert ze automatisch uit. Ga alleen verder als je akkoord gaat met de licentievoorwaarden.",
+    "packagesReview": "Pakketbronnen bekijken",
+    "packagesInstalling": "{{edition}} wordt geïnstalleerd",
+    "packagesReady": "Configuratie van {{edition}} voltooid",
+    "packagesWaiting": "{{edition}} controleren",
     "all": "Alle platforms",
     "mac": "Native voor macOS",
     "linux": "Native voor Linux",
@@ -207,7 +223,7 @@
     "failed": "Installatie mislukt. Probeer het opnieuw.",
     "ready": "Installatie van RPG Maker {{edition}} voltooid",
     "busy": "Sluit eerst het spel.",
-    "none": "Geen externe RPG Maker-runtime gedetecteerd.",
+    "none": "Geen ondersteunde externe runtime gevonden.",
     "missing": "Spelbestanden niet beschikbaar.",
     "unsupported": "De runtime kan alleen worden geïnstalleerd voor een spel dat Proton op Linux gebruikt."
   },
@@ -1243,6 +1259,9 @@
     }
   },
   "pickStorage": {
+    "importZip": "Lokaal ZIP-bestand importeren",
+    "useStore": "Downloaden uit de winkel",
+    "zipUnavailable": "Dit ZIP-bestand kon niet worden geopend.",
     "title": "Installatielocatie",
     "customOption": "Kies andere locatie...",
     "customLabel": "Aangepaste locatie",

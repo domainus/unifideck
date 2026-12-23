@@ -19,37 +19,41 @@ describe("runtime selection", () => {
     );
     expect(matchesPlatform({} as Game, "unknown")).toBe(true);
   });
-  it("prompts only once per pending runtime and sends the user's decision", () => {
-    const queue = {
-      active: [
-        {
-          store: "dlsite",
-          game_id: "RJ259845",
-          download_phase: "preparing",
-          phase_message: "rtp-license:VX Ace",
+  it.each(["VX Ace", "Winetricks: d3dx9_43, dotnet48, vcrun2022"])(
+    "prompts once for %s and sends the user's decision",
+    (edition) => {
+      vi.clearAllMocks();
+      const queue = {
+        active: [
+          {
+            store: "dlsite",
+            game_id: "RJ259845",
+            download_phase: "preparing",
+            phase_message: "rtp-license:" + edition,
+          },
+        ],
+      };
+      const stop = watchRuntimeLicenses({
+        getSnapshot: () => ({ queue } as DownloadSnapshot),
+        subscribe: (fn) => {
+          fn();
+          return () => {};
         },
-      ],
-    };
-    const stop = watchRuntimeLicenses({
-      getSnapshot: () => ({ queue } as DownloadSnapshot),
-      subscribe: (fn) => {
-        fn();
-        return () => {};
-      },
-    });
-    expect(showModal).toHaveBeenCalledTimes(1);
-    expect(call).not.toHaveBeenCalled();
-    const dialog = vi.mocked(showModal).mock.calls[0][0] as {
-      props: { decide: (ok: boolean) => void };
-    };
-    dialog.props.decide(false);
-    expect(call).toHaveBeenCalledWith(
-      "respond_runtime_license",
-      "dlsite",
-      "RJ259845",
-      "VX Ace",
-      false,
-    );
-    stop();
-  });
+      });
+      expect(showModal).toHaveBeenCalledTimes(1);
+      expect(call).not.toHaveBeenCalled();
+      const dialog = vi.mocked(showModal).mock.calls[0][0] as {
+        props: { decide: (ok: boolean) => void };
+      };
+      dialog.props.decide(false);
+      expect(call).toHaveBeenCalledWith(
+        "respond_runtime_license",
+        "dlsite",
+        "RJ259845",
+        edition,
+        false,
+      );
+      stop();
+    },
+  );
 });

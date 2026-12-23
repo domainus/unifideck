@@ -18,6 +18,7 @@ import { DialogButton, showModal } from "@decky/ui";
 import { useTranslation } from "react-i18next";
 import { useRPCMutation } from "../../api/useRPC";
 import { rpcRoutes } from "../../api/rpc-routes";
+import { LaunchReport } from "./LaunchReport";
 import { GameRuntime } from "./GameRuntime";
 import { useGameActions } from "../../hooks/useGameActions";
 import { useGameUpdate } from "../../hooks/useGameUpdate";
@@ -271,6 +272,21 @@ export const InstalledGameRow: FC<Props> = ({ game, disk, onUninstalled }) => {
         </div>
         {meta !== "" && <div style={META_STYLE}>{meta}</div>}
         <GameRuntime game={game} />
+        {appId != null && (
+          <DialogButton
+            style={{
+              ...ACTION_BTN_STYLE,
+              whiteSpace: "normal",
+              height: "auto",
+              minHeight: TARGET_MIN_QAM,
+            }}
+            onClick={() =>
+              showModal(<LaunchReport game={game} appId={appId} />)
+            }
+          >
+            {t("launchReport.title")}
+          </DialogButton>
+        )}
         {appId != null &&
           (game.store === "dlsite" || game.store === "jastusa") && (
             <VerifyInstallation

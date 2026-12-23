@@ -12,6 +12,8 @@ import zipfile
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from . import windows_deps
+
 
 class Package(NamedTuple):
     filename: str
@@ -161,26 +163,36 @@ async def _ask(item: Any, edition: str, refresh: Any) -> bool:
         item.phase_message = ""
 
 
-async def after_warmup(item: Any, refresh: Any) -> None:
+async def after_warmup(item: Any, refresh: Any, exe_path: str | None = None) -> None:
+    from unifideck.launcher.proton.infrastructure.prefix_layout import game_prefix_root
+
     if not item.install_path:
         return
-    edition = await asyncio.to_thread(detect, Path(item.install_path))
-    if not edition:
-        return
-    item.runtime_pending = True
-    if edition == LEGACY:
-        return
-    package = PACKAGES[edition]
-    if not await asyncio.to_thread(consent(package).is_file) and not await _ask(item, edition, refresh):
-        return
-    item.phase_message = "rtp-install:" + edition
-    try:
-        await refresh(item)
-        await install(item.store, item.game_id, Path(item.install_path), item.steam_app_id, edition,
-                      tool=item.proton_tool)
-        item.runtime_pending = False
-    finally:
-        item.phase_message = ""
+    root = Path(item.install_path)
+    edition = await asyncio.to_thread(detect, root)
+    proposal = await asyncio.to_thread(windows_deps.suggest, root, item.store, exe_path, game_prefix_root(item.game_id))
+    for name in (edition, proposal):
+        if not name:
+            continue
+        item.runtime_pending = True
+        if name == LEGACY:
+            return
+        package = PACKAGES.get(name)
+        accepted = package is not None and await asyncio.to_thread(consent(package).is_file)
+        if not accepted and not await _ask(item, name, refresh):
+            return
+        item.phase_message = "rtp-install:" + name
+        try:
+            await refresh(item)
+            await install(item.store, item.game_id, root, item.steam_app_id, name, tool=item.proton_tool)
+            item.runtime_pending = False
+        finally:
+            item.phase_message = ""
+
+
+def _remember_acceptance(package: Package) -> None:
+    cache().mkdir(parents=True, exist_ok=True)
+    consent(package).touch()
 
 
 async def install(store: str, game_id: str, root: Path, app_id: int, edition: str, *,
@@ -191,12 +203,15 @@ async def install(store: str, game_id: str, root: Path, app_id: int, edition: st
         raise RuntimeError("Prefix setup already running")
     _busy.add(game_id)
     try:
+        if edition.startswith(windows_deps.PREFIX):
+            plan = await asyncio.to_thread(_plan, store, game_id, root, app_id, tool)
+            await windows_deps.install(plan, game_prefix_root(game_id), edition)
+            return
         package = PACKAGES[edition]
         marker = game_prefix_root(game_id) / (".unifideck-rtp-" + package.sha256)
         if not repair and await asyncio.to_thread(marker.is_file):
             return
-        await asyncio.to_thread(cache().mkdir, parents=True, exist_ok=True)
-        await asyncio.to_thread(consent(package).touch)
+        await asyncio.to_thread(_remember_acceptance, package)
         with tempfile.TemporaryDirectory(dir=cache()) as tmp:
             exe = await asyncio.to_thread(installer, package, Path(tmp))
             await _run(store, game_id, root, app_id, tool, exe, edition)
@@ -205,18 +220,23 @@ async def install(store: str, game_id: str, root: Path, app_id: int, edition: st
         _busy.discard(game_id)
 
 
-async def _run(store: str, game_id: str, root: Path, app_id: int, tool: str | None,
-               exe: Path, edition: str) -> None:
+def _plan(store: str, game_id: str, root: Path, app_id: int, tool: str | None) -> Any:
     from unifideck.launcher.proton import find_python_3_10_plus
-    from unifideck.launcher.proton.infrastructure.setup_env import build_setup_env
-    from unifideck.launcher.proton.infrastructure.umu_runtime import run_umu_with_retry
     from unifideck.launcher.proton.prefix_setup import _build_plan, _decide_proton
     from unifideck.services.download.prefix_warmup import _build_launch_context, _user_session_env
 
     ctx, state = _build_launch_context(store, game_id, root, tool, app_id)
     python = find_python_3_10_plus()
-    plan = _build_plan(ctx, state, python, _decide_proton(ctx, state, python), _user_session_env())
+    return _build_plan(ctx, state, python, _decide_proton(ctx, state, python), _user_session_env())
+
+
+async def _run(store: str, game_id: str, root: Path, app_id: int, tool: str | None,
+               exe: Path, edition: str) -> None:
+    from unifideck.launcher.proton.infrastructure.setup_env import build_setup_env
+    from unifideck.launcher.proton.infrastructure.umu_runtime import run_umu_with_retry
+
+    plan = await asyncio.to_thread(_plan, store, game_id, root, app_id, tool)
     flags = ["/S"] if edition in {"2000", "2003"} else ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
-    argv = [str(python), str(plan.umu_wrapper), str(exe), *flags]
+    argv = [str(plan.python_bin), str(plan.umu_wrapper), str(exe), *flags]
     if await run_umu_with_retry(argv, env=build_setup_env(plan), cwd=exe.parent, timeout=240, max_attempts=1):
         raise RuntimeError("RPG Maker runtime installer failed")

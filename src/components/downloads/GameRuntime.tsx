@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { call } from "@decky/api";
 import { ConfirmModal, DialogButton, Dropdown, showModal } from "@decky/ui";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,8 @@ import type { Game } from "../../types/api";
 import type { DownloadSnapshot } from "../../stores/download-store";
 import { PanelSectionRow } from "../shared/QamSection";
 
+const WINETRICKS =
+  "https://github.com/Winetricks/winetricks/blob/master/src/winetricks";
 const LICENSE = "https://www.rpgmakerweb.com/run-time-package";
 const platforms = ["all", "mac", "linux", "proton", "wine", "unknown"] as const;
 type Platform = (typeof platforms)[number];
@@ -77,6 +79,8 @@ type LicenseProps = {
 };
 function License({ edition, title, decide, closeModal }: LicenseProps) {
   const { t } = useTranslation();
+  const packages = edition.startsWith("Winetricks: ");
+  const url = packages ? WINETRICKS : LICENSE;
   const finish = (yes: boolean) => {
     closeModal?.();
     decide(yes);
@@ -84,7 +88,10 @@ function License({ edition, title, decide, closeModal }: LicenseProps) {
   return (
     <ConfirmModal
       strTitle={title}
-      strDescription={t("gameRuntime.license", { edition })}
+      strDescription={t(
+        packages ? "gameRuntime.packagesLicense" : "gameRuntime.license",
+        { edition },
+      )}
       strOKButtonText={t("gameRuntime.accept")}
       strCancelButtonText={t("common.cancel")}
       onOK={() => finish(true)}
@@ -99,11 +106,11 @@ function License({ edition, title, decide, closeModal }: LicenseProps) {
               };
             }
           ).SteamClient;
-          if (steam?.URL?.ExecuteSteamURL) steam.URL.ExecuteSteamURL(LICENSE);
-          else window.open(LICENSE, "_blank", "noopener");
+          if (steam?.URL?.ExecuteSteamURL) steam.URL.ExecuteSteamURL(url);
+          else window.open(url, "_blank", "noopener");
         }}
       >
-        {t("gameRuntime.review")}
+        {t(packages ? "gameRuntime.packagesReview" : "gameRuntime.review")}
       </DialogButton>
     </ConfirmModal>
   );
@@ -164,8 +171,31 @@ export function watchRuntimeLicenses(store: {
 interface RuntimeResult {
   status: Exclude<keyof typeof labels, Platform> | "license";
   edition?: string;
+  packages?: string;
 }
-export function GameRuntime({ game }: { game: RuntimeGame }) {
+function options(result?: RuntimeResult) {
+  if (result?.status !== "license" || !result.edition) return [];
+  const choices =
+    result.edition === "2000/2003" ? ["2000", "2003"] : [result.edition];
+  if (result.packages) choices.push(result.packages);
+  return choices;
+}
+function statusKey(result: RuntimeResult) {
+  if (result.edition?.startsWith("Winetricks: ")) {
+    if (result.status === "installing") return "gameRuntime.packagesInstalling";
+    if (result.status === "ready") return "gameRuntime.packagesReady";
+  }
+  return result.status === "license"
+    ? "gameRuntime.checking"
+    : labels[result.status];
+}
+export function GameRuntime({
+  game,
+  autoCheck = false,
+}: {
+  game: RuntimeGame;
+  autoCheck?: boolean;
+}) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<RuntimeResult>();
   const repair = useRPC<[number, string], RuntimeResult>(
@@ -173,18 +203,30 @@ export function GameRuntime({ game }: { game: RuntimeGame }) {
   );
   const platform = launchPlatform(game);
   const appId = game.app_id ?? game.steam_app_id;
+  useEffect(() => {
+    if (!autoCheck || !appId) return undefined;
+    let active = true;
+    setStatus({ status: "checking" });
+    void repair(appId, "").then(
+      (result) => {
+        if (active) setStatus(result);
+      },
+      () => {
+        if (active) setStatus({ status: "failed" });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [autoCheck, appId, repair]);
   const run = async (edition = "") => {
     if (!appId) return;
     setStatus({ status: edition ? "installing" : "checking", edition });
     try {
       const result = await repair(appId, edition);
       setStatus(result);
-      if (
-        result.status === "license" &&
-        result.edition &&
-        result.edition !== "2000/2003"
-      )
-        ask(result.edition);
+      const choices = options(result);
+      if (choices.length === 1) ask(choices[0]);
     } catch {
       setStatus({ status: "failed" });
     }
@@ -220,18 +262,20 @@ export function GameRuntime({ game }: { game: RuntimeGame }) {
             {t("gameRuntime.repair")}
           </DialogButton>
         )}
-      {status?.edition === "2000/2003"
-        ? ["2000", "2003"].map((v) => (
-            <DialogButton key={v} onClick={() => ask(v)}>
-              RPG Maker {v}
-            </DialogButton>
-          ))
-        : status &&
-          status.status !== "license" && (
-            <div role="status">
-              {t(labels[status.status], { edition: status.edition })}
-            </div>
-          )}
+      {options(status).map((v) => (
+        <DialogButton
+          key={v}
+          onClick={() => ask(v)}
+          style={{ whiteSpace: "normal", height: "auto" }}
+        >
+          {v.startsWith("Winetricks: ") ? v : "RPG Maker " + v}
+        </DialogButton>
+      ))}
+      {status && status.status !== "license" && (
+        <div role="status">
+          {t(statusKey(status), { edition: status.edition })}
+        </div>
+      )}
     </div>
   );
 }

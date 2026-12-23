@@ -286,6 +286,14 @@ async def _report_reused_part(
     )
 
 
+class IncompleteDownloadError(RuntimeError):
+    """The body stopped early and its prefix can be resumed."""
+
+
+def preserve_download(error: Exception) -> bool:
+    return isinstance(error, (aiohttp.ClientError, TimeoutError, ConnectionError, IncompleteDownloadError))
+
+
 def _expected_part_size(resp: aiohttp.ClientResponse, offset: int, label: str) -> int | None:
     """Check the response covers every byte requested before appending it."""
     if resp.status == 401:
@@ -298,6 +306,8 @@ def _expected_part_size(resp: aiohttp.ClientResponse, offset: int, label: str) -
                 return total
         raise RuntimeError(f"{label}: incomplete or mismatched download range.")
     if resp.status != 200:
+        if resp.status in {408, 429} or resp.status >= 500:
+            raise IncompleteDownloadError(f"{label} returned HTTP {resp.status}")
         raise RuntimeError(f"{label} returned HTTP {resp.status}")
     # aiohttp decodes compressed bodies; Content-Length describes the wire size.
     return None if resp.headers.get("Content-Encoding") else resp.content_length
@@ -361,6 +371,6 @@ async def resumable_download_part(
             log_prefix=log_prefix, append=resumed, preserve_on_cancel=True,
         )
         if expected is not None and resume_offset + written != expected:
-            raise RuntimeError(f"{error_label}: incomplete download.")
+            raise IncompleteDownloadError(f"{error_label}: incomplete download.")
         await asyncio.to_thread(part_path.replace, dest)
         return dest, resume_offset + written

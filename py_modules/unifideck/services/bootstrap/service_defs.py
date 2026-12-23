@@ -69,7 +69,7 @@ _SERVICE_DEFS: tuple[tuple[Any, ...], ...] = (
         "download", "unifideck.services.download",
         "DownloadService",
         lambda b, r, c, cfg, p, pl: (b, r, p.queue_file),
-        lambda b, r, c, cfg, p, pl: {"launcher_path": p.launcher_path},
+        lambda b, r, c, cfg, p, pl: {"launcher_path": p.launcher_path, "config": cfg, "cache": c},
     ),
     (
         "metadata", "unifideck.services.metadata_service",

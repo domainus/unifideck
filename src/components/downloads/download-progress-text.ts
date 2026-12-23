@@ -70,7 +70,13 @@ export function describeDownload(
     /^rtp-(license|install):(.+)$/.exec(download.phase_message || "");
   const detail = rtp
     ? t(
-        rtp[1] === "license" ? "gameRuntime.waiting" : "gameRuntime.installing",
+        rtp[2].startsWith("Winetricks: ")
+          ? rtp[1] === "license"
+            ? "gameRuntime.packagesWaiting"
+            : "gameRuntime.packagesInstalling"
+          : rtp[1] === "license"
+          ? "gameRuntime.waiting"
+          : "gameRuntime.installing",
         { edition: rtp[2] },
       )
     : t(detailKey(download.download_phase), {
