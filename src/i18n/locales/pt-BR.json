@@ -190,7 +190,23 @@
     "off": "Indisponível",
     "notNeeded": "Desnecessária"
   },
+  "launchReport": {
+    "title": "Diagnóstico de inicialização",
+    "clean": "Nenhuma falha recente de inicialização.",
+    "last": "Última execução bem-sucedida com Proton",
+    "share": "Compartilhar configurações com dispositivos pareados",
+    "peer": "Ver configurações de outro dispositivo",
+    "proton": "O Proton ou seu inicializador não está disponível. Confira Propriedades → Compatibilidade no Steam.",
+    "prefix": "O prefixo Proton está danificado. Faça backup dos jogos salvos antes de recriá-lo.",
+    "runtime": "Falta um ambiente de execução necessário. Confira as dependências abaixo.",
+    "license": "A loja recusou a licença. Entre na sua conta e verifique se você possui o jogo."
+  },
   "gameRuntime": {
+    "packagesLicense": "Instalar {{edition}} no prefixo Proton deste jogo? O Winetricks baixa e executa instaladores de terceiros automaticamente. Só continue se aceitar os termos das licenças.",
+    "packagesReview": "Verificar as fontes dos pacotes",
+    "packagesInstalling": "Instalando {{edition}}",
+    "packagesReady": "Configuração de {{edition}} concluída",
+    "packagesWaiting": "Verificar {{edition}}",
     "all": "Todas as plataformas",
     "mac": "Nativo para macOS",
     "linux": "Nativo para Linux",
@@ -207,7 +223,7 @@
     "failed": "Falha na configuração. Tente novamente.",
     "ready": "Configuração do RPG Maker {{edition}} concluída",
     "busy": "Feche o jogo primeiro.",
-    "none": "Nenhum ambiente de execução externo do RPG Maker detectado.",
+    "none": "Nenhum ambiente de execução externo compatível detectado.",
     "missing": "Arquivos do jogo indisponíveis.",
     "unsupported": "A instalação do ambiente exige um jogo que use Proton no Linux."
   },
@@ -1243,6 +1259,9 @@
     }
   },
   "pickStorage": {
+    "importZip": "Importar ZIP local",
+    "useStore": "Baixar da loja",
+    "zipUnavailable": "Não foi possível abrir este ZIP.",
     "title": "Local de Instalação",
     "customOption": "Escolher outro local...",
     "customLabel": "Local personalizado",

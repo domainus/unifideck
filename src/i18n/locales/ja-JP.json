@@ -190,7 +190,23 @@
     "off": "利用不可",
     "notNeeded": "不要"
   },
+  "launchReport": {
+    "title": "起動診断",
+    "clean": "最近の起動エラーはありません。",
+    "last": "前回 Proton で起動に成功した日時",
+    "share": "ペアリング済みのデバイスと設定を共有",
+    "peer": "別のデバイスの設定を表示",
+    "proton": "Proton またはそのランチャーを利用できません。Steam の「プロパティ」→「互換性」を確認してください。",
+    "prefix": "Proton プレフィックスが破損しています。再作成する前にセーブデータをバックアップしてください。",
+    "runtime": "必要なランタイムがありません。以下の依存関係を確認してください。",
+    "license": "ストアがライセンスを拒否しました。サインインしてゲームを所有しているか確認してください。"
+  },
   "gameRuntime": {
+    "packagesLicense": "このゲームの Proton プレフィックスに {{edition}} をインストールしますか？ Winetricks はサードパーティ製のインストーラーをダウンロードして自動実行します。各ライセンス条項に同意する場合のみ続行してください。",
+    "packagesReview": "パッケージの入手元を確認",
+    "packagesInstalling": "{{edition}} をインストール中",
+    "packagesReady": "{{edition}} のセットアップが完了しました",
+    "packagesWaiting": "{{edition}} を確認",
     "all": "すべてのプラットフォーム",
     "mac": "macOS ネイティブ",
     "linux": "Linux ネイティブ",
@@ -207,7 +223,7 @@
     "failed": "セットアップに失敗しました。もう一度お試しください。",
     "ready": "RPGツクール {{edition}} のセットアップが完了しました",
     "busy": "先にゲームを終了してください。",
-    "none": "外部の RPGツクール ランタイムは検出されませんでした。",
+    "none": "対応する外部ランタイムは検出されませんでした。",
     "missing": "ゲームファイルを利用できません。",
     "unsupported": "ランタイムのセットアップには Linux 上で Proton を使用するゲームが必要です。"
   },
@@ -1243,6 +1259,9 @@
     }
   },
   "pickStorage": {
+    "importZip": "ローカルの ZIP をインポート",
+    "useStore": "ストアからダウンロード",
+    "zipUnavailable": "この ZIP ファイルを開けませんでした。",
     "title": "インストール先",
     "customOption": "別のフォルダを選択...",
     "customLabel": "カスタムフォルダ",

@@ -43,6 +43,7 @@ import {
   onGameSizeInvalidated,
   registerGameSizeCache,
 } from "../game-size-cache";
+import { desktopMainWindow } from "./kit/navigation";
 import { syncShortcutIcons } from "./shortcut-icon-sync";
 
 interface EnrichablePerClientData {
@@ -517,6 +518,9 @@ export function startOverviewEnrichment(): () => void {
   let readyTimer: ReturnType<typeof setTimeout> | undefined;
   let iconSyncTimer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let playtimeTimer: ReturnType<typeof setTimeout> | undefined;
+  let cancelIdle = () => {};
 
   const scheduleIconSync = (delayMs = 800): void => {
     if (stopped) return;
@@ -527,10 +531,22 @@ export function startOverviewEnrichment(): () => void {
   };
 
   const run = (): void => {
+    if (stopped) return;
     enrichAllShortcuts();
-    void enrichPlaytime();
-    void enrichSizes();
-    void syncShortcutIcons({ force: false });
+    cancelIdle();
+    const background = () => {
+      if (stopped) return;
+      void enrichPlaytime();
+      void enrichSizes();
+      scheduleIconSync();
+    };
+    if (window.requestIdleCallback && window.cancelIdleCallback) {
+      const id = window.requestIdleCallback(background, { timeout: 5000 });
+      cancelIdle = () => window.cancelIdleCallback(id);
+    } else {
+      const timer = setTimeout(background, 1000);
+      cancelIdle = () => clearTimeout(timer);
+    }
   };
 
   const hasShortcutOverviews = (): boolean => {
@@ -544,7 +560,11 @@ export function startOverviewEnrichment(): () => void {
   const runWhenReady = (attempt = 0): void => {
     if (stopped) return;
     const appStore = getAppStore();
-    const ready = !!appStore?.m_mapApps && appStore.m_mapApps.size > 0;
+    const desktop = (window as Window & { MILLENNIUM_API?: unknown })
+      .MILLENNIUM_API;
+    const ready =
+      !!appStore?.m_mapApps?.size &&
+      (!desktop || !!desktopMainWindow() || attempt >= 60);
     // Desktop Steam stays on the login window for 15–60s+ before AppStore
     // initializes, so never give up at 15s — keep waiting up to ~9 minutes.
     if (!ready) {
@@ -554,22 +574,25 @@ export function startOverviewEnrichment(): () => void {
       }
       return;
     }
+    unpatchMap();
     unpatchMap = patchAppMapSet((ov) => {
       if (!ov.icon_data) scheduleIconSync(800);
     });
-    run();
     // Non-Steam shortcuts can land in m_mapApps slightly after built-in Steam
     // apps; re-check until shortcuts appear (or 30s passes).
     if (!hasShortcutOverviews() && attempt < 30) {
       readyTimer = setTimeout(() => runWhenReady(attempt + 1), 1000);
+      return;
     }
+    void loadFacets().then(run);
   };
 
-  void loadFacets().then(() => runWhenReady());
+  runWhenReady();
 
   const onSync = (): void => {
     void loadFacets(true).then(run);
-    setTimeout(() => {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
       void loadFacets(true).then(run);
     }, 8000);
   };
@@ -595,7 +618,8 @@ export function startOverviewEnrichment(): () => void {
   });
 
   const unsubStop = EventBusClient.subscribe(Events.GAME_STOPPED, () => {
-    setTimeout(() => {
+    clearTimeout(playtimeTimer);
+    playtimeTimer = setTimeout(() => {
       void enrichPlaytime();
     }, 3000);
   });
@@ -614,6 +638,9 @@ export function startOverviewEnrichment(): () => void {
   return () => {
     stopped = true;
     started = false;
+    cancelIdle();
+    clearTimeout(refreshTimer);
+    clearTimeout(playtimeTimer);
     clearTimeout(readyTimer);
     clearTimeout(iconSyncTimer);
     window.removeEventListener("unifideck-sync-completed", onSync);

@@ -78,7 +78,7 @@ class _WarmupMixin:
         has_hook = callable(getattr(self, "_prefix_warmup", None))
         return has_hook and getattr(self, "_warmup_runner", None) is not None
 
-    async def _run_prefix_warmup(self, item: DownloadItem, key: str) -> None:
+    async def _run_prefix_warmup(self, item: DownloadItem, key: str, result: Any = None) -> None:
         """Run install-time prefix setup, surfaced as a "preparing" phase.
 
         Callers must have checked :meth:`_warmup_applies`. Cancellation
@@ -104,7 +104,8 @@ class _WarmupMixin:
 
                 await hook(item)
                 if platform.system() == "Linux":
-                    await after_warmup(item, self._emit_queue_refresh)
+                    metadata = getattr(result, "metadata", None) or {}
+                    await after_warmup(item, self._emit_queue_refresh, metadata.get("exe_path"))
 
             outcome = await runner.run(key, prepare)
             logger.info("[DownloadWorker] prefix warmup %s for %s", outcome, key)

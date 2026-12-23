@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from pathlib import Path
 
 from unifideck.launcher.frontend_bridge import launcher_toast
@@ -208,15 +209,17 @@ async def _raw_exe_launch(plan: ProtonLaunchPlan) -> int:
         str(plan.context.exe_path),
         *plan.state.game_args,
     ]
-    env = _raw_exe_env(plan)
+    plan = replace(plan, env=_raw_exe_env(plan))
     rc = await run_umu_with_retry(
-        argv, env=env, cwd=cwd, on_start=plan.on_process_start,
+        argv, env=plan.env, cwd=cwd, on_start=plan.on_process_start,
     )
     if is_installer and rc == 0:
         new_exe = find_newly_installed_exe(installer_scan_roots(plan), before_exes)
         if new_exe is not None:
             promote_installed_exe(plan, new_exe)
-    return rc
+    return finish_game_run(plan, rc)
+
+
 async def generic_launch(plan: ProtonLaunchPlan) -> int:
     """Generic launch."""
     store = plan.context.store
@@ -235,5 +238,5 @@ async def generic_launch(plan: ProtonLaunchPlan) -> int:
         )
         rc = await _amazon_launch(plan)
     else:
-        rc = await _raw_exe_launch(plan)
+        return await _raw_exe_launch(plan)
     return finish_game_run(plan, rc)

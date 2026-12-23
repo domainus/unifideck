@@ -139,6 +139,7 @@ export function useInstallFlow(bridge: SteamBridgeShape): UseInstallFlowResult {
         }
         const install = async (opts: {
           storage: string;
+          local_archive?: string;
           language?: string;
         }): Promise<Result | null> => {
           const args = { ...opts, title: game.title };
@@ -179,8 +180,10 @@ export function useInstallFlow(bridge: SteamBridgeShape): UseInstallFlowResult {
 
         // The row often carries no size (0): read the download size the
         // game page shows ("Space required") instead.
+        const allowArchive =
+          game.store === "dlsite" || game.store === "jastusa";
         let baseBytes = game.size_bytes ?? 0;
-        if (baseBytes <= 0 && game.app_id) {
+        if (baseBytes <= 0 && game.app_id && !allowArchive) {
           baseBytes = await downloadSizeBytes(game.app_id);
         }
 
@@ -213,13 +216,19 @@ export function useInstallFlow(bridge: SteamBridgeShape): UseInstallFlowResult {
             currentLocations,
             currentDefault,
             setCustomPath,
+            allowArchive,
           ),
         );
         if (!picked) {
           console.log("[useInstallFlow] storage picker cancelled");
           return null;
         }
-        const { storage, customPath } = picked;
+        const { storage, customPath, localArchive } = picked;
+        if (localArchive)
+          return await install({ storage, local_archive: localArchive });
+        // Only a store download needs a remote size probe. Local ZIPs use the unpacked size.
+        if (allowArchive && baseBytes <= 0 && game.app_id)
+          await downloadSizeBytes(game.app_id);
         console.log(
           "[useInstallFlow] picked storage=%s customPath=%s",
           storage,

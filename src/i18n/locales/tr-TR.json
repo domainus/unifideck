@@ -190,7 +190,23 @@
     "off": "Kullanılamıyor",
     "notNeeded": "Gerekli değil"
   },
+  "launchReport": {
+    "title": "Başlatma tanılaması",
+    "clean": "Son zamanlarda başlatma hatası olmadı.",
+    "last": "Proton ile son başarılı başlatma",
+    "share": "Ayarları eşleştirilmiş cihazlarla paylaş",
+    "peer": "Başka bir cihazdaki ayarları görüntüle",
+    "proton": "Proton veya başlatıcısı kullanılamıyor. Steam’de Özellikler → Uyumluluk bölümünü kontrol edin.",
+    "prefix": "Proton öneki hasarlı. Yeniden oluşturmadan önce oyun kayıtlarını yedekleyin.",
+    "runtime": "Gerekli bir çalışma zamanı eksik. Aşağıdaki bağımlılıkları kontrol edin.",
+    "license": "Mağaza lisansı reddetti. Oturum açın ve oyuna sahip olduğunuzu doğrulayın."
+  },
   "gameRuntime": {
+    "packagesLicense": "{{edition}} bu oyunun Proton önekine kurulsun mu? Winetricks üçüncü taraf yükleyicilerini indirir ve otomatik olarak çalıştırır. Yalnızca lisans koşullarını kabul ediyorsanız devam edin.",
+    "packagesReview": "Paket kaynaklarını incele",
+    "packagesInstalling": "{{edition}} kuruluyor",
+    "packagesReady": "{{edition}} kurulumu tamamlandı",
+    "packagesWaiting": "{{edition}} paketini incele",
     "all": "Tüm platformlar",
     "mac": "Yerel macOS sürümü",
     "linux": "Yerel Linux sürümü",
@@ -207,7 +223,7 @@
     "failed": "Kurulum başarısız oldu. Tekrar deneyin.",
     "ready": "RPG Maker {{edition}} kurulumu tamamlandı",
     "busy": "Önce oyunu kapatın.",
-    "none": "Harici bir RPG Maker çalışma ortamı algılanmadı.",
+    "none": "Desteklenen bir harici çalışma zamanı bulunamadı.",
     "missing": "Oyun dosyaları kullanılamıyor.",
     "unsupported": "Çalışma ortamı kurulumu için Linux üzerinde Proton kullanan bir oyun gerekir."
   },
@@ -1243,6 +1259,9 @@
     }
   },
   "pickStorage": {
+    "importZip": "Yerel ZIP dosyasını içe aktar",
+    "useStore": "Mağazadan indir",
+    "zipUnavailable": "Bu ZIP dosyası açılamadı.",
     "title": "Yükleme Konumu",
     "customOption": "Farklı bir konum seçin...",
     "customLabel": "Özel Konum",

@@ -163,6 +163,7 @@ class DlsiteStore(BrowserAuthRebuildMixin, ArchiveStoreMixin, StoreBase):
         result = await self._installer.install_game(
             game_id,
             install_path=base_path or kwargs.get("install_path"),
+            local_archive=kwargs.get("local_archive"),
             progress_callback=progress_cb or kwargs.get("progress_callback"),
         )
         if result.success and result.metadata.get("serial_count"):

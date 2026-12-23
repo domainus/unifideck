@@ -12,6 +12,17 @@ class DownloadLoginError(RuntimeError):
     """The store sent a sign-in page instead of an archive."""
 
 
+def local_zip_size(path: Path) -> int:
+    """Only accept a regular, readable ZIP, even after restoring a queued import."""
+    from .archive_extract import zip_install_size
+
+    if path.is_absolute() and path.suffix.lower() == ".zip" and path.is_file():
+        size = zip_install_size(path)
+        if size:
+            return size
+    raise ValueError("Select a valid ZIP archive.")
+
+
 def check_downloads(store: str, game_id: str, files: list[Path]) -> None:
     # A signed URL can redirect to a login page or notice with HTTP 200.
     # The extractor intentionally accepts standalone files, so check first.

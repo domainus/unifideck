@@ -190,7 +190,23 @@
     "off": "Nicht verfügbar",
     "notNeeded": "Nicht erforderlich"
   },
+  "launchReport": {
+    "title": "Startdiagnose",
+    "clean": "Keine kürzlichen Startfehler.",
+    "last": "Letzter erfolgreicher Start mit Proton",
+    "share": "Einstellungen mit gekoppelten Geräten teilen",
+    "peer": "Einstellungen eines anderen Geräts anzeigen",
+    "proton": "Proton oder sein Startprogramm ist nicht verfügbar. Prüfe in Steam die Einstellungen unter Eigenschaften → Kompatibilität.",
+    "prefix": "Das Proton-Präfix ist beschädigt. Sichere deine Spielstände, bevor du es neu erstellst.",
+    "runtime": "Eine erforderliche Laufzeitumgebung fehlt. Prüfe die Abhängigkeiten unten.",
+    "license": "Der Shop hat die Lizenz abgelehnt. Melde dich an und prüfe, ob du das Spiel besitzt."
+  },
   "gameRuntime": {
+    "packagesLicense": "{{edition}} im Proton-Präfix dieses Spiels installieren? Winetricks lädt Installationsprogramme von Drittanbietern herunter und führt sie automatisch aus. Fahre nur fort, wenn du den Lizenzbedingungen zustimmst.",
+    "packagesReview": "Paketquellen prüfen",
+    "packagesInstalling": "{{edition}} wird installiert",
+    "packagesReady": "Einrichtung von {{edition}} abgeschlossen",
+    "packagesWaiting": "{{edition}} prüfen",
     "all": "Alle Plattformen",
     "mac": "Nativ für macOS",
     "linux": "Nativ für Linux",
@@ -207,7 +223,7 @@
     "failed": "Einrichtung fehlgeschlagen. Versuche es erneut.",
     "ready": "Einrichtung von RPG Maker {{edition}} abgeschlossen",
     "busy": "Schließe zuerst das Spiel.",
-    "none": "Keine externe RPG Maker-Laufzeitumgebung erkannt.",
+    "none": "Keine unterstützte externe Laufzeitumgebung erkannt.",
     "missing": "Spieldateien nicht verfügbar.",
     "unsupported": "Die Einrichtung erfordert ein Spiel, das unter Linux mit Proton läuft."
   },
@@ -1243,6 +1259,9 @@
     }
   },
   "pickStorage": {
+    "importZip": "Lokale ZIP-Datei importieren",
+    "useStore": "Vom Shop herunterladen",
+    "zipUnavailable": "Diese ZIP-Datei konnte nicht geöffnet werden.",
     "title": "Installationsort",
     "customOption": "Anderen Ort auswählen...",
     "customLabel": "Benutzerdefinierter Ort",

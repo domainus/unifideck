@@ -190,7 +190,23 @@
     "off": "Non disponibile",
     "notNeeded": "Non necessaria"
   },
+  "launchReport": {
+    "title": "Diagnostica di avvio",
+    "clean": "Nessun errore di avvio recente.",
+    "last": "Ultimo avvio riuscito con Proton",
+    "share": "Condividi le impostazioni con i dispositivi associati",
+    "peer": "Visualizza le impostazioni di un altro dispositivo",
+    "proton": "Proton o il suo programma di avvio non è disponibile. Controlla Proprietà → Compatibilità in Steam.",
+    "prefix": "Il prefisso Proton è danneggiato. Esegui un backup dei salvataggi prima di ricrearlo.",
+    "runtime": "Manca un runtime necessario. Controlla le dipendenze qui sotto.",
+    "license": "Il negozio ha rifiutato la licenza. Accedi e verifica di possedere il gioco."
+  },
   "gameRuntime": {
+    "packagesLicense": "Installare {{edition}} nel prefisso Proton di questo gioco? Winetricks scarica ed esegue automaticamente programmi di installazione di terze parti. Continua solo se accetti i termini delle relative licenze.",
+    "packagesReview": "Verifica le origini dei pacchetti",
+    "packagesInstalling": "Installazione di {{edition}}",
+    "packagesReady": "Configurazione di {{edition}} completata",
+    "packagesWaiting": "Verifica {{edition}}",
     "all": "Tutte le piattaforme",
     "mac": "Nativo per macOS",
     "linux": "Nativo per Linux",
@@ -207,7 +223,7 @@
     "failed": "Installazione non riuscita. Riprova.",
     "ready": "Installazione di RPG Maker {{edition}} completata",
     "busy": "Chiudi prima il gioco.",
-    "none": "Nessun runtime esterno di RPG Maker rilevato.",
+    "none": "Nessun runtime esterno supportato rilevato.",
     "missing": "File di gioco non disponibili.",
     "unsupported": "L’installazione del runtime richiede un gioco che usi Proton su Linux."
   },
@@ -1243,6 +1259,9 @@
     }
   },
   "pickStorage": {
+    "importZip": "Importa ZIP locale",
+    "useStore": "Scarica dal negozio",
+    "zipUnavailable": "Impossibile aprire questo ZIP.",
     "title": "Percorso d'installazione",
     "customOption": "Scegli un altro percorso...",
     "customLabel": "Percorso personalizzato",

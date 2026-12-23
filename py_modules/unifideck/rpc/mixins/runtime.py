@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from unifideck.launcher.wrapper_stores import is_wrapper_store
-from unifideck.services.download import rtp
+from unifideck.services.download import rtp, windows_deps
 
 
 class RuntimeRPCMixin:
@@ -20,6 +20,7 @@ class RuntimeRPCMixin:
         from unifideck.launcher.proton.infrastructure.prefix_layout import game_prefix_root
         from unifideck.launcher.proton.infrastructure.wineserver_reap import prefix_wine_pids
         from unifideck.rpc.mixins.download import DownloadRPCMixin
+        from unifideck.services.cloud_save.protect import protect_saves
 
         row = self.sync_service.get_game_info(app_id)
         if not row or not row.get("installed") or not row.get("install_path"):
@@ -31,12 +32,18 @@ class RuntimeRPCMixin:
         if not await asyncio.to_thread(root.is_dir):
             return {"status": "missing"}
         edition = await asyncio.to_thread(rtp.detect, root)
-        if not edition:
+        packages = await asyncio.to_thread(windows_deps.suggest, root, store, row.get("exe_path"))
+        if not edition and not packages:
             return {"status": "none"}
         choices = ("2000", "2003") if edition == rtp.LEGACY else (edition,)
-        if accepted_edition not in choices:
-            return {"status": "license", "edition": edition}
+        if not accepted_edition or accepted_edition not in (*choices, packages):
+            result = {"status": "license", "edition": edition or packages}
+            if edition and packages:
+                result["packages"] = packages
+            return result
         if await asyncio.to_thread(prefix_wine_pids, game_prefix_root(game_id)):
             return {"status": "busy"}
+        await protect_saves(store, game_id, title=row.get("title", ""), config=getattr(self, "config", None),
+                            cache=getattr(self, "cache", None), install_path=str(root))
         await rtp.install(store, game_id, root, app_id, accepted_edition, repair=True)
         return {"status": "ready", "edition": accepted_edition}

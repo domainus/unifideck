@@ -11,6 +11,7 @@
 import { FC, useCallback, useState } from "react";
 import { ConfirmModal, DialogButton, showModal } from "@decky/ui";
 import { useTranslation } from "react-i18next";
+import { FileSelectionType, openFilePicker } from "@decky/api";
 import { StoragePathPicker } from "./StoragePathPicker";
 import type {
   StorageLocation,
@@ -23,11 +24,16 @@ import { UI, TEXT_MIN } from "../../lib/ui-colors";
 
 interface Props {
   gameTitle: string;
+  allowArchive?: boolean;
   gameSizeBytes?: number;
   locations: StorageLocationInfo[];
   defaultLocation: StorageLocation;
   setCustomPath: (path: string) => Promise<boolean>;
-  onConfirm: (storage: StorageLocation, customPath?: string) => void;
+  onConfirm: (
+    storage: StorageLocation,
+    customPath?: string,
+    localArchive?: string,
+  ) => void;
   onCancel: () => void;
 }
 
@@ -101,6 +107,7 @@ const LocationRow: FC<{
 
 export const PickStorageModal: FC<Props> = ({
   gameTitle,
+  allowArchive,
   gameSizeBytes,
   locations,
   defaultLocation,
@@ -125,6 +132,32 @@ export const PickStorageModal: FC<Props> = ({
   const [customPathPicked, setCustomPathPicked] = useState<string | null>(null);
   const [customFreeGb, setCustomFreeGb] = useState<number>(0);
   const [pickExpanded, setPickExpanded] = useState(false);
+  const [localArchive, setLocalArchive] = useState<string>();
+  const [invalidZip, setInvalidZip] = useState(false);
+  const pickArchive = async () => {
+    setInvalidZip(false);
+    if (localArchive || invalidZip) {
+      setLocalArchive(undefined);
+      return;
+    }
+    try {
+      const file = await openFilePicker(
+        FileSelectionType.FILE,
+        "~/Downloads",
+        true,
+        true,
+        undefined,
+        ["zip"],
+        false,
+        false,
+      );
+      const path = file?.realpath || file?.path;
+      if (path && /\.zip$/i.test(path)) setLocalArchive(path);
+      else if (path) setInvalidZip(true);
+    } catch (error) {
+      if (!/cancel/i.test(String(error))) setInvalidZip(true);
+    }
+  };
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
 
@@ -148,11 +181,11 @@ export const PickStorageModal: FC<Props> = ({
           return;
         }
       }
-      onConfirm(selectedId, customPathPicked ?? undefined);
+      onConfirm(selectedId, customPathPicked ?? undefined, localArchive);
     } finally {
       setSaving(false);
     }
-  }, [selectedId, customPathPicked, setCustomPath, onConfirm]);
+  }, [selectedId, customPathPicked, setCustomPath, onConfirm, localArchive]);
 
   const handleCustomPicked = (path: string, freeGb: number) => {
     setSaveFailed(false);
@@ -167,7 +200,9 @@ export const PickStorageModal: FC<Props> = ({
       strTitle={t("pickStorage.title")}
       strOKButtonText={saving ? t("common.working") : t("playButton.install")}
       strCancelButtonText={t("common.cancel")}
-      bOKDisabled={saving || (selectedId === "custom" && !customPathPicked)}
+      bOKDisabled={
+        invalidZip || saving || (selectedId === "custom" && !customPathPicked)
+      }
       onOK={handleInstall}
       onCancel={onCancel}
     >
@@ -182,7 +217,7 @@ export const PickStorageModal: FC<Props> = ({
         {/* Game info header */}
         <div style={{ marginBottom: 4 }}>
           <div style={{ fontWeight: 700, fontSize: 14 }}>{gameTitle}</div>
-          {gameSizeBytes != null && gameSizeBytes > 0 && (
+          {!localArchive && gameSizeBytes != null && gameSizeBytes > 0 && (
             <div style={{ fontSize: 12, color: UI.muted, marginTop: 2 }}>
               {t("pickStorage.gameSizeValue", {
                 size: formatDecimalSize(gameSizeBytes),
@@ -190,6 +225,22 @@ export const PickStorageModal: FC<Props> = ({
             </div>
           )}
         </div>
+
+        {allowArchive && (
+          <>
+            <DialogButton onClick={() => void pickArchive()}>
+              {localArchive || invalidZip
+                ? t("pickStorage.useStore")
+                : t("pickStorage.importZip")}
+            </DialogButton>
+            {localArchive && (
+              <div style={{ overflowWrap: "anywhere" }}>{localArchive}</div>
+            )}
+            {invalidZip && (
+              <div role="alert">{t("pickStorage.zipUnavailable")}</div>
+            )}
+          </>
+        )}
 
         {/* Predefined locations (internal, sdcard, etc.) */}
         {available.map((loc) => {
@@ -289,6 +340,7 @@ export const PickStorageModal: FC<Props> = ({
 export interface PickStorageResult {
   storage: StorageLocation;
   customPath?: string;
+  localArchive?: string;
 }
 
 /**
@@ -305,21 +357,23 @@ export function pickStorageForInstall(
   locations: StorageLocationInfo[],
   defaultLocation: StorageLocation,
   setCustomPath: (path: string) => Promise<boolean>,
+  allowArchive = false,
 ): Promise<PickStorageResult | null> {
   return new Promise((resolve) => {
     let settled = false;
     const handle = showModal(
       <PickStorageModal
         gameTitle={gameTitle}
+        allowArchive={allowArchive}
         gameSizeBytes={gameSizeBytes}
         locations={locations}
         defaultLocation={defaultLocation}
         setCustomPath={setCustomPath}
-        onConfirm={(storage, customPath) => {
+        onConfirm={(storage, customPath, localArchive) => {
           if (settled) return;
           settled = true;
           handle?.Close();
-          resolve({ storage, customPath });
+          resolve({ storage, customPath, localArchive });
         }}
         onCancel={() => {
           if (settled) return;

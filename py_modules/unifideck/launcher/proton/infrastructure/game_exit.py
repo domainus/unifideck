@@ -18,6 +18,9 @@ def finish_game_run(plan: Any, rc: int) -> int:
     store = plan.context.store
     plan.state.game_exit_code = rc
     if rc == 0:
+        from unifideck.launcher.proton.profiles import remember
+
+        remember(plan)
         return 0
     if rc in {2, 74}:
         raise UmuRuntimeError(

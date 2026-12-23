@@ -96,7 +96,7 @@ class _Worker(_WorkerMixin):
     async def _finalise_install(self, item: Any, *args: Any) -> None:
         self.tool_at_finalise = item.proton_tool  # DOWNLOAD_COMPLETE carries the item from here
 
-    async def _run_prefix_warmup(self, item: Any, key: str) -> None:
+    async def _run_prefix_warmup(self, item: Any, key: str, result: Any = None) -> None:
         return None
 
     def _mark_item_complete(self, item: Any) -> None:

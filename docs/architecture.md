@@ -190,7 +190,7 @@ The `Plugin` class in `main.py` is composed from the RPC mixin classes enumerate
 | `RuntimeRPCMixin`          | `respond_runtime_license`, `repair_dependencies` use `services/download/rtp.py` for consent, verified downloads and per-game setup |
 | `DownloadRPCMixin`         | `verify_installation`, `install_game`, `uninstall_game`, `update_game`, `cancel_download`, `get_download_queue`, `pause_download`, `resume_download`, `set_download_paused`, `set_download_queue_index` (Steam Downloads page controls), `get_available_updates`, `get_gog_game_languages`, `get_install_languages` (install-language picker; Epic and EA through the store's `get_install_language_options`), `get_anticheat_status` (Easy Anti-Cheat Linux v2 host checks before an install; `launcher/anticheat/`) |
 | `StorageRPCMixin`          | `get_storage_locations`, `get_browseable_devices`, `set_custom_install_path`    |
-| `LaunchRPCMixin`           | `notify_game_launched`, `notify_game_stopped`, `get_launch_failures`, `get_battlenet_launch_choices`, `set_battlenet_launch_choice` |
+| `LaunchRPCMixin`           | `notify_game_launched`, `notify_game_stopped`, `get_launch_failures`, `launch_report`, `get_battlenet_launch_choices`, `set_battlenet_launch_choice` |
 | `AuthShortcutsRPCMixin`    | `get_<store>_auth_shortcut_context`, `get_compat_tool_for_game`                  |
 | `EdgeRPCMixin`             | `install_edge`, `browser_installed`                                             |
 | `ExecutableRPCMixin`       | `list_game_executables`, `set_game_executable`, `reset_game_executable`          |

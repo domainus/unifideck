@@ -27,6 +27,7 @@ from unifideck.launcher.wrapper_stores import (
     is_wrapper_store,
     uses_manual_download_phase,
 )
+from unifideck.services.cloud_save.protect import protect_saves
 from unifideck.stores.shared.wrapper_install import CLIENT_CLOSED
 
 from .disk_progress import DiskProgressSampler
@@ -264,6 +265,10 @@ class _WorkerMixin(_WarmupMixin, _QueueControlMixin):
         """
         if item.is_update:
             logger.info("[DownloadWorker] starting update for %s", key)
+            await protect_saves(
+                item.store, item.game_id, title=item.title, install_path=item.install_path,
+                config=getattr(self, "_config", None), cache=getattr(self, "_cache", None),
+            )
             # A wrapper store's update is the same vendor-client operation as
             # its install, so it needs the same ``on_ready`` signal — without
             # it the client is never opened and the update waits for a window
@@ -307,13 +312,9 @@ class _WorkerMixin(_WarmupMixin, _QueueControlMixin):
                 key,
                 item.language,
             )
-        # A separate staging directory for the downloaded artifact, for a
-        # store whose install is "fetch an archive, then unpack it" and whose
-        # archive therefore needs room of its own. Keyed off the field, not
-        # off a store name: only the store that accepts the kwarg ever sets
-        # it (nothing else populates ``DownloadItem.download_dir``), so the
-        # worker does not need to know which store that is — same reasoning
-        # as the deleted ``_reject_microsoft`` branch above.
+        if item.local_archive:
+            extra["local_archive"] = item.local_archive
+        # A store may stage its downloaded archive on a different drive.
         if item.download_dir:
             extra["download_dir"] = item.download_dir
             logger.info(
@@ -365,7 +366,7 @@ class _WorkerMixin(_WarmupMixin, _QueueControlMixin):
             await announce_install_ready(self._bus, item)
             return
         await self._finalise_install(item, result, store, key)
-        await self._run_prefix_warmup(item, key)
+        await self._run_prefix_warmup(item, key, result)
         self._mark_item_complete(item)
         await announce_install_ready(self._bus, item)
         # Nothing else fires after this point — ``_cleanup_running`` is silent —
