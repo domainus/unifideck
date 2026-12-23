@@ -25,7 +25,7 @@ import { EventBusClient } from "../api/event-bus-client";
 import { invalidateGameInfo } from "../hooks/useGameInfo";
 import { bumpGameStateVersion } from "../lib/game-state-version";
 import { invalidateGameSize } from "../lib/game-size-cache";
-import { downloadErrorToast } from "../lib/download-errors";
+import { DLSITE_REGION, downloadErrorToast } from "../lib/download-errors";
 import { headerText } from "../services/toast-text";
 import { showToast } from "../services/show-toast";
 import { launchUbisoftInstallViaShortcut } from "../utils/ubisoftShortcutLaunch";
@@ -269,7 +269,9 @@ class DownloadStoreImpl {
       );
       showToast({
         // The queue runs in the background, so the header names the game.
-        title: title
+        title: DLSITE_REGION.test(error)
+          ? headerText("toasts.header.downloadFailed")
+          : title
           ? headerText("toasts.header.downloadGame", { title })
           : headerText("toasts.header.download"),
         body: downloadErrorToast(error),

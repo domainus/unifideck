@@ -35,6 +35,8 @@ const SPACE_RE = /need=([\d.]+)GB,free=([\d.]+)GB/;
 /** Strip a leading machine prefix like `legendary_exit_1: ` / `gogdl_exit_2: `. */
 const EXIT_PREFIX_RE = /^\w+_exit_-?\d+:\s*/;
 
+export const DLSITE_REGION = /^DLsite restricted access to /i;
+
 /**
  * Xbox PC (`stores/microsoft/xodus/`). Three families of code:
  *
@@ -166,6 +168,7 @@ const CODE_KEYS: ReadonlyArray<readonly [RegExp, string]> = [
   // user reads a sentence instead of the token `not_supported`, the defect
   // the §3.2 pass fixed for GOG.
   [/^not_supported$/, "errors.download.generic"],
+  [DLSITE_REGION, "errors.download.dlsiteRegion"],
   // itch.io: a game whose uploads are all soundtracks, HTML5, external
   // links or installer formats butler 15.31 no longer runs.
   [/^itch_no_installable_upload$/, "errors.download.noCompatibleBuild"],
@@ -299,6 +302,7 @@ const TOAST_KEYS: Readonly<Record<string, ToastKey>> = {
   "errors.download.insufficientSpace": "toasts.downloadError.diskSpace",
   "errors.download.lockConflict": "toasts.downloadError.lockConflict",
   "errors.download.network": "toasts.downloadError.network",
+  "errors.download.dlsiteRegion": "toasts.downloadError.dlsiteRegion",
   "errors.download.noCompatibleBuild": "toasts.downloadError.noCompatibleBuild",
   "errors.download.processFailed": "toasts.downloadError.processFailed",
   "errors.download.stalled": "toasts.downloadError.stalled",

@@ -93,6 +93,7 @@ describe("friendlyDownloadError — CLI tails", () => {
 
 describe("friendlyDownloadError — bare backend codes", () => {
   it.each([
+    ["DLsite restricted access to RJ259845 from this region.", "errors.download.dlsiteRegion"],
     ["gogdl_not_found", "errors.download.toolMissing"],
     ["legendary_not_found", "errors.download.toolMissing"],
     ["nile_not_found", "errors.download.toolMissing"],

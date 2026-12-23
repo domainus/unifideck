@@ -146,7 +146,60 @@ describe("background-sync-hud", () => {
       false,
     );
     expect(vm.visible).toBe(true);
-    expect(vm.label).toBe("Fetching missing artwork…");
+    expect(vm.label).toBe("librarySync.syncing");
     expect(vm.barWidthPct).toBe(14);
+  });
+
+  it("restores the manual top layer if Steam hides the HUD", () => {
+    const stop = startBackgroundSyncHud();
+    emitSnapshot({ ...snapshot, isSyncing: true });
+    const hud = document.getElementById("unifideck-bg-sync-hud")!;
+    const show = vi.fn();
+    hud.showPopover = show;
+    hud.matches = vi
+      .fn()
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(false);
+    emitSnapshot(snapshot);
+    expect(hud.getAttribute("popover")).toBe("manual");
+    emitSnapshot(snapshot);
+    expect(show).toHaveBeenCalledTimes(1);
+    emitSnapshot(snapshot);
+    expect(show).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it.each(["cancelled", "error"])("does not claim success after %s", (status) => {
+    const stop = startBackgroundSyncHud();
+    emitSnapshot({ ...snapshot, isSyncing: true });
+    emitSnapshot({ ...snapshot, isSyncing: false, progress: { status } });
+    const hud = document.getElementById("unifideck-bg-sync-hud")!;
+    expect(hud.dataset.state).toBe("stopped");
+    expect(hud.querySelector("button")?.getAttribute("aria-label")).toBe("common.close");
+    hud.querySelector("button")!.click();
+    expect(callMock).not.toHaveBeenCalled();
+    expect(hud.isConnected).toBe(false);
+    stop();
+  });
+
+  it("uses phase progress after artwork and waits for the final poll", () => {
+    const stop = startBackgroundSyncHud();
+    emitSnapshot({
+      ...snapshot,
+      isSyncing: true,
+      progress: {
+        status: "proton_meta",
+        artwork_synced: 40,
+        artwork_total: 40,
+        progress_percent: 92,
+      },
+    });
+    expect(document.querySelector(".ud-hud-pct")?.textContent).toBe("92%");
+    emitSnapshot({ ...snapshot, isSyncing: false });
+    expect(document.querySelector(".ud-hud-pct")).toBeNull();
+    emitSnapshot({ ...snapshot, progress: { status: "complete" } });
+    expect(document.querySelector(".ud-hud-pct")?.textContent).toBe("100%");
+    stop();
   });
 });
