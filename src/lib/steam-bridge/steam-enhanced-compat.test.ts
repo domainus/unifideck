@@ -17,6 +17,7 @@ import {
   handleSteamEnhancedClick,
   reconcileCoverChip,
   STEAM_ENHANCED_COMPAT_CSS,
+  syncEasyGridMenuItems,
   syncPlayButtonInstallIcon,
 } from "./steam-enhanced-compat";
 
@@ -150,6 +151,32 @@ describe("steam-enhanced-compat", () => {
     expect(STEAM_ENHANCED_COMPAT_CSS).toContain(".unifideck-se-menu-uninstall");
     expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-trash");
     expect(STEAM_ENHANCED_COMPAT_CSS).toContain("var(--se-danger)");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("[data-unifideck-easygrid]");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain(".title-area.OSX");
+  });
+
+  it("tags Easy SteamGrid submenu rows for Steam-Enhanced 1.9.7 icon & subtitle restoration", () => {
+    const menu = document.createElement("div");
+    menu.setAttribute("data-se-lib-menu", "game");
+
+    const easyGridRow = document.createElement("div");
+    easyGridRow.setAttribute("data-se-gm", "sub");
+    easyGridRow.textContent = "Easy SteamGrid";
+    menu.appendChild(easyGridRow);
+
+    const otherRow = document.createElement("div");
+    otherRow.setAttribute("data-se-gm", "sub");
+    otherRow.textContent = "Manage";
+    menu.appendChild(otherRow);
+
+    document.body.appendChild(menu);
+
+    syncEasyGridMenuItems(document);
+
+    expect(easyGridRow.hasAttribute("data-unifideck-easygrid")).toBe(true);
+    expect(easyGridRow.getAttribute("data-se-gm-hint")).toBe("Browse and replace artwork");
+    expect(otherRow.hasAttribute("data-unifideck-easygrid")).toBe(false);
+    expect(otherRow.hasAttribute("data-se-gm-hint")).toBe(false);
   });
 
   it("forwards clicks on Steam-Enhanced Downloads Completed Play icon/wrapper to the inner clickable button", () => {

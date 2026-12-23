@@ -77,9 +77,36 @@ export const STEAM_ENHANCED_COMPAT_CSS = `
 [data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-uninstall) {
   --se-gm-icon: var(--se-icon-trash, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5'/%3E%3C/svg%3E"));
 }
-/* Fallback photo glyph for Easy SteamGrid if SE's popup stylesheet hasn't resolved --se-icon-photo */
-[data-se-lib-menu] [data-se-gm='easygrid'] {
+/* Restore photo glyph for Easy SteamGrid (SE 1.9.7 marks third-party submenus as data-se-gm='sub' with background:none) */
+[data-se-lib-menu] [data-se-gm='easygrid']::before,
+[data-se-lib-menu] [data-se-gm][data-unifideck-easygrid]::before {
+  background: currentColor !important;
+}
+[data-se-lib-menu] [data-se-gm='easygrid'],
+[data-se-lib-menu] [data-se-gm][data-unifideck-easygrid] {
   --se-gm-icon: var(--se-icon-photo, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg fill='%23000' fill-opacity='.32' stroke='none'%3E%3Crect x='3.5' y='4.5' width='17' height='15' rx='2.5'/%3E%3C/g%3E%3Crect x='3.5' y='4.5' width='17' height='15' rx='2.5'/%3E%3Cpath d='M3.5 16l4.5-4.5 4 4 2.5-2.5 6 6'/%3E%3Ccircle cx='15.5' cy='9.5' r='1.5'/%3E%3C/svg%3E"));
+}
+/* macOS Steam-Enhanced compatibility: keep traffic lights clear of sidebar toggle & brand */
+html body.se-header-actions-ready:has(.d6lC1DgobB8- .title-area.OSX) .d6lC1DgobB8- .title-area.OSX .title-area-highlight {
+  display: none !important;
+}
+html body.se-header-actions-ready:has(.d6lC1DgobB8- .title-area.OSX) .d6lC1DgobB8- ._4YWFTMJvaL0- .title-area.OSX .title-bar-actions.window-controls {
+  height: var(--se-rail-bar, 48px) !important;
+  max-height: none !important;
+  align-items: center !important;
+  margin-inline-start: 12px !important;
+  gap: 2px;
+}
+html body.se-header-actions-ready:has(.d6lC1DgobB8- .title-area.OSX) .se-list-toggle:not(#se-none) {
+  top: var(--se-rail-top, 53px) !important;
+}
+html body.se-header-actions-ready:has(.d6lC1DgobB8- .title-area.OSX) .d6lC1DgobB8- .AvYYV-KXj-0-:not(#se-none) {
+  top: calc(var(--se-rail-top, 53px) + var(--se-rail-btn, 40px) + var(--se-rail-gap, 9px)) !important;
+  max-height: calc(100vh - var(--se-rail-top, 53px) - var(--se-rail-btn, 40px) - var(--se-rail-gap, 9px)) !important;
+}
+html body.se-header-actions-ready:has(.d6lC1DgobB8- .title-area.OSX) .se-list-brand:not(#se-none),
+html body.se-header-actions-ready:has(.d6lC1DgobB8- .title-area.OSX) .d6lC1DgobB8- .wea-05Lcymo-:not(#se-none) {
+  left: 80px !important;
 }
 :root [data-se-lib-menu] .unifideck-se-menu-uninstall:not(#se-none),
 :root [data-se-lib-menu] [data-se-gm]:has(.unifideck-se-menu-uninstall):not(#se-none) {
@@ -157,6 +184,26 @@ export function reconcileCoverChip(chip: Element): number | null {
 
   chip.removeAttribute("data-unifideck-uninstalled");
   return null;
+}
+
+/**
+ * Tag Easy SteamGrid submenu rows inside Steam-Enhanced game context menus so
+ * our CSS restores its photo icon and subtitle (SE 1.9.7 classifies third-party
+ * submenus as `data-se-gm="sub"`, which hides `::before` via `background: none`).
+ */
+export function syncEasyGridMenuItems(doc: Document): void {
+  const rows = doc.querySelectorAll(
+    "[data-se-lib-menu] [data-se-gm='sub'], [data-se-lib-menu] [data-se-gm='other']",
+  );
+  rows.forEach((row) => {
+    if (row.textContent?.trim() !== "Easy SteamGrid") return;
+    if (!row.hasAttribute("data-unifideck-easygrid")) {
+      row.setAttribute("data-unifideck-easygrid", "");
+    }
+    if (!row.hasAttribute("data-se-gm-hint")) {
+      row.setAttribute("data-se-gm-hint", "Browse and replace artwork");
+    }
+  });
 }
 
 /**
@@ -332,6 +379,7 @@ export function startSteamEnhancedCompat(): () => void {
   let attachTimer: ReturnType<typeof setInterval> | null = null;
   let popupUnsub: (() => void) | null = null;
   const styledPopupDocs = new Set<Document>();
+  const popupObservers = new Map<Document, MutationObserver>();
 
   const syncPopupStyle = (popup: PopupLike | null | undefined) => {
     const popupDoc = popup?.window?.document ?? popup?.m_popup?.document;
@@ -339,6 +387,27 @@ export function startSteamEnhancedCompat(): () => void {
     if (!attachedDoc || !isSteamEnhancedPresent(attachedDoc)) return;
     injectStyleIntoDocument(popupDoc);
     styledPopupDocs.add(popupDoc);
+    syncEasyGridMenuItems(popupDoc);
+    if (
+      !popupObservers.has(popupDoc) &&
+      typeof MutationObserver !== "undefined" &&
+      popupDoc.body
+    ) {
+      const popObs = new MutationObserver(() => {
+        try {
+          syncEasyGridMenuItems(popupDoc);
+        } catch {
+          /* ignore closing popup */
+        }
+      });
+      popObs.observe(popupDoc.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-se-gm"],
+      });
+      popupObservers.set(popupDoc, popObs);
+    }
   };
 
   const syncAllPopups = () => {
@@ -390,6 +459,11 @@ export function startSteamEnhancedCompat(): () => void {
         /* ignore detached nodes */
       }
     });
+    try {
+      syncEasyGridMenuItems(doc);
+    } catch {
+      /* ignore detached nodes */
+    }
   };
 
   const scheduleReconcile = () => {
@@ -410,6 +484,14 @@ export function startSteamEnhancedCompat(): () => void {
     observer = null;
     popupUnsub?.();
     popupUnsub = null;
+    for (const popObs of popupObservers.values()) {
+      try {
+        popObs.disconnect();
+      } catch {
+        /* ignore closed popup */
+      }
+    }
+    popupObservers.clear();
     for (const pdoc of styledPopupDocs) {
       try {
         pdoc.getElementById(STYLE_ID)?.remove();
@@ -437,7 +519,12 @@ export function startSteamEnhancedCompat(): () => void {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ["data-state", "data-se-pb-icon", "data-se-pb-tone"],
+        attributeFilter: [
+          "data-state",
+          "data-se-pb-icon",
+          "data-se-pb-tone",
+          "data-se-gm",
+        ],
       });
     }
     reconcileAll(doc);
