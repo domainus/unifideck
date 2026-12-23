@@ -23,9 +23,12 @@ const DONE_LINGER_MS = 4000;
 export const BACKGROUND_SYNC_HUD_CSS = `
 #${HUD_ID} {
   position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: visible;
   inset-inline-end: 16px;
   bottom: 48px;
-  z-index: 99999;
+  z-index: 2147483647;
   width: 296px;
   max-width: calc(100vw - 32px);
   padding: 10px 12px;
@@ -40,6 +43,10 @@ export const BACKGROUND_SYNC_HUD_CSS = `
   line-height: 1.35;
   box-sizing: border-box;
   user-select: none;
+}
+#${HUD_ID}[data-state="stopped"] .ud-hud-track,
+#${HUD_ID}[data-state="stopped"] .ud-hud-meta {
+  display: none;
 }
 #${HUD_ID} .ud-hud-row {
   display: flex;
@@ -144,21 +151,19 @@ export function buildHudViewModel(
   const progress = snapshot.progress;
   const hasLive = progress != null && !TERMINAL_STATUSES.has(progress.status);
   if (!snapshot.isSyncing) {
-    if (!showDone) {
-      return {
-        visible: false,
-        done: false,
-        label: "",
-        counter: "",
-        pct: 0,
-        barWidthPct: 0,
-        cancelling: false,
-      };
-    }
+    const cancelled = progress?.status === "cancelled";
+    const failed =
+      progress?.status === "error" || snapshot.failedStores.length > 0;
+    const complete = progress?.status === "complete" && !failed;
     return {
-      visible: true,
+      // Phase events can precede the final poll. Wait for a known outcome.
+      visible: showDone && (complete || cancelled || failed),
       done: true,
-      label: i18n.t("sync.completed"),
+      label: cancelled
+        ? i18n.t("storeConnections.cancelled")
+        : failed
+        ? i18n.t("storeConnections.failed")
+        : i18n.t("sync.completed"),
       counter:
         (progress?.artwork_total ?? 0) > 0
           ? i18n.t("librarySync.artworkDownloaded", {
@@ -166,24 +171,25 @@ export function buildHudViewModel(
               total: progress?.artwork_total ?? 0,
             })
           : "",
-      pct: 100,
-      barWidthPct: 100,
+      pct: complete ? 100 : 0,
+      barWidthPct: complete ? 100 : 0,
       cancelling: false,
     };
   }
 
-  const artTotal = hasLive ? progress?.artwork_total ?? 0 : 0;
+  const artTotal =
+    progress?.status === "artwork" ? progress?.artwork_total ?? 0 : 0;
   const artSynced = hasLive ? progress?.artwork_synced ?? 0 : 0;
   const pct = !hasLive
     ? 0
     : artTotal > 0
     ? Math.min(100, Math.round((artSynced / artTotal) * 100))
-    : Math.round(progress?.progress_percent ?? 0);
+    : Math.max(0, Math.min(100, Math.round(progress?.progress_percent ?? 0)));
 
   const label =
     hasLive && progress?.current_game?.label
       ? i18n.t(progress.current_game.label, progress.current_game.values ?? {})
-      : i18n.t("steamGridDB.fetching");
+      : i18n.t(artTotal ? "steamGridDB.fetching" : "librarySync.syncing");
 
   const counter = snapshot.isCancelling
     ? i18n.t("librarySync.cancelling", "Cancelling…")
@@ -192,7 +198,12 @@ export function buildHudViewModel(
         synced: artSynced,
         total: artTotal,
       })
-    : i18n.t("steamGridDB.fetching");
+    : progress?.total_games && hasLive
+    ? i18n.t("librarySync.gamesSynced", {
+        synced: progress.synced_games,
+        total: progress.total_games,
+      })
+    : "";
 
   return {
     visible: true,
@@ -262,7 +273,7 @@ export function startBackgroundSyncHud(): () => void {
     const cancelBtn = el.querySelector<HTMLButtonElement>(".ud-hud-cancel");
     cancelBtn?.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      if (el?.getAttribute("data-state") === "done") {
+      if (!syncStore.getSnapshot().isSyncing) {
         showDone = false;
         clearDoneTimer();
         removeHud(doc);
@@ -299,6 +310,7 @@ export function startBackgroundSyncHud(): () => void {
     const doc = getDesktopDocument();
     if (currentDoc && currentDoc !== doc) {
       removeHud(currentDoc);
+      currentDoc.getElementById(STYLE_ID)?.remove();
     }
     currentDoc = doc;
     if (!doc) return;
@@ -311,7 +323,20 @@ export function startBackgroundSyncHud(): () => void {
 
     const el = ensureHudElement(doc);
     if (!el) return;
-    el.setAttribute("data-state", vm.done ? "done" : "active");
+    // A manual popover stays above Steam's stacking contexts without taking
+    // focus or closing when Settings is dismissed. Older CEF uses fixed CSS.
+    if (el.showPopover && !el.matches(":popover-open")) {
+      el.setAttribute("popover", "manual");
+      try {
+        el.showPopover();
+      } catch {
+        el.removeAttribute("popover");
+      }
+    }
+    el.setAttribute(
+      "data-state",
+      !vm.done ? "active" : vm.pct === 100 ? "done" : "stopped",
+    );
 
     const labelEl = el.querySelector<HTMLElement>(".ud-hud-label");
     if (labelEl) labelEl.textContent = vm.label;
@@ -332,8 +357,9 @@ export function startBackgroundSyncHud(): () => void {
     if (cancelBtn) {
       cancelBtn.disabled = !vm.done && vm.cancelling;
       cancelBtn.title = vm.done
-        ? i18n.t("sync.completed")
-        : i18n.t("steamGridDB.cancelFetch");
+        ? i18n.t("common.close")
+        : i18n.t("librarySync.cancelSync");
+      cancelBtn.setAttribute("aria-label", cancelBtn.title);
     }
   };
 
