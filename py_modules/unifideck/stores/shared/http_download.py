@@ -21,6 +21,8 @@ from typing import Any
 
 import aiohttp
 
+from .archive_validation import DownloadLoginError
+
 logger = logging.getLogger(__name__)
 
 ProgressCallback = Callable[[dict[str, Any]], Awaitable[None]]
@@ -284,6 +286,23 @@ async def _report_reused_part(
     )
 
 
+def _expected_part_size(resp: aiohttp.ClientResponse, offset: int, label: str) -> int | None:
+    """Check the response covers every byte requested before appending it."""
+    if resp.status == 401:
+        raise DownloadLoginError(f"{label}: login expired. Please sign in again.")
+    if resp.status == 206:
+        match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", resp.headers.get("Content-Range", ""))
+        if match:
+            start, end, total = map(int, match.groups())
+            if start == offset and start <= end and end + 1 == total:
+                return total
+        raise RuntimeError(f"{label}: incomplete or mismatched download range.")
+    if resp.status != 200:
+        raise RuntimeError(f"{label} returned HTTP {resp.status}")
+    # aiohttp decodes compressed bodies; Content-Length describes the wire size.
+    return None if resp.headers.get("Content-Encoding") else resp.content_length
+
+
 async def resumable_download_part(
     session: aiohttp.ClientSession,
     url: str,
@@ -323,11 +342,12 @@ async def resumable_download_part(
                 base_downloaded=base_downloaded, total_override=total_override,
                 start_time=start_time, log_prefix=log_prefix,
             )
-        if resp.status not in (200, 206):
-            raise RuntimeError(f"{error_label} returned HTTP {resp.status}")
-
+        expected = _expected_part_size(resp, offset, error_label)
         resumed = resp.status == 206 and offset > 0
-        filename = _resolve_part_filename(resp, known_name, default_name)
+        # Signed URLs can change filenames. A range belongs to the original part.
+        filename = known_name if resumed and known_name else _resolve_part_filename(
+            resp, known_name, default_name,
+        )
         await _record_part_filename(staging, part_key, filename)
         dest, part_path = staging / filename, staging / f"{filename}.part"
         resume_offset = offset if resumed else 0
@@ -340,5 +360,7 @@ async def resumable_download_part(
             total_override=total_override, start_time=start_time,
             log_prefix=log_prefix, append=resumed, preserve_on_cancel=True,
         )
+        if expected is not None and resume_offset + written != expected:
+            raise RuntimeError(f"{error_label}: incomplete download.")
         await asyncio.to_thread(part_path.replace, dest)
         return dest, resume_offset + written

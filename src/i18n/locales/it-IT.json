@@ -182,7 +182,38 @@
     "replaceImagesBody": "Tutte le immagini vengono scaricate di nuovo. Quelle scelte da te vengono sostituite.",
     "replaceImagesConfirm": "Sostituisci"
   },
+  "steamCompatibility": {
+    "title": "Compatibilità con Steam",
+    "empty": "Apri la libreria o la pagina di un gioco per controllare le integrazioni.",
+    "ok": "Funzionante",
+    "degraded": "Limitata",
+    "off": "Non disponibile",
+    "notNeeded": "Non necessaria"
+  },
+  "gameRuntime": {
+    "all": "Tutte le piattaforme",
+    "mac": "Nativo per macOS",
+    "linux": "Nativo per Linux",
+    "wine": "Richiede Wine",
+    "proton": "Richiede Proton",
+    "unknown": "Piattaforma sconosciuta",
+    "repair": "Ripara dipendenze",
+    "license": "Questo gioco richiede il pacchetto RTP di RPG Maker {{edition}}. Leggi la licenza dell’editore prima di accettarla. Il runtime verrà installato nel prefisso del gioco e il pacchetto verrà riutilizzato per altri giochi.",
+    "review": "Leggi la licenza",
+    "accept": "Accetta e installa",
+    "waiting": "Esamina la licenza di RPG Maker {{edition}}",
+    "installing": "Installazione del pacchetto RTP di RPG Maker {{edition}}",
+    "checking": "Controllo delle dipendenze…",
+    "failed": "Installazione non riuscita. Riprova.",
+    "ready": "Installazione di RPG Maker {{edition}} completata",
+    "busy": "Chiudi prima il gioco.",
+    "none": "Nessun runtime esterno di RPG Maker rilevato.",
+    "missing": "File di gioco non disponibili.",
+    "unsupported": "L’installazione del runtime richiede un gioco che usi Proton su Linux."
+  },
   "librarySync": {
+    "changeSummary": "Aggiunti: {{added}} · Aggiornati: {{updated}} · Rimossi: {{removed}} · Negozi con errori: {{failedStores}}",
+    "remaining": "Rimanenti: {{count}}",
     "title": "SINCRONIZZAZIONE LIBRERIA",
     "syncLibraries": "Sincronizza librerie",
     "forceSync": "Forza sincronizzazione",
@@ -1025,6 +1056,11 @@
     "cloudUnknown": "Sconosciuto"
   },
   "downloads": {
+    "verify": "Verifica installazione",
+    "verified": "Destinazione di avvio verificata",
+    "repaired": "Destinazione di avvio ripristinata",
+    "verifyMissing": "Nessuna destinazione di avvio trovata. Reinstalla il gioco.",
+    "verifyFailed": "Impossibile verificare l’installazione.",
     "title": "Download",
     "empty": "Nessun download. Installa i giochi dalla tua libreria per vederli qui.",
     "current": "Download in corso",

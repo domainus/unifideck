@@ -66,6 +66,7 @@ class SyncProgress:
         self.current_game: dict[str, Any] = {"label": None, "values": {}}
         self.status: str = "idle"
         self.error: str | None = None
+        self.summary: dict[str, int] | None = None
         self.progress_percent: int = 0
         # Per-phase sub-counters. The metadata phase has three
         # parallel sources, each tracked independently so the
@@ -95,6 +96,8 @@ class SyncProgress:
 
     def start_fetching(self, store_count: int) -> None:
         self.status = "fetching"
+        self.summary = None
+        self.error = None
         self.total_games = 0
         self.current_game = {
             "label": "sync.fetchingGameLists",
@@ -392,6 +395,7 @@ class SyncProgress:
             "synced_games": self.synced_games,
             "current_game": self.current_game,
             "status": self.status,
+            "summary": self.summary if self.status == "complete" else None,
             "progress_percent": self.progress_percent,
             "error": self.error,
             "artwork_total": self.artwork_total,

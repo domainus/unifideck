@@ -82,8 +82,6 @@ export const SyncProvider: FC<{ children: ReactNode }> = ({ children }) => {
     QueuedSyncResult
   >(rpcRoutes.resyncStoreArtwork);
 
-  const cancelMut = useRPCMutation<[], { ok: boolean }>(rpcRoutes.cancelSync);
-
   const startSync = useCallback(async () => {
     if (isSyncing) return;
     // A signed-out Xbox PC has no other way back to the sign-in. It resyncs by
@@ -150,11 +148,7 @@ export const SyncProvider: FC<{ children: ReactNode }> = ({ children }) => {
     [imagesMut],
   );
 
-  const cancelSync = useCallback(async () => {
-    if (!isSyncing || isCancelling) return;
-    syncStore.notifyCancelRequested();
-    await cancelMut.mutate();
-  }, [isSyncing, isCancelling, cancelMut]);
+  const cancelSync = useCallback(() => syncStore.cancel(), []);
 
   const value: SyncContextValue = {
     progress,

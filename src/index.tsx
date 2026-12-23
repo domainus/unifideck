@@ -16,6 +16,7 @@
  * smuggled in that should live in another layer. The size
  * is the safety net.
  */
+import { showModal } from "@decky/ui";
 import { definePlugin } from "@decky/api";
 import { FC } from "react";
 import { initI18n } from "./i18n";
@@ -25,6 +26,7 @@ import {
   tabManager,
 } from "./lib/steam-bridge/tab-container";
 import { RootProvider } from "./contexts/RootProvider";
+import { watchRuntimeLicenses } from "./components/downloads/GameRuntime";
 import { QuickAccessPanel } from "./views/QuickAccessPanel";
 import { applyAppDetailsPatch } from "./views/AppDetailsPatch";
 import { startNativeAppDetails } from "./views/native-app-details";
@@ -178,6 +180,7 @@ export default definePlugin(() => {
   void linkXboxPc({ auto: true });
   handles.xboxPcResetWatch = watchXboxPcReset();
   downloadStore.start();
+  handles.runtimeLicenses = watchRuntimeLicenses(downloadStore);
   // Our downloads on Steam's own Downloads page, download icon and game-page
   // bar: merged into Steam's downloads store, so Steam draws them. After the
   // download store, whose snapshot it feeds from.
@@ -188,7 +191,18 @@ export default definePlugin(() => {
   }
   syncStore.start();
   try {
-    handles.backgroundSyncHud = startBackgroundSyncHud();
+    handles.backgroundSyncHud = startBackgroundSyncHud(downloadStore, (tab) => {
+      showModal(
+        <RootProvider>
+          <div
+            id="unifideck-millennium-root"
+            style={{ height: "70vh", overflow: "auto" }}
+          >
+            <QuickAccessPanel initialTab={tab} />
+          </div>
+        </RootProvider>,
+      );
+    });
   } catch (e) {
     console.error("[Unifideck] background sync HUD start failed:", e);
   }

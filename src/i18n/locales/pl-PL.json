@@ -182,7 +182,38 @@
     "replaceImagesBody": "Wszystkie obrazy zostaną pobrane ponownie. Obrazy ustawione przez Ciebie zostaną zastąpione.",
     "replaceImagesConfirm": "Zastąp"
   },
+  "steamCompatibility": {
+    "title": "Zgodność ze Steam",
+    "empty": "Otwórz bibliotekę lub stronę gry, aby sprawdzić integracje.",
+    "ok": "Działa",
+    "degraded": "Ograniczona",
+    "off": "Niedostępna",
+    "notNeeded": "Niewymagana"
+  },
+  "gameRuntime": {
+    "all": "Wszystkie platformy",
+    "mac": "Natywnie na macOS",
+    "linux": "Natywnie na Linuksie",
+    "wine": "Wymaga Wine",
+    "proton": "Wymaga Proton",
+    "unknown": "Nieznana platforma",
+    "repair": "Napraw zależności",
+    "license": "Ta gra wymaga pakietu RPG Maker {{edition}} RTP. Przed akceptacją przeczytaj licencję wydawcy. Środowisko uruchomieniowe zostanie zainstalowane w prefiksie gry, a pakiet będzie używany również w innych grach.",
+    "review": "Przeczytaj licencję",
+    "accept": "Zaakceptuj i zainstaluj",
+    "waiting": "Sprawdź licencję RPG Maker {{edition}}",
+    "installing": "Instalowanie RPG Maker {{edition}} RTP",
+    "checking": "Sprawdzanie zależności…",
+    "failed": "Konfiguracja nie powiodła się. Spróbuj ponownie.",
+    "ready": "Zakończono konfigurację RPG Maker {{edition}}",
+    "busy": "Najpierw zamknij grę.",
+    "none": "Nie wykryto zewnętrznego środowiska uruchomieniowego RPG Maker.",
+    "missing": "Pliki gry są niedostępne.",
+    "unsupported": "Instalacja środowiska wymaga gry korzystającej z Proton w systemie Linux."
+  },
   "librarySync": {
+    "changeSummary": "Dodano: {{added}} · Zaktualizowano: {{updated}} · Usunięto: {{removed}} · Sklepy z błędami: {{failedStores}}",
+    "remaining": "Pozostało: {{count}}",
     "title": "SYNCHRONIZACJA BIBLIOTEKI",
     "syncLibraries": "Synchronizuj biblioteki",
     "forceSync": "Wymuś synchronizację",
@@ -1025,6 +1056,11 @@
     "cloudUnknown": "Nieznane"
   },
   "downloads": {
+    "verify": "Sprawdź instalację",
+    "verified": "Sprawdzono ścieżkę uruchamiania",
+    "repaired": "Naprawiono ścieżkę uruchamiania",
+    "verifyMissing": "Nie znaleziono pliku uruchomieniowego. Zainstaluj grę ponownie.",
+    "verifyFailed": "Nie udało się sprawdzić instalacji.",
     "title": "Pobieranie",
     "empty": "Brak pobrań. Zainstaluj gry ze swojej biblioteki, aby zobaczyć je tutaj.",
     "current": "Pobieranie w toku",

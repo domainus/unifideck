@@ -161,14 +161,15 @@ async def announce_install_ready(bus: Any, item: DownloadItem) -> None:
     from unifideck.core.types.events import Events
 
     try:
+        key = "toasts.updateReady" if item.is_update else "toasts.installReady"
         await bus.emit(
             Events.LAUNCHER_STAGE,
             i18n_title_key="toasts.header.game",
-            i18n_key="toasts.updateReady" if item.is_update else "toasts.installReady",
+            i18n_key="gameRuntime.repair" if item.runtime_pending else key,
             game_title=item.title or item.game_id,
             store=item.store,
             game_id=item.game_id,
-            severity="info",
+            severity="warning" if item.runtime_pending else "info",
         )
     except Exception:
         logger.exception("[DownloadWorker] install-ready toast failed")

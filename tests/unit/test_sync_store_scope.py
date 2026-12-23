@@ -515,3 +515,36 @@ async def test_the_store_fetching_at_cancel_reads_cancelled_not_failed(harness):
     assert rows["gog"]["state"] == "cancelled"
     assert rows["gog"]["error"] is None
     assert rows["epic"]["state"] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_revision_diff_narrows_enrichment_but_keeps_full_reconcile(harness):
+    svc, epic, gog, events = harness
+    await svc.sync_all()
+    epic._games = _games("epic", 3)
+    epic._games[0].metadata["revision"] = "2"
+    await svc.sync_all()
+    done = events["complete"][-1]
+    assert len(done["games"]) == 5
+    assert not done["skip_chain"]
+    assert scoped_games(done["games"], done, "artwork_stores") == epic._games[:1]
+    assert scoped_games(done["games"], done) == epic._games[:1]
+    assert svc.get_status()["summary"] == {
+        "added": 0, "updated": 1, "removed": 0, "failed_stores": 0,
+    }
+    await _run(svc, _one("gog", fetch="none"))
+    images = events["complete"][-1]
+    assert not images["skip_chain"]
+    assert scoped_games(images["games"], images, "artwork_stores") == gog._games
+
+
+@pytest.mark.asyncio
+async def test_cancel_drops_recovery_and_unfinished_work_is_retried(harness):
+    svc, _epic, _gog, events = harness
+    svc.register_post_sync_phase("artwork")
+    await svc.sync_all()
+    assert svc._changes.resume_plan().store_filter() == {"epic", "gog"}
+    assert await svc.cancel()
+    assert svc._changes.resume_plan().is_empty
+    await svc.sync_all()
+    assert "changed_game_ids" not in events["complete"][-1]

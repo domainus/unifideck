@@ -294,6 +294,8 @@ export const StoreConnections: FC = () => {
   const { t } = useTranslation();
   const { stores, loading, error, refetch } = useStores();
   const { statuses, loading: authLoading } = useAuth();
+  const { progress, isSyncing } = useSync();
+  const summary = !isSyncing && progress?.summary;
 
   // The status poll only runs while a sync does, so read the queued
   // request once when the panel opens. Also recover cleanly if boot-time
@@ -335,6 +337,14 @@ export const StoreConnections: FC = () => {
     <PanelSection title={t("storeConnections.title")}>
       {/* Rendered once for the whole section, not per row. */}
       <style>{STORE_ROW_CSS}</style>
+      {summary && (
+        <div role="status">
+          {t("librarySync.changeSummary", {
+            ...summary,
+            failedStores: summary.failed_stores,
+          })}
+        </div>
+      )}
       {/* "grid", not "row" and not one Focusable per row: the rows each
           hold two buttons and resolve as a 2-D grid. With a nav container
           per row, every vertical step re-enters a fresh container and

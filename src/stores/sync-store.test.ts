@@ -98,6 +98,27 @@ describe("sync-store final post-sync phase", () => {
     vi.useRealTimers();
   });
 
+  it("releases cancellation when the backend refuses or disconnects", async () => {
+    callMock.mockResolvedValueOnce(false);
+    await syncStore.cancel();
+    expect(syncStore.getSnapshot().isCancelling).toBe(false);
+    callMock.mockRejectedValueOnce(new Error("offline"));
+    await syncStore.cancel();
+    expect(syncStore.getSnapshot().isCancelling).toBe(false);
+  });
+
+  it("skips overlapping timer polls and ignores a late response after completion", async () => {
+    let resolve!: (raw: unknown) => void;
+    callMock.mockClear().mockReturnValueOnce(new Promise(r => { resolve = r; }));
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(callMock).toHaveBeenCalledTimes(1);
+    callMock.mockResolvedValueOnce(status({status:"complete", syncing:false}));
+    await syncStore.refresh();
+    resolve(status(MID_COMPAT));
+    await flush();
+    expect(syncStore.getSnapshot().isSyncing).toBe(false);
+  });
+
   it("fetches the finished state instead of freezing on the last poll", async () => {
     callMock.mockResolvedValue(status(COMPLETE));
     emit("post_sync_phase_changed", { phase: "proton_meta", active: false, run_id: 7 });

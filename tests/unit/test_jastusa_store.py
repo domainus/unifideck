@@ -505,3 +505,29 @@ async def test_jastusa_store_check_for_updates_detects_link_revision_change() ->
     updatable = await store.check_for_updates()
     assert updatable == ["1"]
 
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("payload", "reason"), [
+    (b"<html><form>Login</form></html>", "login expired"),
+    (b"<html>Unavailable</html>", "web page"),
+    (b"PK\x03\x04truncated", "incomplete"),
+    (b"", "incomplete"),
+    (b"Not a real executable", "launch target"),
+])
+async def test_jast_rejects_bad_payload_before_registering(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: bytes, reason: str,
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    installer = JastUsaInstaller(
+        api=MagicMock(), auth=MagicMock(), default_install_root=str(tmp_path / "Games"),
+        download_dir=str(tmp_path / "staging"), game_lookup=None, library_refresher=None,
+    )
+    game = tmp_path / "Game.exe"
+    game.write_bytes(payload)
+    monkeypatch.setattr(installer, "_fetch_selected_links", AsyncMock(return_value=("Game", [], False, "token")))
+    monkeypatch.setattr(installer, "_download_links", AsyncMock(return_value=[game]))
+    result = await installer.install_game("79")
+    assert not result.success and reason in (result.error or "")
+    assert installer.get_install_info("79") is None
+    assert not list((tmp_path / "Games").iterdir())

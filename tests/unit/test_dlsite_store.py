@@ -97,6 +97,8 @@ def test_classify_download_redirect() -> None:
         )
         == "serial"
     )
+    assert classify_download_redirect("/restricted-access-notice") == "restricted"
+    assert classify_download_redirect("/home/login") == "login"
     assert classify_download_redirect("https://example.com/other") == "unknown"
 
 

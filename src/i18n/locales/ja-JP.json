@@ -182,7 +182,38 @@
     "replaceImagesBody": "すべての画像を再ダウンロードします。自分で設定した画像も置き換えられます。",
     "replaceImagesConfirm": "置き換え"
   },
+  "steamCompatibility": {
+    "title": "Steam との互換性",
+    "empty": "ライブラリまたはゲームのページを開いて連携状態を確認してください。",
+    "ok": "正常",
+    "degraded": "一部制限あり",
+    "off": "利用不可",
+    "notNeeded": "不要"
+  },
+  "gameRuntime": {
+    "all": "すべてのプラットフォーム",
+    "mac": "macOS ネイティブ",
+    "linux": "Linux ネイティブ",
+    "wine": "Wine が必要",
+    "proton": "Proton が必要",
+    "unknown": "不明なプラットフォーム",
+    "repair": "依存関係を修復",
+    "license": "このゲームには RPGツクール {{edition}} RTP が必要です。同意する前に発行元のライセンスを確認してください。ランタイムはゲームのプレフィックスにインストールされ、このパッケージは他のゲームでも再利用されます。",
+    "review": "ライセンスを読む",
+    "accept": "同意してインストール",
+    "waiting": "RPGツクール {{edition}} のライセンスを確認",
+    "installing": "RPGツクール {{edition}} RTP をインストール中",
+    "checking": "依存関係を確認中…",
+    "failed": "セットアップに失敗しました。もう一度お試しください。",
+    "ready": "RPGツクール {{edition}} のセットアップが完了しました",
+    "busy": "先にゲームを終了してください。",
+    "none": "外部の RPGツクール ランタイムは検出されませんでした。",
+    "missing": "ゲームファイルを利用できません。",
+    "unsupported": "ランタイムのセットアップには Linux 上で Proton を使用するゲームが必要です。"
+  },
   "librarySync": {
+    "changeSummary": "追加 {{added}} 件 · 更新 {{updated}} 件 · 削除 {{removed}} 件 · 失敗したストア {{failedStores}} 件",
+    "remaining": "残り {{count}} 件",
     "title": "ライブラリ同期",
     "syncLibraries": "ライブラリを同期する",
     "forceSync": "強制同期する",
@@ -1025,6 +1056,11 @@
     "cloudUnknown": "不明"
   },
   "downloads": {
+    "verify": "インストールを確認",
+    "verified": "起動先を確認しました",
+    "repaired": "起動先を修復しました",
+    "verifyMissing": "起動先が見つかりません。ゲームを再インストールしてください。",
+    "verifyFailed": "インストールを確認できませんでした。",
     "title": "ダウンロード",
     "empty": "アクティブなダウンロードはありません。ライブラリからゲームをインストールすると、ここに表示されます。",
     "current": "ダウンロード中",

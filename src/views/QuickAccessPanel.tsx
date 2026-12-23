@@ -65,6 +65,7 @@ import {
   CaptureLogsSection,
   PluginUpdater,
 } from "../components/settings";
+import { SteamCompatibilitySection } from "../components/settings/SteamCompatibilitySection";
 import { DownloadsTab } from "../components/downloads";
 import { QamTabLabel } from "./QamTabLabel";
 
@@ -128,9 +129,13 @@ function tabsCss(): string {
  * Composes the two tabs (Settings, Downloads) and persists
  * the active tab across QAM open/close.
  */
-export const QuickAccessPanel: FC = () => {
+export const QuickAccessPanel: FC<{ initialTab?: ActiveTab }> = ({
+  initialTab,
+}) => {
   const { t } = useTranslation();
-  const [tab, setTabState] = useState<ActiveTab>(persistentActiveTab);
+  const [tab, setTabState] = useState<ActiveTab>(
+    initialTab ?? persistentActiveTab,
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number>();
 
@@ -207,6 +212,7 @@ export const QuickAccessPanel: FC = () => {
                 <CollectionsToggle />
                 <StoreOwnershipToggle />
                 <PluginUpdater />
+                <SteamCompatibilitySection />
                 <CaptureLogsSection />
                 <CleanupSection />
               </>

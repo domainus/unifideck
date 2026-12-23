@@ -65,10 +65,18 @@ export function describeDownload(
     ),
     { client },
   );
-  const detail = t(detailKey(download.download_phase), {
-    pct: pct.toFixed(1),
-    client,
-  });
+  const rtp =
+    download.download_phase === "preparing" &&
+    /^rtp-(license|install):(.+)$/.exec(download.phase_message || "");
+  const detail = rtp
+    ? t(
+        rtp[1] === "license" ? "gameRuntime.waiting" : "gameRuntime.installing",
+        { edition: rtp[2] },
+      )
+    : t(detailKey(download.download_phase), {
+        pct: pct.toFixed(1),
+        client,
+      });
   const bytes =
     download.total_bytes > 0
       ? `${formatBytes(download.downloaded_bytes)} / ${formatBytes(

@@ -269,3 +269,38 @@ describe(`Steam UI lookups on the captured Vite build`, () => {
     expect(hits).toHaveLength(1);
   });
 });
+
+describe("Millennium tile badges", () => {
+  it.each([true, false])("handles a cross-chunk badge (display switch available: %s)", async (available) => {
+    const tiles = await import("../tile-store-badge-patch");
+    const saved = w.DFLModules;
+    const original = () => null;
+    const memo = { $$typeof: MEMO, type: original };
+    const badge = vi.fn(() => ({ props: { className: "info" } }));
+    // Current Steam imports the badge; only the display switch and tile are
+    // visible in this chunk's Millennium scope.
+    const display = Object.assign(
+      () => ({ type: badge, props: { category: 0 } }),
+      { toString: () => "e=>{let{display:t,overview:n,platforms:r}=e;if(t==1){let e=n.steam_deck_compat_category;return(0,Y.jsx)(mpe,{className:U(OQ,i),category:e})}return n.steam_os_compat_category}" },
+    );
+    delete w.DFLModules;
+    w.MILLENNIUM_API = { modules: new Map([["library.js", {
+      __millennium_x_tile: memo,
+      __millennium_x_view: fakeFn("e=>(0,Y.jsx)(tile,{app:e,bShowFriendsAsIcons:!1})"),
+      __millennium_x_selector: available ? display : undefined,
+    }]]) };
+    mods.viteModules.resetViteIndex();
+    const stop = tiles.startTileStoreBadgePatch();
+    try {
+      expect(memo.type).not.toBe(original);
+      expect(health.surfaceReports()["tile-store-badges"].state).toBe(available ? "ok" : "degraded");
+      expect(badge).toHaveBeenCalledTimes(available ? 1 : 0);
+    } finally {
+      stop();
+      delete w.MILLENNIUM_API;
+      w.DFLModules = saved;
+      mods.viteModules.resetViteIndex();
+    }
+    expect(memo.type).toBe(original);
+  });
+});

@@ -23,6 +23,7 @@ Per-mixin scope:
 * ``LibraryFacetsRPCMixin``   — per-shortcut facets for native Sort/Filters;
 * ``ObservabilityRPCMixin``   — metrics, watchdog, replay;
 * ``PlaytimeRPCMixin``        — per-game playtime stats;
+* ``RuntimeRPCMixin``       — runtime licenses and dependency repair;
 * ``StorageRPCMixin``         — storage locations + browseable devices;
 * ``StoreRPCMixin``           — auth + login state;
 * ``StoreOwnershipRPCMixin``: "already owned elsewhere" Steam Store ribbon;
@@ -46,6 +47,7 @@ from .launch import LaunchRPCMixin
 from .library_facets import LibraryFacetsRPCMixin
 from .observability import ObservabilityRPCMixin
 from .playtime import PlaytimeRPCMixin
+from .runtime import RuntimeRPCMixin
 from .storage import StorageRPCMixin
 from .store import StoreRPCMixin
 from .store_ownership import StoreOwnershipRPCMixin
@@ -67,6 +69,7 @@ __all__ = [
     "LibraryFacetsRPCMixin",
     "ObservabilityRPCMixin",
     "PlaytimeRPCMixin",
+    "RuntimeRPCMixin",
     "StorageRPCMixin",
     "StoreOwnershipRPCMixin",
     "StoreRPCMixin",

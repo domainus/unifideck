@@ -28,6 +28,14 @@ import { DownloadProvider } from "../../contexts/DownloadContext";
 import { useGameInfo } from "../../hooks/useGameInfo";
 import { usePlayActions, type PlayActions } from "../../hooks/usePlayActions";
 import { usePlaySection } from "../../hooks/usePlaySection";
+import { hideDesktopStats } from "../../lib/steam-bridge/native-app-details/desktop-play-bar";
+import { isIrohActive } from "../../stores/iroh-state";
+import { NativeStatusAndStats } from "./NativeStatusAndStats";
+import { NativeAppButtons } from "./NativeAppButtons";
+import {
+  NativeCloudStatusRow,
+  NativeSteamP2pStatusRow,
+} from "./NativeCloudStatusRow";
 import { NativeDownloadBar } from "./NativeDownloadBar";
 import {
   CLOUD_TARGET_NAME,
@@ -90,13 +98,17 @@ function runIntent(intent: NativeIntent, actions: PlayActions): void {
   }
 }
 
-const ProbeForRow: FC<{ syncInstallIcon?: boolean }> = ({
+const ProbeForRow: FC<{ desktop?: boolean; syncInstallIcon?: boolean }> = ({
+  desktop,
   syncInstallIcon,
 }) => {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (ref.current) patchActionRowFrom(ref.current);
-  }, []);
+    if (!ref.current) return;
+    if (desktop) return;
+    patchActionRowFrom(ref.current);
+    return undefined;
+  }, [desktop]);
   useEffect(() => {
     if (!syncInstallIcon || !ref.current) return;
     const container =
@@ -108,6 +120,30 @@ const ProbeForRow: FC<{ syncInstallIcon?: boolean }> = ({
     }
   }, [syncInstallIcon]);
   return <span ref={ref} style={{ display: "none" }} />;
+};
+
+// Render alongside the action button. Steam locks the parent bar's render method.
+const DesktopExtras: FC<{ appId: number; overview: object }> = ({
+  appId,
+  overview,
+}) => {
+  const end = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!end.current) return;
+
+    return hideDesktopStats(
+      end.current,
+      getNativeClasses().playBar.StatusAndStats,
+    );
+  }, [appId]);
+  return (
+    <>
+      <NativeStatusAndStats appId={appId} overview={overview} />
+      <NativeCloudStatusRow appId={appId} />
+      <NativeAppButtons appId={appId} />
+      <span hidden ref={end} />
+    </>
+  );
 };
 
 const NativeActionBinding: FC<Props> = ({ element, appId }) => {
@@ -176,11 +212,11 @@ const NativeActionBinding: FC<Props> = ({ element, appId }) => {
     if (cloudUrl) bindStreamMenu(proxied, menu);
   }
 
-  const showProbe = onGamePage || "bShowingPlayBar" in element.props;
   return (
     <>
-      {showProbe && (
+      {onGamePage && (
         <ProbeForRow
+          desktop={onDesktopPlayBar}
           syncInstallIcon={onDesktopPlayBar && action.intent.kind === "install"}
         />
       )}
@@ -197,6 +233,9 @@ const NativeActionBinding: FC<Props> = ({ element, appId }) => {
           } as Partial<typeof element.props>)
         : element}
       {onGamePage && <NativeDownloadBar appId={appId} />}
+      {onDesktopPlayBar && overview && (
+        <DesktopExtras appId={appId} overview={overview} />
+      )}
     </>
   );
 };
@@ -211,9 +250,33 @@ export const NativeActionHost: FC<Props> = (props) => (
  *  the user opens a Unifideck shortcut during the current Steam session. */
 export const SteamPlaySectionProbe: FC<{ element: ReactElement }> = ({
   element,
-}) => (
-  <>
-    <ProbeForRow />
-    {element}
-  </>
-);
+}) => {
+  const props = element.props as {
+    bShowingPlayBar?: boolean;
+    className?: string;
+  };
+  const overview = (
+    element.props as { overview?: { appid?: number; display_name?: string } }
+  ).overview;
+  const desktop = "bShowingPlayBar" in props;
+  const pageClass = getNativeClasses().details.AppActionButton;
+  const onPage = desktop
+    ? !props.bShowingPlayBar
+    : pageClass && props.className?.includes(pageClass);
+  return (
+    <>
+      {onPage && <ProbeForRow desktop={desktop} />}
+      {element}
+      {desktop &&
+        onPage &&
+        overview?.appid &&
+        overview.appid < 2_000_000_000 &&
+        isIrohActive() && (
+          <NativeSteamP2pStatusRow
+            appId={overview.appid}
+            title={overview.display_name}
+          />
+        )}
+    </>
+  );
+};

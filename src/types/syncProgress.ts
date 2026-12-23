@@ -69,6 +69,12 @@ export interface SyncProgress {
   current_game: SyncProgressCurrentGame;
   status: string;
   progress_percent: number;
+  summary?: {
+    added: number;
+    updated: number;
+    removed: number;
+    failed_stores: number;
+  } | null;
   error?: string;
   // Artwork tracking
   artwork_total?: number;

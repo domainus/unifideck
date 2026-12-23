@@ -182,7 +182,38 @@
     "replaceImagesBody": "Se vuelven a descargar todas las imágenes. Las que elegiste tú se reemplazan.",
     "replaceImagesConfirm": "Reemplazar"
   },
+  "steamCompatibility": {
+    "title": "Compatibilidad con Steam",
+    "empty": "Abre la biblioteca o la página de un juego para comprobar las integraciones.",
+    "ok": "Funciona",
+    "degraded": "Limitada",
+    "off": "No disponible",
+    "notNeeded": "No necesaria"
+  },
+  "gameRuntime": {
+    "all": "Todas las plataformas",
+    "mac": "Nativo para macOS",
+    "linux": "Nativo para Linux",
+    "wine": "Requiere Wine",
+    "proton": "Requiere Proton",
+    "unknown": "Plataforma desconocida",
+    "repair": "Reparar dependencias",
+    "license": "Este juego necesita el RTP de RPG Maker {{edition}}. Lee la licencia del editor antes de aceptarla. El entorno de ejecución se instalará en el prefijo del juego y el paquete se reutilizará para otros juegos.",
+    "review": "Leer licencia",
+    "accept": "Aceptar e instalar",
+    "waiting": "Revisar la licencia de RPG Maker {{edition}}",
+    "installing": "Instalando el RTP de RPG Maker {{edition}}",
+    "checking": "Comprobando dependencias…",
+    "failed": "Error de instalación. Inténtalo de nuevo.",
+    "ready": "Instalación de RPG Maker {{edition}} completada",
+    "busy": "Cierra el juego primero.",
+    "none": "No se detectó ningún entorno de ejecución externo de RPG Maker.",
+    "missing": "Archivos del juego no disponibles.",
+    "unsupported": "Para instalar el entorno se necesita un juego que use Proton en Linux."
+  },
   "librarySync": {
+    "changeSummary": "Añadidos: {{added}} · Actualizados: {{updated}} · Eliminados: {{removed}} · Tiendas con errores: {{failedStores}}",
+    "remaining": "Quedan {{count}}",
     "title": "SINC. DE BIBLIOTECA",
     "syncLibraries": "Sincronizar bibliotecas",
     "forceSync": "Forzar sincronización",
@@ -1025,6 +1056,11 @@
     "cloudUnknown": "Desconocido"
   },
   "downloads": {
+    "verify": "Verificar instalación",
+    "verified": "Destino de inicio verificado",
+    "repaired": "Destino de inicio reparado",
+    "verifyMissing": "No se encontró el destino de inicio. Reinstala el juego.",
+    "verifyFailed": "No se pudo verificar la instalación.",
     "title": "Descargas",
     "empty": "No hay descargas. Instala juegos desde tu biblioteca para verlos aquí.",
     "current": "Descargando ahora",

@@ -182,7 +182,38 @@
     "replaceImagesBody": "將重新下載所有圖片。你自己設定的圖片也會被取代。",
     "replaceImagesConfirm": "取代"
   },
+  "steamCompatibility": {
+    "title": "Steam 相容性",
+    "empty": "開啟收藏庫或遊戲頁面以檢查整合狀態。",
+    "ok": "運作正常",
+    "degraded": "功能受限",
+    "off": "無法使用",
+    "notNeeded": "不需要"
+  },
+  "gameRuntime": {
+    "all": "所有平台",
+    "mac": "macOS 原生",
+    "linux": "Linux 原生",
+    "wine": "需要 Wine",
+    "proton": "需要 Proton",
+    "unknown": "未知平台",
+    "repair": "修復相依項目",
+    "license": "此遊戲需要 RPG Maker {{edition}} RTP。接受前請先閱讀發行商的授權條款。執行階段將安裝在遊戲的前綴目錄中，其他遊戲也能重複使用此安裝套件。",
+    "review": "閱讀授權條款",
+    "accept": "接受並安裝",
+    "waiting": "檢閱 RPG Maker {{edition}} 授權條款",
+    "installing": "正在安裝 RPG Maker {{edition}} RTP",
+    "checking": "正在檢查相依項目…",
+    "failed": "安裝失敗。請再試一次。",
+    "ready": "RPG Maker {{edition}} 安裝完成",
+    "busy": "請先關閉遊戲。",
+    "none": "未偵測到外部 RPG Maker 執行階段。",
+    "missing": "無法使用遊戲檔案。",
+    "unsupported": "僅能為 Linux 上使用 Proton 的遊戲安裝執行階段。"
+  },
   "librarySync": {
+    "changeSummary": "新增 {{added}} 項 · 更新 {{updated}} 項 · 移除 {{removed}} 項 · {{failedStores}} 個商店同步失敗",
+    "remaining": "剩餘 {{count}} 項",
     "title": "遊戲庫同步",
     "syncLibraries": "同步遊戲庫",
     "forceSync": "強制同步",
@@ -1064,6 +1095,11 @@
     "cloudUnknown": "未知"
   },
   "downloads": {
+    "verify": "驗證安裝",
+    "verified": "已驗證啟動目標",
+    "repaired": "已修復啟動目標",
+    "verifyMissing": "找不到啟動目標。請重新安裝遊戲。",
+    "verifyFailed": "無法驗證安裝。",
     "title": "下載",
     "empty": "目前沒有下載項目。請從遊戲庫安裝遊戲，之後即可在這裡查看。",
     "current": "正在下載",

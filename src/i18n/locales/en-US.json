@@ -182,7 +182,38 @@
     "replaceImagesBody": "Every image is downloaded again. Images you set yourself are replaced.",
     "replaceImagesConfirm": "Replace"
   },
+  "steamCompatibility": {
+    "title": "Steam compatibility",
+    "empty": "Open the library or a game page to check integrations.",
+    "ok": "Working",
+    "degraded": "Limited",
+    "off": "Unavailable",
+    "notNeeded": "Not needed"
+  },
+  "gameRuntime": {
+    "all": "All platforms",
+    "mac": "Native macOS",
+    "linux": "Native Linux",
+    "wine": "Requires Wine",
+    "proton": "Requires Proton",
+    "unknown": "Unknown platform",
+    "repair": "Repair dependencies",
+    "license": "This game needs RPG Maker {{edition}} RTP. Review the publisher’s license before accepting. This installs the runtime in the game prefix and reuses this package for other games.",
+    "review": "Read license",
+    "accept": "Accept and install",
+    "waiting": "Review RPG Maker {{edition}} license",
+    "installing": "Installing RPG Maker {{edition}} RTP",
+    "checking": "Checking dependencies…",
+    "failed": "Setup failed. Try again.",
+    "ready": "RPG Maker {{edition}} setup finished",
+    "busy": "Close the game first.",
+    "none": "No external RPG Maker runtime detected.",
+    "missing": "Game files unavailable.",
+    "unsupported": "Runtime setup requires a Proton game on Linux."
+  },
   "librarySync": {
+    "changeSummary": "{{added}} added · {{updated}} updated · {{removed}} removed · {{failedStores}} stores failed",
+    "remaining": "{{count}} left",
     "title": "LIBRARY SYNC",
     "syncLibraries": "Sync Libraries",
     "forceSync": "Force Sync",
@@ -1064,6 +1095,11 @@
     "cloudUnknown": "Unknown"
   },
   "downloads": {
+    "verify": "Verify installation",
+    "verified": "Launch target verified",
+    "repaired": "Launch target repaired",
+    "verifyMissing": "No launch target found. Reinstall the game.",
+    "verifyFailed": "Could not verify installation.",
     "title": "Downloads",
     "empty": "No downloads or installed games yet. Install games from your library to see them here.",
     "current": "Now downloading",

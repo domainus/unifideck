@@ -25,6 +25,7 @@ cancelled run is never recorded as a completed chain.
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
@@ -55,6 +56,8 @@ class _Svc(ss.SyncService):
 
     def __init__(self) -> None:  # noqa: D107 - deliberate no-super
         self._bus = _Bus()
+        self._changes = Mock()
+        self._store_sync_times = {}
         self._progress = SyncProgress()
         self._generation = SyncGeneration()
         self._registered_phases = {"metadata", "artwork", "proton_meta"}

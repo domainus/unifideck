@@ -91,6 +91,7 @@ class DownloadItem:
     #: which restated the localized phase label in hardcoded English, were
     #: deleted instead (item 45).
     phase_message: str = ""
+    runtime_pending: bool = False
     # Operation type, recorded by the enqueue path — NOT inferred.
     # ``install_game`` enqueues ``False``; ``update_game`` enqueues
     # ``True``. Drives (a) the UI label ("Update Queued" /

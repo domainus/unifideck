@@ -381,12 +381,25 @@ export function startSteamEnhancedCompat(): () => void {
   const styledPopupDocs = new Set<Document>();
   const popupObservers = new Map<Document, MutationObserver>();
 
+  function releasePopup(event: Event) {
+    const doc = (event.currentTarget as Window).document;
+    popupObservers.get(doc)?.disconnect();
+    popupObservers.delete(doc);
+    styledPopupDocs.delete(doc);
+    doc.getElementById(STYLE_ID)?.remove();
+  }
+
   const syncPopupStyle = (popup: PopupLike | null | undefined) => {
     const popupDoc = popup?.window?.document ?? popup?.m_popup?.document;
     if (!popupDoc || popupDoc === attachedDoc) return;
     if (!attachedDoc || !isSteamEnhancedPresent(attachedDoc)) return;
     injectStyleIntoDocument(popupDoc);
-    styledPopupDocs.add(popupDoc);
+    if (!styledPopupDocs.has(popupDoc)) {
+      styledPopupDocs.add(popupDoc);
+      popupDoc.defaultView?.addEventListener("pagehide", releasePopup, {
+        once: true,
+      });
+    }
     syncEasyGridMenuItems(popupDoc);
     if (
       !popupObservers.has(popupDoc) &&
@@ -494,6 +507,7 @@ export function startSteamEnhancedCompat(): () => void {
     popupObservers.clear();
     for (const pdoc of styledPopupDocs) {
       try {
+        pdoc.defaultView?.removeEventListener("pagehide", releasePopup);
         pdoc.getElementById(STYLE_ID)?.remove();
       } catch {
         /* ignore closed popup */

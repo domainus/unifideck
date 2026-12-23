@@ -243,10 +243,23 @@ function resolveBadgeRefsVite(): boolean {
   )) {
     const m = deckBranch.exec(viteModules.candidateSource(c.value));
     if (!m) continue;
-    const badge = viteModules.lookupName(c.unit, m[1]);
+    let badge = viteModules.lookupName(c.unit, m[1]);
     if (typeof badge !== "function") {
-      continue;
+      // Millennium exposes chunk locals, but an imported badge can be
+      // missing from that scope. The pure display switch returns its JSX.
+      try {
+        const element = (c.value as (props: object) => ReactElement)({
+          display: 1,
+          overview: { steam_deck_compat_category: 0 },
+        });
+        if ((element?.props as { category?: unknown })?.category !== 0)
+          continue;
+        badge = element.type;
+      } catch {
+        continue;
+      }
     }
+    if (typeof badge !== "function") continue;
     const rawDeckCompatCls = viteModules.lookupName(c.unit, m[2]);
     const deckCompatCls =
       typeof rawDeckCompatCls === "string"
@@ -264,7 +277,11 @@ function resolveBadgeRefsVite(): boolean {
     }
     return true;
   }
-  return false;
+  // The icon row is sufficient to show store logos even when a Steam
+  // update has hidden the native compatibility component.
+  deckClass = iconCls;
+  infoClass = findClassMap(["SteamDeckCompatInfo"]).SteamDeckCompatInfo ?? "";
+  return true;
 }
 
 /** Resolve the badge component + the CSS classes for this Steam build. */
@@ -489,16 +506,11 @@ function wrappedTileType(this: unknown, ...args: unknown[]): ReactElement {
   const stores = badgeStores(app.appid, ownStore, downloadsRow);
   if (!stores) return orig.apply(this, args);
 
-  let ret: ReactElement;
-  try {
-    ret = orig.apply(this, args);
-  } catch {
-    return orig.apply(this, args);
-  }
+  const ret = orig.apply(this, args);
   try {
     const row = findInReactTree(ret, (n) => {
       const cls = (n as { props?: { className?: unknown } })?.props?.className;
-      return typeof cls === "string" && cls.includes(rowClass);
+      return typeof cls === "string" && cls.split(/\s+/).includes(rowClass);
     }) as { props?: { children?: unknown } } | null;
     if (row?.props) {
       // Steam's own value for THIS device's bits, else the backend's
@@ -538,7 +550,7 @@ function wrappedTileType(this: unknown, ...args: unknown[]): ReactElement {
       if (!isShortcut && Array.isArray(kids)) {
         // Native tile: swap Steam's own Deck badge for ours, in place.
         const nativeIdx = kids.findIndex(isNativeDeckBadge);
-        if (nativeIdx !== -1) kids[nativeIdx] = badge;
+        if (nativeIdx !== -1 && deckCompatBadge) kids[nativeIdx] = badge;
         else if (
           !kids.some((c) => (c as { key?: unknown } | null)?.key === BADGE_KEY)
         ) {
@@ -608,7 +620,12 @@ export function startTileStoreBadgePatch(): () => void {
     wrapper.__unifideckWrapper = true;
     wrapper.__unifideckMemo = memo;
     memo.type = wrappedTileType;
-    reportSurface(SURFACE, "ok");
+    if (deckCompatBadge) reportSurface(SURFACE, "ok");
+    else
+      reportSurface(SURFACE, "degraded", {
+        detail: "native compatibility badge",
+        cost: "compatibility symbols beside shortcut store logos",
+      });
     console.log("[Unifideck] Tile store-badge patch active");
   } catch (e) {
     console.error("[Unifideck] tile store-badge patch install failed:", e);
@@ -625,6 +642,8 @@ export function stopTileStoreBadgePatch(): void {
   // second call must not re-enter this body.
   memoObject = null;
   originalType = null;
+  deckCompatBadge = null;
+  rowClass = deckClass = infoClass = "";
   started = false;
   if (!memo || !orig) return;
   try {

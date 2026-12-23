@@ -29,7 +29,7 @@
  * appeared until the tab remounted. That event has since been removed
  * outright so nothing can subscribe to it again.
  */
-import { FC, useCallback, useEffect, useMemo, useRef } from "react";
+import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ButtonItem, Focusable } from "@decky/ui";
 import { PanelSection, PanelSectionRow } from "../shared/QamSection";
 import { useTranslation } from "react-i18next";
@@ -39,6 +39,7 @@ import { rpcRoutes } from "../../api/rpc-routes";
 import { useEventBus } from "../../api/event-bus-client";
 import { Events } from "../../types/events";
 import { DownloadItemRow } from "./DownloadItemRow";
+import { matchesPlatform, PlatformFilter } from "./GameRuntime";
 import { InstalledGameRow } from "./InstalledGameRow";
 import { PLAY_FOCUS_CSS } from "../play/play.css";
 import { StatusRow } from "../shared/StatusRow";
@@ -109,6 +110,7 @@ export const DownloadsTab: FC = () => {
   // grows an uninstall path that skips the shortcut layer.
   useEventBus(Events.GAME_UNINSTALLED, scheduleRefetch, []);
 
+  const [platform, setPlatform] = useState("all");
   const installed = useMemo(() => {
     // Raw RPC rows carry the wire field `installed`; only adapter-normalised
     // rows have `is_installed`. Read both (see the note on `Game`).
@@ -117,6 +119,11 @@ export const DownloadsTab: FC = () => {
     );
     return [...rows].sort((a, b) => a.title.localeCompare(b.title));
   }, [games.data]);
+
+  const visible = useMemo(
+    () => installed.filter((game) => matchesPlatform(game, platform)),
+    [installed, platform],
+  );
 
   // Never a blank tab: while loading, and after a failed read, the user
   // gets a row to see and (on failure) a Retry to press.
@@ -191,8 +198,9 @@ export const DownloadsTab: FC = () => {
       )}
       {installed.length > 0 && (
         <PanelSection
-          title={t("downloads.installedCount", { count: installed.length })}
+          title={t("downloads.installedCount", { count: visible.length })}
         >
+          <PlatformFilter value={platform} onChange={setPlatform} />
           {/* ONE grid over the whole list, not one nav container per row.
               Steam resolves "grid" flow geometrically in 2-D, so DOWN from a
               Play button finds the Play button directly below it and DOWN
@@ -201,7 +209,7 @@ export const DownloadsTab: FC = () => {
               containers gave the opposite: every vertical step re-entered a
               fresh container and landed on whichever button it felt like. */}
           <Focusable flow-children="grid">
-            {installed.map((game) => (
+            {visible.map((game) => (
               <InstalledGameRow
                 key={`${game.store}:${game.id}`}
                 game={game}
