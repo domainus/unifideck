@@ -69,7 +69,8 @@ vi.mock("../lib/game-state-version", () => ({
   bumpGameStateVersion: (id: number) => mockBumpGameStateVersion(id),
 }));
 vi.mock("../lib/game-size-cache", () => ({ invalidateGameSize: vi.fn() }));
-vi.mock("../lib/download-errors", () => ({
+vi.mock("../lib/download-errors", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/download-errors")>()),
   downloadErrorToast: (raw: string) => `friendly:${raw}`,
 }));
 vi.mock("../utils/ubisoftShortcutLaunch", () => ({
@@ -206,6 +207,13 @@ describe("download_failed handling", () => {
     };
     expect(toast.title).toBe("toasts.header.downloadGame:A Game");
     expect(toast.body).toBe("friendly:legendary_exit_1: no asset found");
+  });
+
+  it("identifies a blocked DLsite download as failed", () => {
+    handlers.get("download_failed")?.({
+      error: "DLsite restricted access to RJ259845 from this region.",
+    });
+    expect(mockToast.mock.calls[0][0].title).toBe("toasts.header.downloadFailed");
   });
 
   it("falls back to the plain header when the payload has no title", () => {

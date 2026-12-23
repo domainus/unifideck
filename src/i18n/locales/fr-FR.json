@@ -333,6 +333,7 @@
       "generic": "Erreur imprévue",
       "lockConflict": "Patientez un peu",
       "network": "Erreur réseau",
+      "dlsiteRegion": "Blocage régional",
       "noCompatibleBuild": "Build inadaptée",
       "processFailed": "Écriture échouée",
       "stalled": "Bloqué",
@@ -387,6 +388,7 @@
       "client": "{{client}}",
       "cloudSaves": "Sauvegarde cloud",
       "download": "Téléchargement",
+      "downloadFailed": "Téléchargement raté",
       "downloadGame": "Échec : {{title}}",
       "edge": "Navigateur",
       "epic": "Epic Games",
@@ -659,6 +661,7 @@
       "stalled": "Téléchargement bloqué, aucune progression. Veuillez réessayer.",
       "directoryNotFound": "Impossible de localiser les fichiers installés",
       "lockConflict": "Une autre opération est en cours. Réessayez",
+      "dlsiteRegion": "Échec du téléchargement. DLsite a temporairement restreint l’accès depuis votre région.",
       "noCompatibleBuild": "Ce jeu n’a aucune version Linux ou Windows installable",
       "folderInUse": "Le dossier d’installation contient déjà un jeu d’une autre boutique",
       "ubisoftClient": "Erreur du client Ubisoft Connect. Essayez de réparer le préfixe",
@@ -814,7 +817,7 @@
       "unsupported": "NON SUPPORTÉ",
       "unknown": "INCONNU"
     },
-    "failedToLoadMetadata": "Échec du chargement des métadonnées",
+    "failedToLoadMetadata": "Échec du téléchargement des métadonnées",
     "lastSession": "Dernière session : {{names}} débloqué(s)",
     "collectionsHeader": "Dans ces collections"
   },
