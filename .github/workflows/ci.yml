@@ -72,6 +72,8 @@ jobs:
             FILES=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename' || echo "__ALL__")
           elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
             FILES=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BEFORE_SHA}...${HEAD_SHA}" --jq '.files[].filename' || echo "__ALL__")
+            # The compare API lists at most 300 files, so a longer list may be cut off.
+            if [ "$(printf '%s\n' "$FILES" | wc -l)" -ge 300 ]; then FILES="__ALL__"; fi
           else
             FILES="__ALL__"
           fi
@@ -96,7 +98,8 @@ jobs:
           FE=false
           RUST=false
 
-          if has_match '^(py_modules/|main\.py$|tests/|scripts/|millennium/daemon\.py$|pyproject\.toml$|pytest\.ini$|\.flake8$|\.importlinter$|vulture_whitelist\.py$|requirements.*\.txt$|defaults/config\.json$|\.github/workflows/ci\.yml$)'; then
+          # Some Python tests read the frontend sources, manifests and workflows.
+          if has_match '^(py_modules/|main\.py$|tests/|scripts/|src/|millennium/|package\.json$|plugin\.json$|pyproject\.toml$|pytest\.ini$|\.flake8$|\.importlinter$|vulture_whitelist\.py$|requirements.*\.txt$|defaults/config\.json$|\.github/workflows/)'; then
             PY=true
           fi
           if has_match '^requirements.*\.txt$'; then
@@ -105,7 +108,7 @@ jobs:
           if has_match '^(src/|millennium/|defaults/config\.json$|package\.json$|pnpm-lock\.yaml$|tsconfig\.json$|\.eslintrc|\.prettierrc|rollup\.config|vite\.config|vitest\.config|plugin\.json$|\.github/workflows/ci\.yml$)'; then
             FE=true
           fi
-          if has_match '^tools/unifideck-iroh/'; then
+          if has_match '^(tools/unifideck-iroh/|\.github/workflows/ci\.yml$)'; then
             RUST=true
           fi
 
