@@ -63,6 +63,12 @@ types-jsonschema>=4.0,<5.0
 # production, but tests/CI must exercise the real code path).
 jsonschema>=4.0,<5.0
 
+# ``rpds-py`` 2026.12+ dropped Python 3.11 support and ships PEP 695 type
+# parameter syntax in ``rpds/__init__.pyi``, which triggers a syntax error under
+# ``mypy --python-version 3.11`` when CI runs in a Python 3.12 venv (for PEP 669
+# sysmon coverage). Cap below 2026.12 until the Decky target moves to 3.12+.
+rpds-py<2026.12
+
 # Dead-code finder. Bundled into the quality CI gate (Gate 4).
 # Configuration lives in [tool.vulture] in pyproject.toml; the
 # project-specific whitelist of intentional false positives is

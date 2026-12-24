@@ -72,6 +72,8 @@ jobs:
             FILES=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename' || echo "__ALL__")
           elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
             FILES=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BEFORE_SHA}...${HEAD_SHA}" --jq '.files[].filename' || echo "__ALL__")
+            # The compare API lists at most 300 files, so a longer list may be cut off.
+            if [ "$(printf '%s\n' "$FILES" | wc -l)" -ge 300 ]; then FILES="__ALL__"; fi
           else
             FILES="__ALL__"
           fi
@@ -96,7 +98,8 @@ jobs:
           FE=false
           RUST=false
 
-          if has_match '^(py_modules/|main\.py$|tests/|scripts/|millennium/daemon\.py$|pyproject\.toml$|pytest\.ini$|\.flake8$|\.importlinter$|vulture_whitelist\.py$|requirements.*\.txt$|defaults/config\.json$|\.github/workflows/ci\.yml$)'; then
+          # Some Python tests read the frontend sources, manifests and workflows.
+          if has_match '^(py_modules/|main\.py$|tests/|scripts/|src/|millennium/|package\.json$|plugin\.json$|pyproject\.toml$|pytest\.ini$|\.flake8$|\.importlinter$|vulture_whitelist\.py$|requirements.*\.txt$|defaults/config\.json$|\.github/workflows/)'; then
             PY=true
           fi
           if has_match '^requirements.*\.txt$'; then
@@ -105,7 +108,7 @@ jobs:
           if has_match '^(src/|millennium/|defaults/config\.json$|package\.json$|pnpm-lock\.yaml$|tsconfig\.json$|\.eslintrc|\.prettierrc|rollup\.config|vite\.config|vitest\.config|plugin\.json$|\.github/workflows/ci\.yml$)'; then
             FE=true
           fi
-          if has_match '^tools/unifideck-iroh/'; then
+          if has_match '^(tools/unifideck-iroh/|\.github/workflows/ci\.yml$)'; then
             RUST=true
           fi
 
@@ -123,7 +126,7 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -165,7 +168,7 @@ jobs:
           exit "$FAILED"
 
       - name: Secret scan (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -178,7 +181,7 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up uv & Python 3.12
         uses: astral-sh/setup-uv@v6
@@ -188,7 +191,7 @@ jobs:
           cache-dependency-glob: "requirements*.txt"
 
       - name: Cache mypy incremental state
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/unifideck-ci/mypy_cache
           key: mypy-${{ runner.os }}-py311-${{ hashFiles('pyproject.toml', 'requirements-dev.txt') }}-${{ github.sha }}
@@ -299,7 +302,7 @@ jobs:
 
       - name: Upload test report on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pytest-report
           path: pytest-report.xml
@@ -315,7 +318,7 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -323,13 +326,13 @@ jobs:
           version: 9
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: pnpm
 
       - name: Cache ESLint & TypeScript incremental state
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/unifideck-ci/frontend
           key: fe-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig.json', '.eslintrc.json') }}-${{ github.sha }}
@@ -391,7 +394,7 @@ jobs:
       - name: Cache Decky CLI
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         id: decky-cli
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: cli/decky
           key: decky-cli-linux-x86_64-0.0.8
@@ -411,7 +414,7 @@ jobs:
 
       - name: Upload plugin artifact (manual dispatch only)
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Unifideck
           path: out/Unifideck.zip
@@ -426,7 +429,7 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Rust (stable)
         uses: dtolnay/rust-toolchain@stable
