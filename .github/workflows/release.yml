@@ -1,11 +1,13 @@
 name: Build & Publish Release
 
-# Smart release pipeline:
+# Smart, overlapped release pipeline:
 #   - Skips Linux/macOS Rust builds and Docker seed builds whenever
 #     tools/unifideck-iroh/ (and deploy/iroh-seed/) haven't changed since the
 #     previous Release-* tag, reusing the verified binaries instead.
+#   - Starts package-and-release immediately after detect-changes so frontend
+#     builds and uv-accelerated Python vendoring overlap the Rust builds, then
+#     waits for the Rust artifacts right before packaging (T3 Code pattern).
 #   - Uses Swatinem/rust-cache@v2 on both Linux and macOS when Rust does build.
-#   - Caches pnpm and Decky CLI.
 
 on:
   push:
@@ -23,6 +25,7 @@ on:
         default: false
 
 permissions:
+  actions: read
   contents: write
   packages: write
 
@@ -41,7 +44,7 @@ jobs:
       prev_tag: ${{ steps.check.outputs.prev_tag }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           fetch-tags: true
@@ -109,9 +112,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install musl toolchain
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools pkg-config
+        run: |
+          sudo apt-get update \
+            -o Acquire::Languages=none \
+            -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
+            -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false
+          sudo apt-get install -y --no-install-recommends musl-tools pkg-config
       - name: Setup Rust (stable + x86_64-unknown-linux-musl)
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -125,7 +133,7 @@ jobs:
         run: |
           cargo build --release --locked --target x86_64-unknown-linux-musl
           strip target/x86_64-unknown-linux-musl/release/unifideck-iroh || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: unifideck-iroh-linux-x86_64
           path: tools/unifideck-iroh/target/x86_64-unknown-linux-musl/release/unifideck-iroh
@@ -138,7 +146,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Setup Rust (stable)
         uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -148,7 +156,7 @@ jobs:
       - name: Build native unifideck-iroh (macOS arm64)
         working-directory: tools/unifideck-iroh
         run: cargo build --release --locked
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: unifideck-iroh-darwin-arm64
           path: tools/unifideck-iroh/target/release/unifideck-iroh
@@ -161,7 +169,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -180,66 +188,203 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # Starts alongside build-iroh-* so frontend builds + Python vendoring overlap
+  # Rust compilation, then waits for the Rust artifacts right before packaging.
   package-and-release:
     name: Package & publish release
-    needs: [detect-changes, build-iroh-linux, build-iroh-macos]
-    if: >-
-      always() &&
-      needs.detect-changes.result == 'success' &&
-      !contains(fromJSON('["failure","cancelled"]'), needs.build-iroh-linux.result) &&
-      !contains(fromJSON('["failure","cancelled"]'), needs.build-iroh-macos.result)
+    needs: [detect-changes]
+    if: needs.detect-changes.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 9
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: pnpm
 
-      - uses: actions/setup-python@v5
+      - name: Set up uv & Python 3.11
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.11"
+          enable-cache: true
+          cache-dependency-glob: "requirements.txt"
+
+      - name: Cache Decky CLI
+        id: decky-cli
+        uses: actions/cache@v6
+        with:
+          path: cli/decky
+          key: decky-cli-linux-x86_64-0.0.8
+
+      - name: Cache vendored Python wheels
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/unifideck-pip-vendor
+          key: pip-vendor-linux-x86_64-3.11-3.14-${{ hashFiles('requirements.txt') }}
+          restore-keys: |
+            pip-vendor-linux-x86_64-3.11-3.14-
+
+      - name: Download Decky CLI (on cache miss)
+        if: steps.decky-cli.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p cli
+          curl -fsSL -o cli/decky https://github.com/SteamDeckHomebrew/cli/releases/download/0.0.8/decky-linux-x86_64
+          chmod +x cli/decky
+
+      # Run frontend builds, Python runtime vendoring, and previous-release
+      # iroh reuse (when applicable) concurrently on all 4 runner cores.
+      - name: Build frontend, vendor Python deps & prepare binaries (parallel)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_IROH: ${{ needs.detect-changes.outputs.build_iroh }}
+          PREV_TAG: ${{ needs.detect-changes.outputs.prev_tag }}
+        run: |
+          set -u
+          LOGDIR="$(mktemp -d)"
+          pids=() names=()
+          run_bg() {
+            names+=("$1"); shift
+            "$@" > "$LOGDIR/${#pids[@]}.log" 2>&1 &
+            pids+=($!)
+          }
+
+          run_bg frontend bash -c '
+            set -euo pipefail
+            pnpm install --frozen-lockfile --prefer-offline
+            python3 scripts/gen_locale_imports.py
+            pnpm run build & pid_d=$!
+            pnpm run build:millennium & pid_m=$!
+            wait "$pid_d"
+            wait "$pid_m"
+          '
+
+          run_bg python_vendor bash -c '
+            set -euo pipefail
+            mkdir -p "$HOME/.cache/unifideck-pip-vendor"
+            uv pip install --system --quiet \
+              --target py_modules \
+              --python-platform x86_64-manylinux2014 \
+              --python-version 3.11 \
+              --only-binary :all: \
+              --cache-dir "$HOME/.cache/unifideck-pip-vendor" \
+              -r requirements.txt
+            python3 -I scripts/vendor_backend_abis.py py_modules \
+              --primary 3.11 --extra 3.14 \
+              --platform manylinux2014_x86_64 \
+              --cache-dir "$HOME/.cache/unifideck-pip-vendor" \
+              --pip-python python3
+            CFFI_VER=$(sed -nE "s/^__version__ *= *\"([^\"]+)\".*/\1/p" py_modules/cffi/__init__.py | head -1)
+            for ver in 3.12 3.13 3.14; do
+              TMP_CFFI=$(mktemp -d)
+              uv pip install --system --quiet --no-deps \
+                --target "$TMP_CFFI" \
+                --python-platform x86_64-manylinux2014 \
+                --python-version "$ver" \
+                --only-binary :all: \
+                --cache-dir "$HOME/.cache/unifideck-pip-vendor" \
+                "cffi==$CFFI_VER" || true
+              cp "$TMP_CFFI"/_cffi_backend.*.so py_modules/ 2>/dev/null || true
+              rm -rf "$TMP_CFFI"
+            done
+            test -d py_modules/cryptography
+            test -d py_modules/aiohttp
+            test -d py_modules/jsonschema
+            ls py_modules/_cffi_backend.cpython-314-*.so
+          '
+
+          if [ "$BUILD_IROH" != "true" ]; then
+            run_bg reuse_iroh bash -c '
+              set -euo pipefail
+              mkdir -p bin release-extra prev-release
+              gh release download "$PREV_TAG" \
+                --repo "$GITHUB_REPOSITORY" \
+                --pattern "unifideck-iroh-darwin-arm64" \
+                --pattern "unifideck.prod.v*.zip" \
+                --dir prev-release
+              mv prev-release/unifideck-iroh-darwin-arm64 release-extra/unifideck-iroh-darwin-arm64
+              PREV_ZIP=$(ls prev-release/unifideck.prod.v*.zip | head -n 1)
+              unzip -p "$PREV_ZIP" Unifideck/bin/unifideck-iroh > bin/unifideck-iroh
+              test -s bin/unifideck-iroh
+              test -s release-extra/unifideck-iroh-darwin-arm64
+              rm -rf prev-release
+              echo "Reused iroh binaries from $PREV_TAG"
+            '
+          fi
+
+          FAILED=0
+          for i in "${!pids[@]}"; do
+            status=0
+            wait "${pids[$i]}" || status=$?
+            echo "::group::${names[$i]} (exit $status)"
+            cat "$LOGDIR/$i.log"
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::Step '${names[$i]}' failed (exit $status)"
+              FAILED=1
+            fi
+          done
+          rm -rf "$LOGDIR"
+          exit "$FAILED"
+
+      # When Rust binaries are rebuilding in this run, wait for both jobs & artifacts here.
+      - name: Wait for freshly built iroh binaries
+        if: needs.detect-changes.outputs.build_iroh == 'true'
+        id: wait_iroh
+        timeout-minutes: 30
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const run = { ...context.repo, run_id: context.runId, per_page: 100 };
+            const attempt_number = Number(process.env.GITHUB_RUN_ATTEMPT);
+            const neededJobs = ['Build iroh (Linux x86_64)', 'Build iroh (macOS arm64)'];
+            const neededArtifacts = ['unifideck-iroh-linux-x86_64', 'unifideck-iroh-darwin-arm64'];
+            const deadline = Date.now() + 28 * 60_000;
+            while (Date.now() < deadline) {
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, { ...run, attempt_number });
+              const found = neededJobs.map((name) => jobs.find((j) => j.name === name));
+              for (let i = 0; i < neededJobs.length; i++) {
+                const job = found[i];
+                if (job?.conclusion && job.conclusion !== 'success') {
+                  return core.setFailed(`${neededJobs[i]} ended with conclusion=${job.conclusion}`);
+                }
+              }
+              if (found.every((j) => j && j.conclusion === 'success')) {
+                const { data } = await github.rest.actions.listWorkflowRunArtifacts(run);
+                const ids = neededArtifacts.map((name) =>
+                  data.artifacts.filter((a) => a.name === name).sort((a, b) => b.id - a.id)[0]?.id
+                );
+                if (ids.every(Boolean)) {
+                  core.setOutput('linux_id', String(ids[0]));
+                  core.setOutput('macos_id', String(ids[1]));
+                  return;
+                }
+              }
+              await new Promise((r) => setTimeout(r, 5000));
+            }
+            core.setFailed('Timed out waiting for iroh build artifacts.');
 
       - name: Download freshly built iroh binaries (Linux)
         if: needs.detect-changes.outputs.build_iroh == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
-          name: unifideck-iroh-linux-x86_64
+          artifact-ids: ${{ steps.wait_iroh.outputs.linux_id }}
+          github-token: ${{ github.token }}
           path: bin
 
       - name: Download freshly built iroh binaries (macOS)
         if: needs.detect-changes.outputs.build_iroh == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
-          name: unifideck-iroh-darwin-arm64
+          artifact-ids: ${{ steps.wait_iroh.outputs.macos_id }}
+          github-token: ${{ github.token }}
           path: release-extra
-
-      - name: Reuse unchanged iroh binaries from previous release
-        if: needs.detect-changes.outputs.build_iroh != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PREV_TAG: ${{ needs.detect-changes.outputs.prev_tag }}
-        run: |
-          mkdir -p bin release-extra prev-release
-          gh release download "$PREV_TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern 'unifideck-iroh-darwin-arm64' \
-            --pattern 'unifideck.prod.v*.zip' \
-            --dir prev-release
-          mv prev-release/unifideck-iroh-darwin-arm64 release-extra/unifideck-iroh-darwin-arm64
-          PREV_ZIP=$(ls prev-release/unifideck.prod.v*.zip | head -n 1)
-          unzip -p "$PREV_ZIP" Unifideck/bin/unifideck-iroh > bin/unifideck-iroh
-          test -s bin/unifideck-iroh
-          test -s release-extra/unifideck-iroh-darwin-arm64
-          rm -rf prev-release
-          echo "Reused iroh binaries from $PREV_TAG"
 
       - name: Mark binaries executable
         run: |
@@ -248,73 +393,6 @@ jobs:
             mv release-extra/unifideck-iroh release-extra/unifideck-iroh-darwin-arm64
           fi
           chmod +x release-extra/unifideck-iroh-darwin-arm64
-
-      - name: Build frontend & Millennium bundle (parallel)
-        run: |
-          pnpm install --frozen-lockfile --prefer-offline
-          python3 scripts/gen_locale_imports.py
-          pnpm run build &
-          PID_DECKY=$!
-          pnpm run build:millennium &
-          PID_MILL=$!
-          wait "$PID_DECKY"
-          wait "$PID_MILL"
-
-      - name: Cache Decky CLI
-        id: decky-cli
-        uses: actions/cache@v4
-        with:
-          path: cli/decky
-          key: decky-cli-linux-x86_64-0.0.8
-
-      - name: Cache vendored Python wheels
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/unifideck-pip-vendor
-          key: pip-vendor-linux-x86_64-3.11-3.14-${{ hashFiles('requirements.txt') }}
-          restore-keys: |
-            pip-vendor-linux-x86_64-3.11-3.14-
-
-      - name: Vendor Linux Python runtime deps into py_modules/ (Decky 3.11 + 3.14)
-        run: |
-          mkdir -p "$HOME/.cache/unifideck-pip-vendor"
-          python3 -m pip install \
-            --quiet \
-            --target py_modules \
-            --platform manylinux2014_x86_64 \
-            --python-version 3.11 \
-            --only-binary ":all:" \
-            --cache-dir "$HOME/.cache/unifideck-pip-vendor" \
-            -r requirements.txt
-          python3 -I scripts/vendor_backend_abis.py py_modules \
-            --primary 3.11 --extra 3.14 \
-            --platform manylinux2014_x86_64 \
-            --cache-dir "$HOME/.cache/unifideck-pip-vendor" \
-            --pip-python python3
-          CFFI_VER=$(sed -nE 's/^__version__ *= *"([^"]+)".*/\1/p' py_modules/cffi/__init__.py | head -1)
-          for ver in 3.12 3.13 3.14; do
-            TMP_CFFI=$(mktemp -d)
-            python3 -m pip install --quiet --no-deps \
-              --target "$TMP_CFFI" \
-              --platform manylinux2014_x86_64 \
-              --python-version "$ver" \
-              --only-binary ":all:" \
-              --cache-dir "$HOME/.cache/unifideck-pip-vendor" \
-              "cffi==$CFFI_VER" || true
-            cp "$TMP_CFFI"/_cffi_backend.*.so py_modules/ 2>/dev/null || true
-            rm -rf "$TMP_CFFI"
-          done
-          test -d py_modules/cryptography
-          test -d py_modules/aiohttp
-          test -d py_modules/jsonschema
-          ls py_modules/_cffi_backend.cpython-314-*.so
-
-      - name: Download Decky CLI (on cache miss)
-        if: steps.decky-cli.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p cli
-          curl -fsSL -o cli/decky https://github.com/SteamDeckHomebrew/cli/releases/download/0.0.8/decky-linux-x86_64
-          chmod +x cli/decky
 
       - name: Package Decky + Millennium release archive
         env:

@@ -5,16 +5,12 @@ name: CI
 # Key speed optimizations:
 #   - Zero-checkout API router (`changes`, ~3s) launches all applicable suites
 #     simultaneously instead of blocking behind a sequential preflight job.
-#   - All independent checks within each runner execute in parallel across all
-#     4 runner cores (static gates, Python linters/complexity, Frontend
-#     lint/prettier/tsc/vitest/Rollup builds).
-#   - `uv` + warm caches (.mypy_cache, .eslintcache, .tsbuildinfo, pnpm, Decky CLI).
-#   - Python 3.12 with `mypy --python-version 3.11` (preserves Decky 3.11 target
-#     checks) and `--dist=worksteal` pytest parallelism (PRs skip slow trace
-#     coverage; `main`/manual runs use PEP 669 `COVERAGE_CORE=sysmon`).
-#   - Skips slow 30s Decky zip packaging (which re-downloads 5 external binaries)
-#     on PRs while still verifying both Rollup bundles; packages zip on `main`
-#     and manual dispatch (plus `release.yml`).
+#   - Python static gates run in their own fast job (~22s) in parallel with
+#     3 sharded pytest runners (~40s each, preserving strict zero-skip checks).
+#   - Rust clippy and cargo test run in parallel with a shared main-only
+#     rust-cache so PRs never evict main's compiled dependencies.
+#   - Caches (mypy, eslint/tsc, rust) restore on PRs and save only on `main`.
+#   - Shallow checkout for stdlib static gates; full history only for gitleaks.
 
 on:
   pull_request:
@@ -118,7 +114,7 @@ jobs:
           echo "rust=$RUST" >> "$GITHUB_OUTPUT"
           echo "Selected -> python=$PY deps=$DEPS frontend=$FE rust=$RUST"
 
-  # ── 1. Static invariants + secrets (~12s, runs in parallel with suites) ──
+  # ── 1. Static invariants + secrets (~10s, shallow checkout for static) ───
   static-gates:
     name: Static gates + secrets
     needs: changes
@@ -128,7 +124,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 2 }}
 
       - name: Stdlib static, architecture, event & i18n gates (parallel)
         run: |
@@ -172,13 +168,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # ── 2. Python: uv + parallel lint/complexity + fast pytest (~35-45s) ─────
-  python:
-    name: Python (lint + complexity + tests)
+  # ── 2a. Python static gates (lint, mypy, complexity, volumetry ~22s) ─────
+  python-lint:
+    name: Python (lint + typecheck + complexity)
     needs: changes
     if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v7
@@ -190,8 +186,9 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "requirements*.txt"
 
-      - name: Cache mypy incremental state
-        uses: actions/cache@v6
+      - name: Restore mypy incremental state
+        id: mypy-cache
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/unifideck-ci/mypy_cache
           key: mypy-${{ runner.os }}-py311-${{ hashFiles('pyproject.toml', 'requirements-dev.txt') }}-${{ github.sha }}
@@ -265,35 +262,95 @@ jobs:
           done
           exit "$FAILED"
 
-      - name: Run pytest (strict, zero skips)
+      - name: Save mypy incremental state
+        if: github.ref == 'refs/heads/main' && steps.mypy-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/unifideck-ci/mypy_cache
+          key: ${{ steps.mypy-cache.outputs.cache-primary-key }}
+
+  # ── 2b. Python tests: 3 parallel shards with xdist (~40s wall) ───────────
+  python-tests:
+    name: Python tests (${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up uv & Python 3.12
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "requirements*.txt"
+
+      - name: Install Python dependencies (uv)
+        run: |
+          uv venv --python 3.12 /tmp/ci-venv
+          uv pip install --python /tmp/ci-venv/bin/python -r requirements-dev.txt
+          echo "/tmp/ci-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Run pytest shard ${{ matrix.shard }}/3 (strict, zero skips)
         env:
           COVERAGE_CORE: sysmon
           WITH_COV: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: "3"
         run: |
+          # Partition the ~480 test files deterministically round-robin across shards.
+          mapfile -t SHARD_FILES < <(
+            python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          idx = int(os.environ["SHARD_INDEX"]) - 1
+          total = int(os.environ["SHARD_TOTAL"])
+          files = sorted(
+              p.as_posix()
+              for p in Path("tests").rglob("test_*.py")
+              if p.is_file()
+          )
+          for i, path in enumerate(files):
+              if i % total == idx:
+                  print(path)
+          PY
+          )
+          echo "Shard ${SHARD_INDEX}/${SHARD_TOTAL}: ${#SHARD_FILES[@]} test files"
+
           COV_ARGS=()
           if [ "$WITH_COV" = "true" ]; then
             COV_ARGS=(--cov=py_modules/unifideck --cov-report=term-missing:skip-covered)
           fi
 
-          pytest tests/ \
+          pytest "${SHARD_FILES[@]}" \
             -n auto \
             --dist=worksteal \
             -W error \
             -W ignore::ResourceWarning \
-            --junitxml=pytest-report.xml \
+            --junitxml="pytest-report-${SHARD_INDEX}.xml" \
             "${COV_ARGS[@]}" \
             -q
 
-          python - <<'PY'
+          python3 - "pytest-report-${SHARD_INDEX}.xml" <<'PY'
           import sys
           import xml.etree.ElementTree as ET
 
-          tree = ET.parse("pytest-report.xml")
+          tree = ET.parse(sys.argv[1])
           root = tree.getroot()
           suites = root.findall("testsuite") if root.tag == "testsuites" else [root]
           skipped = sum(int(s.get("skipped", 0)) for s in suites)
           total = sum(int(s.get("tests", 0)) for s in suites)
           print(f"{total} tests, {skipped} skipped")
+          if total == 0:
+              print("::error::shard executed zero tests")
+              sys.exit(1)
           if skipped:
               print(f"::error::strict mode: {skipped} skipped test(s) — skips are forbidden")
               sys.exit(1)
@@ -304,12 +361,12 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: pytest-report
-          path: pytest-report.xml
+          name: pytest-report-${{ matrix.shard }}
+          path: pytest-report-${{ matrix.shard }}.xml
           retention-days: 3
           if-no-files-found: ignore
 
-  # ── 3. Frontend: parallel lint + tsc + vitest + bundles (~25-30s) ────────
+  # ── 3. Frontend: parallel lint + tsc + vitest + bundles (~30-45s) ────────
   frontend:
     name: Frontend (lint + test + build)
     needs: changes
@@ -331,14 +388,23 @@ jobs:
           node-version: "22"
           cache: pnpm
 
-      - name: Cache ESLint & TypeScript incremental state
-        uses: actions/cache@v6
+      - name: Restore ESLint & TypeScript incremental state
+        id: fe-cache
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/unifideck-ci/frontend
           key: fe-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig.json', '.eslintrc.json') }}-${{ github.sha }}
           restore-keys: |
             fe-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig.json', '.eslintrc.json') }}-
             fe-cache-${{ runner.os }}-
+
+      - name: Restore Decky CLI cache
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        id: decky-cli
+        uses: actions/cache/restore@v6
+        with:
+          path: cli/decky
+          key: decky-cli-linux-x86_64-0.0.8
 
       - name: Install dependencies & generate locales
         run: |
@@ -388,16 +454,12 @@ jobs:
           fi
           exit "$FAILED"
 
-      # Decky CLI packaging downloads 5 external runtime binaries and zips 3k+
-      # vendored files (~30s). Only run on `main` or manual dispatch (release.yml
-      # packages the production archive on tags).
-      - name: Cache Decky CLI
-        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        id: decky-cli
-        uses: actions/cache@v6
+      - name: Save ESLint & TypeScript incremental state
+        if: github.ref == 'refs/heads/main' && steps.fe-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
         with:
-          path: cli/decky
-          key: decky-cli-linux-x86_64-0.0.8
+          path: ~/.cache/unifideck-ci/frontend
+          key: ${{ steps.fe-cache.outputs.cache-primary-key }}
 
       - name: Download Decky CLI (on cache miss)
         if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && steps.decky-cli.outputs.cache-hit != 'true'
@@ -405,6 +467,13 @@ jobs:
           mkdir -p cli
           curl -fsSL -o cli/decky https://github.com/SteamDeckHomebrew/cli/releases/download/0.0.8/decky-linux-x86_64
           chmod +x cli/decky
+
+      - name: Save Decky CLI cache
+        if: github.ref == 'refs/heads/main' && steps.decky-cli.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: cli/decky
+          key: ${{ steps.decky-cli.outputs.cache-primary-key }}
 
       - name: Package Decky plugin zip
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
@@ -420,13 +489,17 @@ jobs:
           path: out/Unifideck.zip
           retention-days: 3
 
-  # ── 4. Rust iroh: ONLY runs when tools/unifideck-iroh/** changed ─────────
+  # ── 4. Rust iroh: parallel clippy & test with main-only cache saves ──────
   rust:
-    name: Rust (unifideck-iroh clippy + test)
+    name: Rust (unifideck-iroh ${{ matrix.task }})
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [clippy, test]
 
     steps:
       - uses: actions/checkout@v7
@@ -434,14 +507,20 @@ jobs:
       - name: Setup Rust (stable)
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: ${{ matrix.task == 'clippy' && 'clippy' || '' }}
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: tools/unifideck-iroh
+          shared-key: unifideck-iroh-${{ matrix.task }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - name: Run cargo clippy & test
+      - name: Run cargo clippy
+        if: matrix.task == 'clippy'
         working-directory: tools/unifideck-iroh
-        run: |
-          cargo clippy --all-targets -- -D warnings
-          cargo test --locked
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run cargo test
+        if: matrix.task == 'test'
+        working-directory: tools/unifideck-iroh
+        run: cargo test --locked
