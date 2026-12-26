@@ -149,7 +149,7 @@ def _translation_settings(config: Any) -> tuple[str, str, str, str]:
     return "openai", endpoint, model, api_key
 
 
-async def _translate_google(
+async def _translate_google_raw(
     session: aiohttp.ClientSession, text: str, target_lang: str,
 ) -> str | None:
     query = urllib.parse.urlencode({
@@ -163,10 +163,18 @@ async def _translate_google(
     if not isinstance(data, list) or not data or not isinstance(data[0], list):
         return None
     parts = [str(seg[0]) for seg in data[0] if isinstance(seg, list) and seg and seg[0]]
-    return normalize_translated_title("".join(parts)) or None
+    joined = "".join(parts).strip()
+    return joined or None
 
 
-async def _translate_openai(
+async def _translate_google(
+    session: aiohttp.ClientSession, text: str, target_lang: str,
+) -> str | None:
+    raw = await _translate_google_raw(session, text, target_lang)
+    return normalize_translated_title(raw) or None if raw else None
+
+
+async def _translate_openai_raw(
     session: aiohttp.ClientSession,
     text: str,
     target_lang: str,
@@ -174,6 +182,8 @@ async def _translate_openai(
     endpoint: str,
     model: str,
     api_key: str,
+    prompt: str,
+    max_tokens: int,
 ) -> str | None:
     url = endpoint.rstrip("/")
     if not url.endswith("/chat/completions"):
@@ -182,17 +192,9 @@ async def _translate_openai(
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     payload: dict[str, Any] = {
-        "messages": [
-            {
-                "role": "user",
-                "content": (
-                    f"Translate this video game title into natural {target_lang} "
-                    f"for a Steam library. Output ONLY the translated title on one line:\n{text}"
-                ),
-            },
-        ],
+        "messages": [{"role": "user", "content": f"{prompt}\n{text}"}],
         "temperature": 0.0,
-        "max_tokens": 64,
+        "max_tokens": max_tokens,
     }
     if model:
         payload["model"] = model
@@ -205,9 +207,28 @@ async def _translate_openai(
         return None
     msg = choices[0].get("message") if isinstance(choices[0], dict) else None
     content = msg.get("content") if isinstance(msg, dict) else None
-    if not isinstance(content, str):
-        return None
-    return normalize_translated_title(content) or None
+    return content.strip() if isinstance(content, str) and content.strip() else None
+
+
+async def _translate_openai(
+    session: aiohttp.ClientSession,
+    text: str,
+    target_lang: str,
+    *,
+    endpoint: str,
+    model: str,
+    api_key: str,
+) -> str | None:
+    raw = await _translate_openai_raw(
+        session, text, target_lang,
+        endpoint=endpoint, model=model, api_key=api_key,
+        prompt=(
+            f"Translate this video game title into natural {target_lang} "
+            "for a Steam library. Output ONLY the translated title on one line:"
+        ),
+        max_tokens=64,
+    )
+    return normalize_translated_title(raw) or None if raw else None
 
 
 async def _fetch_missing_translations(
@@ -329,3 +350,89 @@ async def translate_library_titles(
             changed, target_lang, provider,
         )
     return changed
+
+
+async def _fetch_metadata_translations(
+    missing: list[str],
+    target_lang: str,
+    settings: tuple[str, str, str, str],
+    session: aiohttp.ClientSession | None = None,
+) -> dict[str, str]:
+    provider, endpoint, model, api_key = settings
+    sem = asyncio.Semaphore(_CONCURRENCY)
+    results: dict[str, str] = {}
+
+    async def _run_with(client: aiohttp.ClientSession) -> None:
+        async def _one(src: str) -> None:
+            async with sem:
+                try:
+                    if provider == "openai":
+                        out = await _translate_openai_raw(
+                            client, src, target_lang,
+                            endpoint=endpoint, model=model, api_key=api_key,
+                            prompt=(
+                                f"Translate this game metadata text into natural {target_lang}. "
+                                "Output ONLY the translation:"
+                            ),
+                            max_tokens=512,
+                        )
+                    else:
+                        out = await _translate_google_raw(client, src, target_lang)
+                    if out:
+                        results[src] = out
+                except Exception as exc:
+                    logger.debug("[TitleTranslator] metadata skip %r: %s", src[:40], exc)
+
+        await asyncio.gather(*(_one(text) for text in missing))
+
+    if session is not None:
+        await _run_with(session)
+        return results
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=_TIMEOUT_SECONDS)) as client:
+        await _run_with(client)
+    return results
+
+
+async def translate_text_fields(
+    texts: list[str],
+    config: Any,
+    *,
+    session: aiohttp.ClientSession | None = None,
+) -> dict[str, str]:
+    """Translate foreign metadata strings (synopses, circles, tags) with caching.
+
+    Returns a mapping ``{original_text: translated_text}``. Returns ``{}`` when
+    ``sync.title_language`` is ``"original"``.
+    """
+    target_lang = _target_language(config)
+    if target_lang == "original":
+        return {}
+
+    unique = list(dict.fromkeys(t.strip() for t in texts if isinstance(t, str) and has_foreign_script(t.strip())))
+    if not unique:
+        return {}
+
+    settings = _translation_settings(config)
+    provider = settings[0]
+    cache_file = _cache_path(config)
+    cache = await asyncio.to_thread(_load_cache, cache_file)
+
+    resolved: dict[str, str] = {}
+    missing: list[str] = []
+    for text in unique:
+        cached = cache.get(f"meta:{provider}:{target_lang}:{text}")
+        if cached:
+            resolved[text] = cached
+        else:
+            missing.append(text)
+
+    if missing:
+        fetched = await _fetch_metadata_translations(
+            missing, target_lang, settings, session=session,
+        )
+        if fetched:
+            for src, dst in fetched.items():
+                cache[f"meta:{provider}:{target_lang}:{src}"] = dst
+                resolved[src] = dst
+            await asyncio.to_thread(_save_cache, cache_file, cache)
+    return resolved

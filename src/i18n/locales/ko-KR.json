@@ -855,6 +855,7 @@
     "labels": {
       "store": "스토어:",
       "name": "게임명:",
+      "originalTitle": "원제:",
       "size": "용량:",
       "developer": "개발사:",
       "publisher": "배급사:",

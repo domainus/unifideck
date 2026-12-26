@@ -344,7 +344,10 @@ async function fetchBackendPlaytimes(): Promise<
           : null;
       if (resolved == null) continue;
       const appId = toUnsignedAppId(resolved);
-      const secs = Number(row.store_total_secs ?? row.total_seconds ?? 0) || 0;
+      const secs = Math.max(
+        Number(row.store_total_secs ?? 0) || 0,
+        Number(row.total_seconds ?? 0) || 0,
+      );
       const mins = secs > 0 ? Math.max(1, Math.round(secs / 60)) : 0;
       const parsedLast =
         typeof row.last_played === "string" && row.last_played
@@ -624,6 +627,16 @@ export function startOverviewEnrichment(): () => void {
     }, 3000);
   });
 
+  const unsubPlaytime = EventBusClient.subscribe(
+    Events.PLAYTIME_UPDATED,
+    () => {
+      clearTimeout(playtimeTimer);
+      playtimeTimer = setTimeout(() => {
+        void enrichPlaytime();
+      }, 1000);
+    },
+  );
+
   // The metacritic backfill finishes in the background AFTER the sync's
   // progress bar hits 100% (and after `onSync`'s short retry window), so
   // its long-tail scores would otherwise only appear on the next
@@ -653,6 +666,11 @@ export function startOverviewEnrichment(): () => void {
     }
     try {
       unsubStop?.();
+    } catch {
+      /* ignore */
+    }
+    try {
+      unsubPlaytime?.();
     } catch {
       /* ignore */
     }

@@ -73,6 +73,7 @@ export const Events = {
   GAME_UPDATE_AVAILABLE: "game_update_available",
   GAME_LAUNCHED: "game_launched",
   GAME_STOPPED: "game_stopped",
+  PLAYTIME_UPDATED: "playtime_updated",
   // Cloud-save sync (CloudSaveService)
   ACHIEVEMENTS_UPDATED: "achievements_updated",
   CLOUD_SYNC_DOWN_COMPLETE: "cloud_sync_down_complete",

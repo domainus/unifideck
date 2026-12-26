@@ -67,6 +67,7 @@ const WATCHED_EVENTS: EventName[] = [
   "game_update_available",
   "game_launched",
   "game_stopped",
+  "playtime_updated",
   "achievements_updated",
   "cloud_sync_down_complete",
   "cloud_sync_down_failed",
@@ -135,6 +136,7 @@ export const STALE_ON_RELOAD_EVENTS = new Set<string>([
   "cloud_sync_up_failed",
   "game_launched",
   "game_stopped",
+  "playtime_updated",
 ]);
 
 type Handler = (payload: Record<string, unknown>) => void;

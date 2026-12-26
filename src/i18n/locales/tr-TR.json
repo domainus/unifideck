@@ -855,6 +855,7 @@
     "labels": {
       "store": "Mağaza:",
       "name": "İsim:",
+      "originalTitle": "Orijinal Başlık:",
       "size": "Boyut:",
       "developer": "Geliştirici:",
       "publisher": "Yayıncı:",

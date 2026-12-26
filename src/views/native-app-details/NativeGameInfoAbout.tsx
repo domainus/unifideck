@@ -177,6 +177,11 @@ export const NativeGameInfoAbout: FC<Props> = ({
             </div>
           )}
           <div className={cx(c.Stats, c.SectionContainer)}>
+            {meta.original_title && meta.original_title !== game.title && (
+              <Association label={t("gameInfoPanel.labels.originalTitle")}>
+                {meta.original_title}
+              </Association>
+            )}
             {meta.developer && (
               <Association label={t("gameInfoPanel.labels.developer")}>
                 {meta.developer}

@@ -79,6 +79,11 @@ export const GameInfoInfoRow: FC<Props> = ({ appId, game, meta }) => {
           {game.title}
         </span>
       </span>
+      {meta.original_title && meta.original_title !== game.title && (
+        <Cell label={t("gameInfoPanel.labels.originalTitle")}>
+          {meta.original_title}
+        </Cell>
+      )}
       {size && <Cell label={t("gameInfoPanel.labels.size")}>{size}</Cell>}
       {meta.developer && (
         <Cell label={t("gameInfoPanel.labels.developer")}>

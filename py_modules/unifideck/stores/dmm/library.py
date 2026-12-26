@@ -78,7 +78,13 @@ def _build_doujin_game(
             "content_id": content_id,
             "maker": str(item.get("makerName") or ""),
             "genre": str(item.get("genre") or ""),
+            "description": str(item.get("comment") or item.get("description") or "").strip(),
+            "release_date": item.get("releaseDate") or item.get("registDate"),
             "sales_date": item.get("_purchased_at"),
+            "tags": [
+                str(t).strip() for t in (item.get("tags") or [])
+                if isinstance(t, str) and t.strip()
+            ],
             "cover_url": cover,
         },
     )
@@ -127,6 +133,8 @@ def _build_dlsoft_game(
             "product_id": product_id,
             "parent_product_id": parent_id,
             "maker": str(brand.get("name") or ""),
+            "genre": str(item.get("genre") or ""),
+            "description": str(item.get("description") or item.get("comment") or "").strip(),
             "release_date": item.get("deliveryBeginDate"),
             "sales_date": item.get("_order_date") or item.get("deliveryBeginDate"),
             "tags": _extract_dlsoft_tags(item),
@@ -176,6 +184,10 @@ def _build_dgp_game(
             "floor": "dgp",
             "product_id": product_id,
             "game_type": game_type,
+            "maker": str(item.get("maker_name") or item.get("brand_name") or "").strip(),
+            "genre": str(item.get("genre") or "").strip(),
+            "description": str(item.get("description") or "").strip(),
+            "release_date": item.get("release_date"),
             "cover_url": cover,
             "device_auth": bool(item.get("is_device_authentication")),
         },

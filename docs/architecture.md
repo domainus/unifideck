@@ -160,7 +160,7 @@ Infrastructure services that subscribe to the EventBus and own cross-cutting con
 | Service package                    | Responsibility                                |
 | ---------------------------------- | --------------------------------------------- |
 | `services/download/`               | Download queue, progress tracking, worker     |
-| `services/playtime/`               | Session recording, DB persistence             |
+| `services/playtime/`               | Session recording, DB persistence, `iroh_sync.py` cross-device playtime & recently-played sync |
 | `services/cloud_save/`             | Save sync — upload/download/conflict. `gog_native.py` maps GOG saves onto Linux-native builds (Unity, DOSBox); `iroh_client.py` / `iroh_strategy.py` / `iroh_save_paths.py` provide peer-to-peer save sync across all stores via `unifideck-iroh` |
 | `services/shortcut/`               | Steam VDF shortcut create/delete/update       |
 | `services/artwork/`                | SteamGridDB artwork fetching                  |
@@ -176,6 +176,7 @@ Infrastructure services that subscribe to the EventBus and own cross-cutting con
 | `services/updater/`                | Plugin self-update check and download         |
 | `services/bootstrap/`              | DI container, service constructor, teardown   |
 | `metadata_service.py`              | Metacritic + UnifiDB metadata aggregation     |
+| `metadata_store_native.py`         | Store-native metadata, VNDB fallback & Steam facet mapping for DLsite, JAST USA, and FANZA/DMM |
 | `account_service.py`               | Multi-account lifecycle                       |
 | `proton_service.py`                | Proton version resolution                     |
 | `post_sync_reconcile.py`           | Boot-time repair of interrupted post-sync data |

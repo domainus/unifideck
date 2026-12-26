@@ -96,8 +96,11 @@ def _metacritic(
     return None
 
 
-def _release_date_str(steam_meta: dict[str, Any]) -> str:
-    """Raw Steam release-date string (e.g. ``"12 Sep, 2023"``).
+def _release_date_str(
+    steam_meta: dict[str, Any],
+    meta_entry: dict[str, Any] | None = None,
+) -> str:
+    """Release-date string from Steam appdetails, falling back to composite metadata.
 
     Returned verbatim; the frontend converts to the unix timestamp
     Steam's overview expects, reusing the same ``new Date(...)`` path
@@ -106,9 +109,19 @@ def _release_date_str(steam_meta: dict[str, Any]) -> str:
     rd = steam_meta.get("release_date")
     if isinstance(rd, dict):
         date = rd.get("date")
-        if isinstance(date, str):
+        if isinstance(date, str) and date:
             return date
+    if isinstance(meta_entry, dict):
+        fallback = meta_entry.get("release_date")
+        if isinstance(fallback, str) and fallback:
+            return fallback
     return ""
+
+
+def _int_list(raw: Any) -> list[int]:
+    if not isinstance(raw, list):
+        return []
+    return [int(x) for x in raw if isinstance(x, int)]
 
 
 def _recommendations_total(steam_meta: dict[str, Any]) -> int | None:
@@ -171,20 +184,33 @@ def build_facet_record(
 
     review = reviews_data.get(str(steam_app_id)) if steam_app_id else None
     review = review if isinstance(review, dict) else {}
+    meta_dict = meta_entry if isinstance(meta_entry, dict) else {}
+    review_score = review.get("review_score")
+    if review_score is None:
+        review_score = meta_dict.get("review_score")
+    review_pct = review.get("review_percentage")
+    if review_pct is None:
+        review_pct = meta_dict.get("review_percentage")
+    store_category = _extract_ids(steam_meta.get("categories")) or _int_list(
+        meta_dict.get("store_categories"),
+    )
+    store_tag = _extract_ids(steam_meta.get("genres")) or _int_list(
+        meta_dict.get("store_tags"),
+    )
 
     return {
         "steam_app_id": steam_app_id,
         # Sort dimensions
         "metacritic": _metacritic(steam_meta, meta_entry),
-        "release_date": _release_date_str(steam_meta),
+        "release_date": _release_date_str(steam_meta, meta_entry),
         "recommendations_total": _recommendations_total(steam_meta),
-        "review_score": review.get("review_score"),
-        "review_percentage": review.get("review_percentage"),
+        "review_score": review_score,
+        "review_percentage": review_pct,
         "date_added_unix": _read_int(added_data, shortcut_app_id),
         # Filter dimensions
         **_compat_fields(compat),
-        "store_category": _extract_ids(steam_meta.get("categories")),
-        "store_tag": _extract_ids(steam_meta.get("genres")),
+        "store_category": store_category,
+        "store_tag": store_tag,
         # Shortcut-keyed compat — no title matching
         "protondb_tier": compat.get("protondb_tier"),
     }

@@ -855,6 +855,7 @@
     "labels": {
       "store": "Магазин:",
       "name": "Назва:",
+      "originalTitle": "Оригінальна назва:",
       "size": "Розмір:",
       "developer": "Розробник:",
       "publisher": "Видавець:",

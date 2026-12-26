@@ -137,7 +137,7 @@ _SERVICE_DEFS: tuple[tuple[Any, ...], ...] = (
         "playtime", "unifideck.services.playtime",
         "PlaytimeService",
         lambda b, r, c, cfg, p, pl: (b, p.playtime_db),
-        lambda b, r, c, cfg, p, pl: {},
+        lambda b, r, c, cfg, p, pl: {"config": cfg},
     ),
     # ── Bus-pipeline-aware services ──────────────────────────
     # These three were historically instantiated in

@@ -96,6 +96,47 @@ def _fill_artwork_from_entry(
                 out[key] = resolved
 
 
+def _extract_jast_tags(variant: dict[str, Any], game_obj: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for source in (variant.get("tags"), variant.get("genres"), game_obj.get("tags"), game_obj.get("genres")):
+        if not isinstance(source, list):
+            continue
+        for item in source:
+            label = (
+                item.get("name") or item.get("label") or item.get("code")
+                if isinstance(item, dict)
+                else item
+            )
+            if isinstance(label, str) and label.strip() and label.strip() not in out:
+                out.append(label.strip())
+    return out
+
+
+def _pick_jast_slug(variant: dict[str, Any]) -> str:
+    slugs = variant.get("productUrlSlugs")
+    if isinstance(slugs, dict):
+        for loc in ("en_US", "en", "ja"):
+            val = slugs.get(loc)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+        for val in slugs.values():
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    return ""
+
+
+def _pick_jast_text(obj: dict[str, Any], *keys: str) -> str:
+    for key in keys:
+        val = obj.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+        if isinstance(val, dict):
+            name = val.get("name") or val.get("en_US")
+            if isinstance(name, str) and name.strip():
+                return name.strip()
+    return ""
+
+
 def _extract_artwork(variant: dict[str, Any]) -> dict[str, str]:
     """Extract portrait cover, hero background, and main image URLs."""
     cdn_base = str(variant.get("imageCdnUrl") or "")
@@ -222,7 +263,26 @@ class JastUsaLibraryReader:
             hero_url=artwork.get("banner_url") or artwork.get("grid_wide_url"),
             metadata={
                 "product_code": product_code,
+                "slug": _pick_jast_slug(variant),
                 "translation_id": translation_id,
+                "description": (
+                    _pick_jast_text(variant, "shortDescription", "description", "summary")
+                    or _pick_jast_text(game_obj, "shortDescription", "description", "summary")
+                ),
+                "developer": (
+                    _pick_jast_text(variant, "developer", "maker", "studio")
+                    or _pick_jast_text(game_obj, "developer", "maker", "studio")
+                ),
+                "publisher": (
+                    _pick_jast_text(variant, "publisher")
+                    or _pick_jast_text(game_obj, "publisher")
+                    or "JAST USA"
+                ),
+                "release_date": (
+                    _pick_jast_text(variant, "releaseDate", "release_date", "originalReleaseDate")
+                    or _pick_jast_text(game_obj, "releaseDate", "release_date")
+                ),
+                "tags": _extract_jast_tags(variant, game_obj),
                 **artwork,
             },
         )

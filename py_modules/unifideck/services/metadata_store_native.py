@@ -1,0 +1,404 @@
+"""services/metadata_store_native.py — Store-native metadata & VNDB enrichment.
+
+Enriches non-Steam extra-store games (DLsite, JAST USA, FANZA / DMM) from
+the metadata already captured during library sync, topped up with an optional
+strict-matched VNDB Kana API fallback and optional foreign-text translation
+(reusing ``core/title_translator.py``).
+
+Produces both Game Info display fields (``description``, ``developer``,
+``publisher``, ``release_date``, ``genres``, ``original_title``) and Steam
+Library Facet fields (``store_tags``, ``store_categories``, ``review_score``,
+``review_percentage``) so Steam's native Sort & Filters work even for titles
+with no Steam Store counterpart.
+"""
+from __future__ import annotations
+
+import html
+import logging
+import re
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+
+import aiohttp
+
+from unifideck.core.title_translator import (
+    strip_promo_tags,
+    translate_text_fields,
+)
+
+if TYPE_CHECKING:
+    from unifideck.core.types import Game
+
+logger = logging.getLogger(__name__)
+
+EXTRA_METADATA_STORES = frozenset({"dlsite", "jastusa", "dmm"})
+STORE_NATIVE_SCHEMA_KEY = "_store_native_v"
+STORE_NATIVE_SCHEMA = 1
+
+_VNDB_URL = "https://api.vndb.org/kana/vn"
+_UA = "OpenAI File Downloader, XaiImageApiFetch/1.0"
+_VNDB_TIMEOUT_S = 5.0
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_BBCODE_SPOILER_RE = re.compile(r"\[spoiler\].*?\[/spoiler\]", re.IGNORECASE | re.DOTALL)
+_BBCODE_URL_RE = re.compile(r"\[url=[^\]]+\](.*?)\[/url\]", re.IGNORECASE | re.DOTALL)
+_BBCODE_TAG_RE = re.compile(r"\[/?[a-z]+(?:=[^\]]*)?\]", re.IGNORECASE)
+_WS_RE = re.compile(r"[ \t]+")
+_MULTI_NL_RE = re.compile(r"\n{3,}")
+_NON_ALNUM_RE = re.compile(r"[\W_]+", re.UNICODE)
+
+# DLsite work_type code → human-readable genre label.
+_DLSITE_WORK_TYPE_LABELS: dict[str, str] = {
+    "ACN": "Action",
+    "ADV": "Adventure",
+    "DNV": "Visual Novel",
+    "ETC": "Indie",
+    "PZL": "Puzzle",
+    "QIZ": "Casual",
+    "RPG": "RPG",
+    "SLN": "Simulation",
+    "STG": "Shooter",
+    "TBL": "Strategy",
+    "TYP": "Casual",
+}
+
+# Genre / keyword → Steam native genre ID (Steam appdetails ``genres[].id``).
+# Steam IDs: 1=Action, 2=Strategy, 3=RPG, 4=Casual, 23=Indie, 25=Adventure, 28=Simulation.
+_GENRE_TO_STEAM_TAG: tuple[tuple[tuple[str, ...], tuple[int, ...]], ...] = (
+    (("rpg", "role-playing", "role playing", "ロールプレイング"), (3,)),
+    (("visual novel", "digital novel", "adv", "adventure", "ノベル", "アドベンチャー", "ビジュアルノベル"), (25,)),
+    (("simulation", "sim", "sln", "シミュレーション", "育成", "経営"), (28,)),
+    (("action", "acn", "shooter", "stg", "shooting", "アクション", "シューティング"), (1,)),
+    (("strategy", "tactical", "tbl", "table", "ストラテジー", "戦略", "テーブル"), (2,)),
+    (("puzzle", "pzl", "quiz", "qiz", "casual", "パズル", "クイズ", "カジュアル"), (4,)),
+    (("indie", "doujin", "同人"), (23,)),
+)
+
+_MONTHS = (
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+)
+
+
+_NATIVE_META_KEYS = (
+    "maker", "developer", "publisher", "description",
+    "release_date", "work_type", "genre", "tags", "product_code",
+)
+
+
+def needs_store_native_topup(game: Game, cached: Any) -> bool:
+    """True when an extra-store cache entry predates store-native enrichment."""
+    if game.store not in EXTRA_METADATA_STORES:
+        return False
+    meta = game.metadata if isinstance(game.metadata, dict) else {}
+    if not any(meta.get(k) for k in _NATIVE_META_KEYS):
+        return False
+    if not isinstance(cached, dict) or not cached:
+        return True
+    return cached.get(STORE_NATIVE_SCHEMA_KEY) != STORE_NATIVE_SCHEMA
+
+
+def merge_metadata_layers(*layers: dict[str, Any]) -> dict[str, Any]:
+    """Merge metadata dicts in ascending priority without clobbering with empty values."""
+    merged: dict[str, Any] = {}
+    for layer in layers:
+        for key, value in layer.items():
+            if value is None:
+                continue
+            if isinstance(value, (str, list, dict)) and not value:
+                continue
+            merged[key] = value
+    return merged
+
+
+def normalize_release_date(raw: Any) -> str:
+    """Normalize ISO, slash, or Japanese dates to Steam's ``DD Mon, YYYY`` form."""
+    if not isinstance(raw, str):
+        return ""
+    text = raw.strip()
+    if not text:
+        return ""
+    for pattern in (
+        r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})",
+        r"(\d{4})年(\d{1,2})月(\d{1,2})日",
+    ):
+        match = re.search(pattern, text)
+        if match:
+            year, month, day = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+            if 1970 <= year <= 2100 and 1 <= month <= 12 and 1 <= day <= 31:
+                return f"{day} {_MONTHS[month - 1]}, {year}"
+    ym = re.match(r"^(\d{4})[-/](\d{1,2})$", text)
+    if ym:
+        year, month = int(ym.group(1)), int(ym.group(2))
+        if 1970 <= year <= 2100 and 1 <= month <= 12:
+            return f"1 {_MONTHS[month - 1]}, {year}"
+    if re.match(r"^\d{4}$", text):
+        return f"1 Jan, {text}"
+    try:
+        parsed = datetime.strptime(text, "%d %b, %Y").replace(tzinfo=UTC)
+        return f"{parsed.day} {_MONTHS[parsed.month - 1]}, {parsed.year}"
+    except ValueError:
+        return text
+
+
+def clean_description(raw: Any) -> str:
+    """Strip HTML and VNDB BBCode from a description into clean plain text."""
+    if not isinstance(raw, str) or not raw.strip():
+        return ""
+    text = html.unescape(raw)
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"</p\s*>", "\n\n", text, flags=re.IGNORECASE)
+    text = _HTML_TAG_RE.sub("", text)
+    text = _BBCODE_SPOILER_RE.sub("", text)
+    text = _BBCODE_URL_RE.sub(r"\1", text)
+    text = _BBCODE_TAG_RE.sub("", text)
+    lines = [_WS_RE.sub(" ", line).strip() for line in text.replace("\r\n", "\n").split("\n")]
+    return _MULTI_NL_RE.sub("\n\n", "\n".join(lines)).strip()
+
+
+def _matched_steam_tag_ids(haystack: str) -> list[int]:
+    tag_ids: list[int] = []
+    for keywords, steam_ids in _GENRE_TO_STEAM_TAG:
+        if any(kw in haystack for kw in keywords):
+            tag_ids.extend(sid for sid in steam_ids if sid not in tag_ids)
+    return tag_ids
+
+
+def map_genres_to_steam_ids(
+    genres: list[str],
+    store: str,
+    work_type: str = "",
+) -> tuple[list[int], list[int]]:
+    """Map store genres/work types to Steam ``(store_tags, store_categories)`` IDs."""
+    tokens = [g.lower() for g in genres if isinstance(g, str)]
+    if work_type:
+        tokens.append(work_type.lower())
+    haystack = " | ".join(tokens)
+
+    tag_ids = _matched_steam_tag_ids(haystack)
+    if store in ("dlsite", "dmm") and 23 not in tag_ids:
+        tag_ids.append(23)  # Indie / Doujin
+    if store == "jastusa" and not tag_ids:
+        tag_ids.extend([25, 23])  # Visual Novel → Adventure + Indie
+
+    categories = [2]  # Single-player
+    if any(kw in haystack for kw in ("multiplayer", "multi-player", "co-op", "オンライン対戦")):
+        categories.append(1)
+    return tag_ids, categories
+
+
+def vndb_rating_to_steam_review(
+    rating: Any, votecount: Any,
+) -> tuple[int | None, int | None]:
+    """Convert VNDB 0–100 rating into ``(steam_review_score, review_percentage)``."""
+    try:
+        pct = round(float(rating))
+        votes = int(votecount or 0)
+    except (TypeError, ValueError):
+        return None, None
+    if votes < 5 or pct <= 0 or pct > 100:
+        return None, None
+    if pct >= 95:
+        score = 9
+    elif pct >= 80:
+        score = 8
+    elif pct >= 70:
+        score = 7
+    elif pct >= 40:
+        score = 5
+    else:
+        score = 4
+    return score, pct
+
+
+def _norm_title_key(text: str) -> str:
+    return _NON_ALNUM_RE.sub("", strip_promo_tags(text).lower())
+
+
+def _vndb_matches_game(entry: dict[str, Any], candidates: set[str]) -> bool:
+    for field in ("alttitle", "title"):
+        val = entry.get(field)
+        if isinstance(val, str) and _norm_title_key(val) in candidates:
+            return True
+    return False
+
+
+async def fetch_vndb_fallback(
+    game: Game,
+    session: aiohttp.ClientSession | None = None,
+) -> dict[str, Any]:
+    """Query VNDB Kana API for an exact title match (strict validation)."""
+    query = strip_promo_tags(game.original_title or game.title)
+    if not query:
+        return {}
+    candidates = {
+        _norm_title_key(t)
+        for t in (game.original_title or "", game.title)
+        if t and _norm_title_key(t)
+    }
+    if not candidates:
+        return {}
+    payload = {
+        "filters": ["search", "=", query],
+        "fields": "id,title,alttitle,released,description,rating,votecount,developers.name,tags.name,tags.rating,tags.spoiler",
+        "results": 3,
+    }
+    headers = {"User-Agent": _UA, "Content-Type": "application/json"}
+    try:
+        data = await _post_vndb(payload, headers, session)
+    except Exception as exc:
+        logger.debug("[StoreNativeMeta] VNDB lookup skipped for %s: %s", game.title, exc)
+        return {}
+    results = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(results, list):
+        return {}
+    for item in results:
+        if isinstance(item, dict) and _vndb_matches_game(item, candidates):
+            return _parse_vndb_item(item)
+    return {}
+
+
+async def _post_vndb(
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    session: aiohttp.ClientSession | None,
+) -> Any:
+    timeout = aiohttp.ClientTimeout(total=_VNDB_TIMEOUT_S)
+    if session is not None:
+        async with session.post(_VNDB_URL, json=payload, headers=headers, timeout=timeout) as resp:
+            return await resp.json(content_type=None) if resp.status == 200 else {}
+    async with aiohttp.ClientSession(timeout=timeout) as client:
+        async with client.post(_VNDB_URL, json=payload, headers=headers) as resp:
+            return await resp.json(content_type=None) if resp.status == 200 else {}
+
+
+def _parse_vndb_item(item: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    desc = clean_description(item.get("description"))
+    if desc:
+        out["description"] = desc
+    rel = normalize_release_date(item.get("released"))
+    if rel:
+        out["release_date"] = rel
+    raw_devs = item.get("developers")
+    if isinstance(raw_devs, list):
+        devs = [str(d.get("name")).strip() for d in raw_devs if isinstance(d, dict) and d.get("name")]
+        if devs:
+            out["developer"] = ", ".join(devs)
+    raw_tags = item.get("tags")
+    if isinstance(raw_tags, list):
+        good_tags = [
+            (float(t.get("rating") or 0.0), str(t.get("name")).strip())
+            for t in raw_tags
+            if isinstance(t, dict) and t.get("name") and int(t.get("spoiler") or 0) == 0
+        ]
+        good_tags.sort(key=lambda pair: pair[0], reverse=True)
+        genres = [name for _, name in good_tags[:6]]
+        if genres:
+            out["genres"] = genres
+    score, pct = vndb_rating_to_steam_review(item.get("rating"), item.get("votecount"))
+    if score is not None and pct is not None:
+        out["review_score"] = score
+        out["review_percentage"] = pct
+    return out
+
+
+def _resolve_native_publisher(store: str, meta: dict[str, Any], developer: str) -> str:
+    publisher = str(meta.get("publisher") or "").strip()
+    if publisher:
+        return publisher
+    if store == "jastusa":
+        return "JAST USA"
+    if developer and store in ("dlsite", "dmm"):
+        return developer
+    return ""
+
+
+def _extract_native_fields(game: Game) -> tuple[dict[str, Any], str]:
+    meta = game.metadata if isinstance(game.metadata, dict) else {}
+    developer = str(meta.get("developer") or meta.get("maker") or "").strip()
+    publisher = _resolve_native_publisher(game.store, meta, developer)
+    work_type = str(meta.get("work_type") or "").strip().upper()
+    candidates: dict[str, Any] = {
+        "developer": developer,
+        "publisher": publisher,
+        "release_date": normalize_release_date(meta.get("release_date")),
+        "description": clean_description(meta.get("description")),
+        "genres": _collect_native_genres(meta, work_type),
+    }
+    if game.original_title and game.original_title != game.title:
+        candidates["original_title"] = game.original_title
+    return {k: v for k, v in candidates.items() if v}, work_type
+
+
+def _collect_native_genres(meta: dict[str, Any], work_type: str) -> list[str]:
+    genres: list[str] = []
+    if work_type and work_type in _DLSITE_WORK_TYPE_LABELS:
+        genres.append(_DLSITE_WORK_TYPE_LABELS[work_type])
+    raw_genre = meta.get("genre")
+    if isinstance(raw_genre, str) and raw_genre.strip() and raw_genre.strip() not in genres:
+        genres.append(raw_genre.strip())
+    raw_tags = meta.get("tags")
+    if isinstance(raw_tags, list):
+        for tag in raw_tags:
+            if isinstance(tag, str) and tag.strip() and tag.strip() not in genres:
+                genres.append(tag.strip())
+    return genres[:8]
+
+
+async def _translate_native_payload(
+    payload: dict[str, Any],
+    config: Any,
+    session: aiohttp.ClientSession | None,
+) -> None:
+    texts: list[str] = []
+    for key in ("description", "developer", "publisher"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip():
+            texts.append(val)
+    raw_genres = payload.get("genres")
+    if isinstance(raw_genres, list):
+        texts.extend(g for g in raw_genres if isinstance(g, str) and g.strip())
+    if not texts:
+        return
+    translated = await translate_text_fields(texts, config, session=session)
+    if not translated:
+        return
+    for key in ("description", "developer", "publisher"):
+        val = payload.get(key)
+        if isinstance(val, str) and val in translated:
+            payload[key] = translated[val]
+    if isinstance(raw_genres, list):
+        payload["genres"] = list(dict.fromkeys(
+            translated.get(g, g) for g in raw_genres if isinstance(g, str) and g.strip()
+        ))
+
+
+async def fetch_store_native(
+    game: Game,
+    *,
+    config: Any = None,
+    session: aiohttp.ClientSession | None = None,
+) -> dict[str, Any]:
+    """Build enriched Steam metadata for extra-store games (DLsite, JAST, DMM)."""
+    if game.store not in EXTRA_METADATA_STORES:
+        return {}
+    native, work_type = _extract_native_fields(game)
+    needs_vndb = not native.get("description") or not native.get("release_date") or not native.get("developer")
+    if needs_vndb:
+        vndb = await fetch_vndb_fallback(game, session=session)
+        # Prefer store-native fields when already present; fill gaps from VNDB.
+        native = merge_metadata_layers(vndb, native)
+    await _translate_native_payload(native, config, session)
+
+    raw_genres = native.get("genres")
+    genres: list[str] = (
+        [g for g in raw_genres if isinstance(g, str)]
+        if isinstance(raw_genres, list)
+        else []
+    )
+    store_tags, store_categories = map_genres_to_steam_ids(genres, game.store, work_type)
+    native["store_tags"] = store_tags
+    native["store_categories"] = store_categories
+    native[STORE_NATIVE_SCHEMA_KEY] = STORE_NATIVE_SCHEMA
+    return native
