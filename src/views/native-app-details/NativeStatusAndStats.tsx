@@ -49,11 +49,14 @@ interface Props {
 const Stat: FC<{
   label: string;
   value: string;
-  statKind?: "space" | "last" | "play" | "cloud";
+  statKind?: "size" | "space" | "last" | "play" | "cloud";
 }> = ({ label, value, statKind }) => {
   const c = getNativeClasses().playBar;
   return (
-    <div className={cx(c.GameStat, c.LastPlayed)} data-se-stat={statKind}>
+    <div
+      className={cx(c.GameStat, c.LastPlayed)}
+      data-unifideck-stat={statKind}
+    >
       <div className={cx(c.GameStatRight, c.LastPlayedRight)}>
         <div className={cx(c.PlayBarLabel, c.LastPlayedLabel)}>{label}</div>
         <div className={cx(c.PlayBarDetailLabel, c.LastPlayedInfo)}>
@@ -168,7 +171,7 @@ const StatusAndStats: FC<Props> = ({ appId, overview }) => {
         <div className={c.GameStatsSection}>
           {!isBrowser && (
             <Stat
-              statKind="space"
+              statKind={installed ? "size" : "space"}
               label={
                 installed
                   ? t("playMeta.installedSize")

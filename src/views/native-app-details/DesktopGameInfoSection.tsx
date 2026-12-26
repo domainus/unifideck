@@ -14,9 +14,7 @@ import { useGameInfo } from "../../hooks/useGameInfo";
 import { useGameMetadata } from "../../hooks/useGameMetadata";
 import { useDlcLink } from "../../hooks/useDlcLink";
 import {
-  cx,
   getAppDetailsSection,
-  getNativeClasses,
   steamText,
 } from "../../lib/steam-bridge/native-app-details";
 import { StoreIcon } from "../../components/shared/StoreIcon";
@@ -40,94 +38,104 @@ const DESKTOP_INFO_CSS = `
 .unifideck-desktop-info {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 16px 20px;
-  border-radius: var(--se-radius-md, 6px);
-  background: var(--se-surface-1, rgba(255, 255, 255, 0.04));
-  box-shadow: inset 0 0 0 1px var(--se-white-08, rgba(255, 255, 255, 0.07));
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 13px;
+  gap: var(--se-space-3, 14px);
+  padding: var(--se-space-4, 16px) var(--se-space-5, 20px);
+  border-radius: var(--se-radius-lg, 6px);
+  background: var(--se-glass-bar, var(--se-surface, rgba(255, 255, 255, 0.04)));
+  -webkit-backdrop-filter: var(--se-blur-bar, none);
+  backdrop-filter: var(--se-blur-bar, none);
+  box-shadow: var(--se-edge, inset 0 0 0 1px var(--se-hairline, rgba(255, 255, 255, 0.07)));
+  font-family: var(--se-font, inherit);
+  color: var(--se-text, rgba(255, 255, 255, 0.88));
+  font-size: var(--se-fs-md, 13px);
   line-height: 1.5;
 }
 .unifideck-desktop-info-header {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--se-space-2, 10px);
 }
 .unifideck-desktop-info-store {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: var(--se-radius-sm, 4px);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--se-surface-2, rgba(255, 255, 255, 0.08));
+  box-shadow: inset 0 0 0 1px var(--se-hairline, rgba(255, 255, 255, 0.08));
   font-weight: 600;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.92);
+  font-size: var(--se-fs-sm, 12px);
+  color: var(--se-text-strong, rgba(255, 255, 255, 0.92));
 }
 .unifideck-desktop-info-desc {
   margin: 0;
-  color: rgba(255, 255, 255, 0.82);
+  font-size: var(--se-fs-lg, 14px);
+  line-height: 1.55;
+  color: var(--se-text, rgba(255, 255, 255, 0.84));
   white-space: pre-line;
 }
 .unifideck-desktop-info-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 8px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--se-space-3, 12px) var(--se-space-6, 28px);
+  min-width: 0;
 }
 .unifideck-desktop-info-fact {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--se-space-1, 3px);
   min-width: 0;
 }
 .unifideck-desktop-info-label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font: var(--se-label-font, 600 11px/1.2 inherit);
+  letter-spacing: var(--se-label-spacing, 0.05em);
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.52);
+  color: var(--se-label-color, var(--se-text-faint, rgba(255, 255, 255, 0.52)));
 }
 .unifideck-desktop-info-value {
-  color: rgba(255, 255, 255, 0.9);
+  font: 600 var(--se-fs-md, 13px)/1.35 var(--se-font, inherit);
+  color: var(--se-text-strong, rgba(255, 255, 255, 0.9));
   word-break: break-word;
 }
 .unifideck-desktop-info-genres {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--se-space-2, 6px);
 }
 .unifideck-desktop-info-tag {
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: var(--se-radius-sm, 4px);
-  background: rgba(255, 255, 255, 0.07);
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 12px;
+  background: var(--se-surface-2, rgba(255, 255, 255, 0.07));
+  box-shadow: inset 0 0 0 1px var(--se-hairline, rgba(255, 255, 255, 0.06));
+  color: var(--se-text-muted, rgba(255, 255, 255, 0.82));
+  font-size: var(--se-fs-sm, 12px);
+  font-weight: 500;
 }
 .unifideck-desktop-info-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 4px;
+  gap: var(--se-space-2, 8px);
+  padding-top: var(--se-space-1, 4px);
 }
 .unifideck-desktop-info-link {
   display: inline-flex;
   align-items: center;
-  padding: 6px 12px;
+  height: var(--se-btn-h, 30px);
+  padding: var(--se-btn-pad, 0 12px);
   border: 0;
-  border-radius: var(--se-radius-sm, 4px);
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 12px;
-  font-weight: 500;
+  border-radius: var(--se-radius-control, var(--se-radius-sm, 6px));
+  background: var(--se-btn-bg, var(--se-surface-2, rgba(255, 255, 255, 0.08)));
+  box-shadow: var(--se-btn-edge, inset 0 0 0 1px var(--se-hairline, rgba(255, 255, 255, 0.08)));
+  color: var(--se-btn-color, var(--se-text, rgba(255, 255, 255, 0.88)));
+  font: var(--se-btn-font, 600 12px/1 inherit);
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background var(--se-dur, 140ms) var(--se-ease, ease), color var(--se-dur, 140ms) var(--se-ease, ease);
 }
 .unifideck-desktop-info-link:hover,
 .unifideck-desktop-info-link:focus-visible {
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
+  background: var(--se-btn-bg-hover, var(--se-hover, rgba(255, 255, 255, 0.16)));
+  color: var(--se-text-strong, #ffffff);
   outline: none;
 }
 `;
@@ -261,7 +269,6 @@ export const DesktopGameInfoSection: FC<Props> = ({ appId, fallback }) => {
   if (!game) return <>{fallback()}</>;
 
   const Section = getAppDetailsSection();
-  const { section } = getNativeClasses();
   const sectionLabel = steamText(
     "#AppDetails_Tab_GameInfo",
     t("gameInfoPanel.buttons.details"),
@@ -297,7 +304,7 @@ export const DesktopGameInfoSection: FC<Props> = ({ appId, fallback }) => {
 
   return (
     <Section label={sectionLabel} availableOffline>
-      <div className={cx(section.Highlight)}>{inner}</div>
+      {inner}
     </Section>
   );
 };
