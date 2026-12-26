@@ -419,7 +419,9 @@
       "xboxPcDlcUnavailable": "Brak DLC na PC",
       "xboxPcDlcRemoveFailed": "Nie usunięto",
       "xboxPcDlcNothingPending": "Nic do pobrania",
-      "xboxPcDlcUnknown": "DLC nieznane"
+      "xboxPcDlcUnknown": "DLC nieznane",
+      "dmmRegion": "Blokada regionalna",
+      "dmmDeviceCheck": "Zweryfikuj sprzęt"
     },
     "downloadQueued": "W kolejce",
     "edgeInstallFailed": "Błąd instalacji",
@@ -458,7 +460,8 @@
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Biblioteka Xbox",
       "xboxPc": "Xbox PC",
-      "dlsite": "DLsite"
+      "dlsite": "DLsite",
+      "dmm": "FANZA / DMM"
     },
     "installReady": "Gotowa do gry",
     "itchKeyRejectedMessage": "Zaloguj się znów",
@@ -654,6 +657,11 @@
       "serialSaved": "Klucz zapisany",
       "serialReminder": "Klucz: {{serial}}",
       "sessionExpired": "Zaloguj się ponownie"
+    },
+    "dmm": {
+      "sessionExpired": "Zaloguj się ponownie",
+      "deviceCheckRequired": "Zweryfikuj DMM",
+      "regionBlocked": "Blokada regionalna"
     }
   },
   "uninstallModal": {
@@ -751,7 +759,9 @@
       "xboxPcDlcUnavailable": "To DLC nie ma pakietu na PC dla tej gry.",
       "xboxPcDlcRemoveFailed": "Nie udało się usunąć plików DLC. Zamknij grę i spróbuj ponownie.",
       "xboxPcDlcNothingPending": "Brak DLC oczekujących na pobranie dla tej gry.",
-      "xboxPcDlcUnknown": "Nie udało się odczytać DLC gry. Sprawdź połączenie i otwórz stronę gry ponownie."
+      "xboxPcDlcUnknown": "Nie udało się odczytać DLC gry. Sprawdź połączenie i otwórz stronę gry ponownie.",
+      "dmmRegion": "Pobieranie nie powiodło się. FANZA / DMM ograniczył dostęp z Twojego regionu.",
+      "dmmDeviceCheck": "DMM Game Player wymaga weryfikacji urządzenia przed instalacją lub uruchomieniem tej gry."
     },
     "unknown": "Nieznany błąd",
     "steamAppsUnavailable": "API SteamClient.Apps niedostępne"
@@ -816,7 +826,8 @@
     "itch": "itch.io",
     "ea": "EA",
     "dlsite": "DLsite",
-    "jastusa": "JAST USA"
+    "jastusa": "JAST USA",
+    "dmm": "FANZA / DMM"
   },
   "gameInfoPanel": {
     "loading": "Ładowanie informacji o grze...",

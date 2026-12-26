@@ -18,6 +18,7 @@ import {
 import { FaGamepad, FaSteam, FaXbox } from "react-icons/fa";
 import { GameVaultIcon } from "./GameVaultIcon";
 import { DlsiteIcon } from "./DlsiteIcon";
+import { DmmIcon } from "./DmmIcon";
 import { JastUsaIcon } from "./JastUsaIcon";
 import type { StoreId } from "../../types/api";
 
@@ -42,6 +43,7 @@ const STORE_ICONS: Record<StoreId, StoreGlyph> = {
   ea: SiEa,
   dlsite: DlsiteIcon,
   jastusa: JastUsaIcon,
+  dmm: DmmIcon,
 };
 
 /**

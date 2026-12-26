@@ -496,6 +496,14 @@ def jastusa_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+def dmm_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
+    """FANZA / DMM cover art for games with no SteamGridDB/Steam match."""
+    cover = extras.get("cover_url")
+    if not isinstance(cover, str) or not cover:
+        return {}
+    return {"grid": cover, "grid_l": cover, "hero": cover, "icon": cover}
+
+
 def fetch_store_fallback_urls(store: str, extras: dict[str, Any] | None) -> dict[str, str]:
     """Last-resort ``{kind: url}`` from the store, used after SGDB and the Steam CDN.
 
@@ -510,6 +518,8 @@ def fetch_store_fallback_urls(store: str, extras: dict[str, Any] | None) -> dict
         return dlsite_fallback_urls(extras or {})
     if store == "jastusa":
         return jastusa_fallback_urls(extras or {})
+    if store == "dmm":
+        return dmm_fallback_urls(extras or {})
     return {}
 
 

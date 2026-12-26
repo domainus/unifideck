@@ -141,7 +141,7 @@ class DownloadRPCMixin:
         """Import an owned library title without contacting the store."""
         from unifideck.stores.shared.archive_validation import local_zip_size
 
-        if store not in {"dlsite", "jastusa"} or not isinstance(archive, str):
+        if store not in {"dlsite", "jastusa", "dmm"} or not isinstance(archive, str):
             raise RpcError("invalid_archive")
         games = self.sync_service.get_games_by_store(store)
         game = next((g for g in games if g.store_game_id == game_id), None)
@@ -305,7 +305,7 @@ class DownloadRPCMixin:
     async def verify_installation(self, app_id: int) -> dict[str, str]:
         """Reconcile archive install markers, games.map and the cached library."""
         info = self.sync_service.get_game_info(app_id)
-        if not info or info.get("store") not in {"dlsite", "jastusa"}:
+        if not info or info.get("store") not in {"dlsite", "jastusa", "dmm"}:
             raise RpcError("game_not_found")
         store, game_id = self._validate_pair(info["store"], info["store_game_id"])
         queue = self._require_download().get_queue()

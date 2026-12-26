@@ -94,6 +94,8 @@ describe("friendlyDownloadError — CLI tails", () => {
 describe("friendlyDownloadError — bare backend codes", () => {
   it.each([
     ["DLsite restricted access to RJ259845 from this region.", "errors.download.dlsiteRegion"],
+    ["DMM/FANZA restricted access from your region.", "errors.download.dmmRegion"],
+    ["dmm_device_check required (result_code: 307)", "errors.download.dmmDeviceCheck"],
     ["gogdl_not_found", "errors.download.toolMissing"],
     ["legendary_not_found", "errors.download.toolMissing"],
     ["nile_not_found", "errors.download.toolMissing"],
@@ -175,6 +177,8 @@ describe("every key this maps to is translated everywhere", () => {
     "errors.download.network",
     "errors.download.authExpired",
     "errors.download.generic",
+    "errors.download.dmmRegion",
+    "errors.download.dmmDeviceCheck",
     // Xbox PC (`download-errors-xbox.test.ts` pins which code maps where).
     "errors.download.xboxPcDisabled",
     "errors.download.xboxPcRuntimeMissing",

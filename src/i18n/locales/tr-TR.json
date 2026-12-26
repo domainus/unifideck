@@ -419,7 +419,9 @@
       "xboxPcDlcUnavailable": "PC DLC'si yok",
       "xboxPcDlcRemoveFailed": "Kaldırılamadı",
       "xboxPcDlcNothingPending": "İndirilecek yok",
-      "xboxPcDlcUnknown": "DLC okunamadı"
+      "xboxPcDlcUnknown": "DLC okunamadı",
+      "dmmRegion": "DLsite bölge engeli",
+      "dmmDeviceCheck": "Cihazı doğrula"
     },
     "downloadQueued": "Sıraya eklendi",
     "edgeInstallFailed": "Yüklenemedi",
@@ -458,7 +460,8 @@
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox Kütüphanesi",
       "xboxPc": "Xbox PC",
-      "dlsite": "DLsite"
+      "dlsite": "DLsite",
+      "dmm": "FANZA / DMM"
     },
     "installReady": "Oynamaya hazır",
     "itchKeyRejectedMessage": "Tekrar giriş yap",
@@ -654,6 +657,11 @@
       "serialSaved": "Anahtar kaydedildi",
       "serialReminder": "Anahtar: {{serial}}",
       "sessionExpired": "Tekrar giriş yapın"
+    },
+    "dmm": {
+      "sessionExpired": "Tekrar giriş yapın",
+      "deviceCheckRequired": "DMM cihaz onayı",
+      "regionBlocked": "DLsite bölge engeli"
     }
   },
   "uninstallModal": {
@@ -751,7 +759,9 @@
       "xboxPcDlcUnavailable": "Bu DLC'nin bu oyun için PC paketi yok.",
       "xboxPcDlcRemoveFailed": "DLC dosyaları kaldırılamadı. Oyunu kapatıp yeniden dene.",
       "xboxPcDlcNothingPending": "Bu oyun için indirilmeyi bekleyen DLC yok.",
-      "xboxPcDlcUnknown": "Oyunun DLC'leri okunamadı. Bağlantıyı kontrol edip oyun sayfasını yeniden aç."
+      "xboxPcDlcUnknown": "Oyunun DLC'leri okunamadı. Bağlantıyı kontrol edip oyun sayfasını yeniden aç.",
+      "dmmRegion": "İndirme başarısız. FANZA / DMM bölgenizden erişimi kısıtladı.",
+      "dmmDeviceCheck": "DMM Game Player bu oyunu kurmadan veya başlatmadan önce cihaz doğrulaması istiyor."
     },
     "unknown": "Bilinmeyen hata",
     "steamAppsUnavailable": "SteamClient.Apps API'si kullanılamıyor"
@@ -816,7 +826,8 @@
     "itch": "itch.io",
     "ea": "EA",
     "dlsite": "DLsite",
-    "jastusa": "JAST USA"
+    "jastusa": "JAST USA",
+    "dmm": "FANZA / DMM"
   },
   "gameInfoPanel": {
     "loading": "Oyun bilgileri yükleniyor...",

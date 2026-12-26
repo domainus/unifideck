@@ -288,7 +288,9 @@ export const InstalledGameRow: FC<Props> = ({ game, disk, onUninstalled }) => {
           </DialogButton>
         )}
         {appId != null &&
-          (game.store === "dlsite" || game.store === "jastusa") && (
+          (game.store === "dlsite" ||
+            game.store === "jastusa" ||
+            game.store === "dmm") && (
             <VerifyInstallation
               appId={appId}
               busy={busy || actions.isWorking}

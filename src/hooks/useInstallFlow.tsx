@@ -181,7 +181,9 @@ export function useInstallFlow(bridge: SteamBridgeShape): UseInstallFlowResult {
         // The row often carries no size (0): read the download size the
         // game page shows ("Space required") instead.
         const allowArchive =
-          game.store === "dlsite" || game.store === "jastusa";
+          game.store === "dlsite" ||
+          game.store === "jastusa" ||
+          game.store === "dmm";
         let baseBytes = game.size_bytes ?? 0;
         if (baseBytes <= 0 && game.app_id && !allowArchive) {
           baseBytes = await downloadSizeBytes(game.app_id);

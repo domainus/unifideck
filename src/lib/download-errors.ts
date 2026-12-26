@@ -36,6 +36,10 @@ const SPACE_RE = /need=([\d.]+)GB,free=([\d.]+)GB/;
 const EXIT_PREFIX_RE = /^\w+_exit_-?\d+:\s*/;
 
 export const DLSITE_REGION = /^DLsite restricted access to /i;
+export const DMM_REGION =
+  /^DMM\/FANZA restricted access|country not allowed|dmm_region_blocked/i;
+export const DMM_DEVICE_CHECK =
+  /^dmm_device_check|device.?check|DEVICE_CHECK_FAILURE/i;
 
 /**
  * Xbox PC (`stores/microsoft/xodus/`). Three families of code:
@@ -169,6 +173,8 @@ const CODE_KEYS: ReadonlyArray<readonly [RegExp, string]> = [
   // the §3.2 pass fixed for GOG.
   [/^not_supported$/, "errors.download.generic"],
   [DLSITE_REGION, "errors.download.dlsiteRegion"],
+  [DMM_REGION, "errors.download.dmmRegion"],
+  [DMM_DEVICE_CHECK, "errors.download.dmmDeviceCheck"],
   // itch.io: a game whose uploads are all soundtracks, HTML5, external
   // links or installer formats butler 15.31 no longer runs.
   [/^itch_no_installable_upload$/, "errors.download.noCompatibleBuild"],
@@ -303,6 +309,8 @@ const TOAST_KEYS: Readonly<Record<string, ToastKey>> = {
   "errors.download.lockConflict": "toasts.downloadError.lockConflict",
   "errors.download.network": "toasts.downloadError.network",
   "errors.download.dlsiteRegion": "toasts.downloadError.dlsiteRegion",
+  "errors.download.dmmRegion": "toasts.downloadError.dmmRegion",
+  "errors.download.dmmDeviceCheck": "toasts.downloadError.dmmDeviceCheck",
   "errors.download.noCompatibleBuild": "toasts.downloadError.noCompatibleBuild",
   "errors.download.processFailed": "toasts.downloadError.processFailed",
   "errors.download.stalled": "toasts.downloadError.stalled",

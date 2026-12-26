@@ -50,6 +50,7 @@ export const rpcRoutes = {
   getItchAuthShortcutContext: "get_itch_auth_shortcut_context",
   getEaAuthShortcutContext: "get_ea_auth_shortcut_context",
   getDlsiteAuthShortcutContext: "get_dlsite_auth_shortcut_context",
+  getDmmAuthShortcutContext: "get_dmm_auth_shortcut_context",
   getCompatToolForGame: "get_compat_tool_for_game",
   // Library sync (SyncRPCMixin)
   syncLibraries: "sync_libraries",

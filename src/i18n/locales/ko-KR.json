@@ -419,7 +419,9 @@
       "xboxPcDlcUnavailable": "PC DLC 없음",
       "xboxPcDlcRemoveFailed": "삭제 실패",
       "xboxPcDlcNothingPending": "받을 항목 없음",
-      "xboxPcDlcUnknown": "DLC 확인 불가"
+      "xboxPcDlcUnknown": "DLC 확인 불가",
+      "dmmRegion": "DLsite 지역 제한",
+      "dmmDeviceCheck": "기기 인증 필요"
     },
     "downloadQueued": "대기열에 추가됨",
     "edgeInstallFailed": "설치 실패",
@@ -458,7 +460,8 @@
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox 라이브러리",
       "xboxPc": "Xbox PC",
-      "dlsite": "DLsite"
+      "dlsite": "DLsite",
+      "dmm": "FANZA / DMM"
     },
     "installReady": "플레이 가능",
     "itchKeyRejectedMessage": "다시 로그인하세요",
@@ -654,6 +657,11 @@
       "serialSaved": "시리얼 저장됨",
       "serialReminder": "시리얼: {{serial}}",
       "sessionExpired": "다시 로그인하세요"
+    },
+    "dmm": {
+      "sessionExpired": "다시 로그인하세요",
+      "deviceCheckRequired": "DMM 기기 인증",
+      "regionBlocked": "DLsite 지역 제한"
     }
   },
   "uninstallModal": {
@@ -751,7 +759,9 @@
       "xboxPcDlcUnavailable": "이 DLC에는 이 게임용 PC 패키지가 없습니다.",
       "xboxPcDlcRemoveFailed": "DLC 파일을 삭제하지 못했습니다. 게임을 종료하고 다시 시도하세요.",
       "xboxPcDlcNothingPending": "이 게임에 다운로드를 기다리는 DLC가 없습니다.",
-      "xboxPcDlcUnknown": "게임의 DLC를 읽지 못했습니다. 연결을 확인하고 게임 페이지를 다시 여세요."
+      "xboxPcDlcUnknown": "게임의 DLC를 읽지 못했습니다. 연결을 확인하고 게임 페이지를 다시 여세요.",
+      "dmmRegion": "다운로드에 실패했습니다. FANZA / DMM에서 현재 지역의 접근을 제한했습니다.",
+      "dmmDeviceCheck": "이 게임을 설치하거나 실행하려면 DMM Game Player 기기 인증이 필요합니다."
     },
     "unknown": "알 수 없는 오류",
     "steamAppsUnavailable": "SteamClient.Apps API를 사용할 수 없습니다"
@@ -816,7 +826,8 @@
     "itch": "itch.io",
     "ea": "EA",
     "dlsite": "DLsite",
-    "jastusa": "JAST USA"
+    "jastusa": "JAST USA",
+    "dmm": "FANZA / DMM"
   },
   "gameInfoPanel": {
     "loading": "게임 정보 불러오는 중...",

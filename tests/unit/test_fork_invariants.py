@@ -51,6 +51,7 @@ def test_fork_stores_iroh_and_millennium_entrypoints_exist() -> None:
     for rel in (
         "py_modules/unifideck/stores/dlsite/store.py",
         "py_modules/unifideck/stores/jastusa/store.py",
+        "py_modules/unifideck/stores/dmm/store.py",
         "py_modules/unifideck/services/cloud_save/iroh_strategy.py",
         "py_modules/unifideck/services/updater/millennium_installer.py",
         "millennium/daemon.py",

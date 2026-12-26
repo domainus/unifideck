@@ -419,7 +419,9 @@
       "xboxPcDlcUnavailable": "No PC add-on",
       "xboxPcDlcRemoveFailed": "Not removed",
       "xboxPcDlcNothingPending": "Nothing to get",
-      "xboxPcDlcUnknown": "Add-ons unknown"
+      "xboxPcDlcUnknown": "Add-ons unknown",
+      "dmmRegion": "Blocked in your region",
+      "dmmDeviceCheck": "Verify device first"
     },
     "downloadQueued": "Added to queue",
     "edgeInstallFailed": "Install failed",
@@ -458,7 +460,8 @@
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox Library",
       "xboxPc": "Xbox PC",
-      "dlsite": "DLsite"
+      "dlsite": "DLsite",
+      "dmm": "FANZA / DMM"
     },
     "installReady": "Ready to play",
     "itchKeyRejectedMessage": "Sign in again",
@@ -654,6 +657,11 @@
       "serialSaved": "Serial saved in dir",
       "serialReminder": "Serial: {{serial}}",
       "sessionExpired": "Sign in again"
+    },
+    "dmm": {
+      "sessionExpired": "Sign in again",
+      "deviceCheckRequired": "Verify DMM device",
+      "regionBlocked": "Blocked in your region"
     }
   },
   "uninstallModal": {
@@ -751,7 +759,9 @@
       "xboxPcDlcUnavailable": "This add-on has no PC package for this game.",
       "xboxPcDlcRemoveFailed": "The add-on's files could not be removed. Close the game and try again.",
       "xboxPcDlcNothingPending": "No add-ons are waiting to download for this game.",
-      "xboxPcDlcUnknown": "The game's add-ons could not be read. Check the connection and open the game page again."
+      "xboxPcDlcUnknown": "The game's add-ons could not be read. Check the connection and open the game page again.",
+      "dmmRegion": "Download failed. FANZA / DMM has restricted access from your region.",
+      "dmmDeviceCheck": "DMM Game Player requires device verification before installing or launching this title."
     },
     "unknown": "Unknown error",
     "steamAppsUnavailable": "SteamClient.Apps API not available"
@@ -816,7 +826,8 @@
     "itch": "itch.io",
     "ea": "EA",
     "dlsite": "DLsite",
-    "jastusa": "JAST USA"
+    "jastusa": "JAST USA",
+    "dmm": "FANZA / DMM"
   },
   "gameInfoPanel": {
     "loading": "Loading game information...",

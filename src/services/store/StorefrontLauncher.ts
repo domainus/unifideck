@@ -43,6 +43,7 @@ import { authStore } from "../../stores/auth-store";
 import {
   launchAmazonStorefrontViaShortcut,
   launchDlsiteStorefrontViaShortcut,
+  launchDmmStorefrontViaShortcut,
   launchEaStorefrontViaShortcut,
   launchEpicStorefrontViaShortcut,
   launchGogStorefrontViaShortcut,
@@ -67,6 +68,7 @@ const BROWSER_STOREFRONTS: Partial<
   itch: launchItchStorefrontViaShortcut,
   ea: launchEaStorefrontViaShortcut,
   dlsite: launchDlsiteStorefrontViaShortcut,
+  dmm: launchDmmStorefrontViaShortcut,
 };
 
 /**

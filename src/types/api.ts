@@ -406,7 +406,8 @@ export type StoreId =
   | "itch"
   | "ea"
   | "dlsite"
-  | "jastusa";
+  | "jastusa"
+  | "dmm";
 
 /**
  * Per-store availability + auth state, returned by

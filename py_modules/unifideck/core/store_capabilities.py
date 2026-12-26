@@ -58,11 +58,11 @@ LANGUAGE_PICKER_STORES = frozenset({"gog", "epic", "ea"})
 #: ``WRAPPER_STORES`` among the stores that have a storefront at all; kept as
 #: its own set because "has a browser storefront" and "is not a wrapper
 #: store" are not the same claim and a future store could be neither.
-BROWSER_STOREFRONT_STORES = frozenset({"epic", "gog", "amazon", "microsoft", "itch", "ea", "dlsite"})
+BROWSER_STOREFRONT_STORES = frozenset({"epic", "gog", "amazon", "microsoft", "itch", "ea", "dlsite", "dmm"})
 
 #: Stores whose launcher runs the games.map ``exe`` itself (through umu), so an
 #: exe override is that column (``rpc/mixins/executable.py``).
-EXE_OVERRIDE_DIRECT_STORES = frozenset({"gog", "amazon", "gamevault", "itch", "ea", "dlsite", "jastusa"})
+EXE_OVERRIDE_DIRECT_STORES = frozenset({"gog", "amazon", "gamevault", "itch", "ea", "dlsite", "jastusa", "dmm"})
 
 #: Stores where the user can pick another launch exe ("Change executable…" on
 #: the game's menu): the direct-launch stores, plus Epic, whose override is the
@@ -86,7 +86,7 @@ SUBSCRIPTION_LIBRARY_STORES = frozenset({"microsoft"})
 #: deletes partial data. Vendor-client stores are absent: the client owns
 #: the download.
 PAUSABLE_STORES = frozenset({
-    "epic", "gog", "amazon", "ea", "microsoft", "dlsite", "jastusa",
+    "epic", "gog", "amazon", "ea", "microsoft", "dlsite", "jastusa", "dmm",
 })
 
 #: Stores whose CLI, after a resume, reports progress over the REMAINING work

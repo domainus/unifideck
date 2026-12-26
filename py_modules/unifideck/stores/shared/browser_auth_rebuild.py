@@ -39,13 +39,26 @@ import logging
 from typing import TYPE_CHECKING, Any, cast
 
 from unifideck.auth.orchestrator import AuthOrchestrator
-from unifideck.core.types import AuthResult
+from unifideck.core.types import AuthResult, Events, Result
 
 if TYPE_CHECKING:
     from unifideck.core.types import StoreInfo
     from unifideck.event_bus.event_bus import EventBus
 
 logger = logging.getLogger(__name__)
+
+
+def logout_browser_session_auth(
+    stop_steering: Any,
+    orchestrator: AuthOrchestrator,
+    sessions: Any,
+    store_name: str,
+) -> Result:
+    """Cancel steering + background auth and wipe persisted browser cookies."""
+    stop_steering()
+    orchestrator.cancel_background()
+    sessions.clear()
+    return Result(success=True, store=store_name)
 
 
 class BrowserAuthRebuildMixin:
@@ -121,6 +134,66 @@ class BrowserAuthRebuildMixin:
         here. Without this the store keeps an empty ``_gogdl_bin``,
         ``is_available`` refuses, and every install dies at spawn.
         """
+
+
+class BrowserSessionStoreMixin(BrowserAuthRebuildMixin):
+    """Shared auth lifecycle for cookie-backed browser stores (DLsite, DMM)."""
+
+    _sessions: Any
+    _session_expired_notified: bool
+
+    async def is_available(self) -> bool:
+        """True when a persisted session exists on disk."""
+        return bool(self._sessions.has_session())
+
+    async def _notify_session_expired(self) -> None:
+        """Emit a one-shot warning toast when saved session cookies expire."""
+        if self._session_expired_notified:
+            return
+        self._session_expired_notified = True
+        store = self.store_info.name
+        await self._bus.emit(
+            Events.LAUNCHER_STAGE,
+            severity="warning",
+            i18n_title_key=f"toasts.header.{store}",
+            i18n_key=f"toasts.{store}.sessionExpired",
+            duration_ms=12000,
+            store=store,
+        )
+
+    async def start_auth(self, **kwargs: Any) -> AuthResult:
+        """Open the shared Edge window to sign in to this store."""
+        del kwargs
+        self._session_expired_notified = False
+        return await self._start_browser_sign_in()
+
+    async def complete_auth(self, **kwargs: Any) -> AuthResult:
+        """Browser-monitored stores complete asynchronously via CDP."""
+        del kwargs
+        store = self.store_info.name
+        if self._sessions.has_session():
+            return AuthResult(
+                success=True,
+                action="authenticated",
+                tokens_cached=True,
+                store=store,
+            )
+        return AuthResult(
+            success=False,
+            error="Not authenticated — sign in via browser first",
+            store=store,
+        )
+
+    async def logout(self) -> Result:
+        """Cancel any active auth flow and wipe saved session credentials."""
+        if self._auth is not None:
+            return cast("Result", await self._auth.logout())
+        self._sessions.clear()
+        return Result(success=True, store=self.store_info.name)
+
+    async def shutdown(self) -> None:
+        if self._auth is not None:
+            self._auth._stop_steering()
 
 
 async def steer_auth_tab(

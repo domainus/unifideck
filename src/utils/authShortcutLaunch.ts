@@ -209,6 +209,19 @@ const DLSITE_AUTH_CONFIG: AuthShortcutConfig = {
   storefrontStoreIdPrefix: "dlsite:dlsite-store",
 };
 
+/** FANZA / DMM signs in via Edge; the backend captures DMM Game Player
+ *  OAuth and FANZA/DMM web session cookies over CDP. */
+const DMM_AUTH_CONFIG: AuthShortcutConfig = {
+  store: "dmm",
+  storeId: "dmm:dmm-auth",
+  tempStoreIdPrefix: "dmm:dmm-auth-temp",
+  appName: "FANZA / DMM Sign-In",
+  actionEnvVar: "UNIFIDECK_DMM_ACTION",
+  contextRpcMethod: rpcRoutes.getDmmAuthShortcutContext,
+  storeAppName: "FANZA / DMM",
+  storefrontStoreIdPrefix: "dmm:dmm-store",
+};
+
 /** Log tag. */
 function logTag(config: AuthShortcutConfig): string {
   return `[AuthShortcutLaunch:${config.store}]`;
@@ -410,6 +423,13 @@ export const launchDlsiteAuthViaShortcut =
   (): Promise<AuthShortcutLaunchResult> =>
     launchAuthViaShortcut(DLSITE_AUTH_CONFIG);
 
+/**
+ * FANZA / DMM specialisation of {@link launchAuthViaShortcut}: opens
+ * FANZA / DMM sign-in in Edge; captures DGP token + web cookies over CDP.
+ */
+export const launchDmmAuthViaShortcut = (): Promise<AuthShortcutLaunchResult> =>
+  launchAuthViaShortcut(DMM_AUTH_CONFIG);
+
 // ─── Storefront launchers ────────────────────────────────────
 /**
  * Shop-window counterparts of the four sign-in launchers above.
@@ -448,6 +468,11 @@ export const launchEaStorefrontViaShortcut =
 export const launchDlsiteStorefrontViaShortcut =
   (): Promise<AuthShortcutLaunchResult> =>
     launchAuthViaShortcut(DLSITE_AUTH_CONFIG, "storefront");
+
+/** FANZA / DMM storefront. See {@link launchEpicStorefrontViaShortcut}. */
+export const launchDmmStorefrontViaShortcut =
+  (): Promise<AuthShortcutLaunchResult> =>
+    launchAuthViaShortcut(DMM_AUTH_CONFIG, "storefront");
 
 /** Xbox / Game Pass. See {@link launchEpicStorefrontViaShortcut}. */
 export const launchMicrosoftStorefrontViaShortcut =

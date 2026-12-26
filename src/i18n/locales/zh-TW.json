@@ -419,7 +419,9 @@
       "xboxPcDlcUnavailable": "無 PC 版 DLC",
       "xboxPcDlcRemoveFailed": "未能刪除",
       "xboxPcDlcNothingPending": "無需下載",
-      "xboxPcDlcUnknown": "無法讀取 DLC"
+      "xboxPcDlcUnknown": "無法讀取 DLC",
+      "dmmRegion": "DLsite 地區限制",
+      "dmmDeviceCheck": "需先驗證裝置"
     },
     "downloadQueued": "已加入佇列",
     "edgeInstallFailed": "安裝失敗",
@@ -458,7 +460,8 @@
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox 遊戲庫",
       "xboxPc": "Xbox PC",
-      "dlsite": "DLsite"
+      "dlsite": "DLsite",
+      "dmm": "FANZA / DMM"
     },
     "installReady": "可以開始遊戲",
     "itchKeyRejectedMessage": "請重新登入",
@@ -654,6 +657,11 @@
       "serialSaved": "序號已儲存",
       "serialReminder": "序號: {{serial}}",
       "sessionExpired": "請重新登入"
+    },
+    "dmm": {
+      "sessionExpired": "請重新登入",
+      "deviceCheckRequired": "請先驗證DMM裝置",
+      "regionBlocked": "DLsite 地區限制"
     }
   },
   "uninstallModal": {
@@ -751,7 +759,9 @@
       "xboxPcDlcUnavailable": "此 DLC 沒有適用於該遊戲的 PC 安裝包。",
       "xboxPcDlcRemoveFailed": "無法刪除該 DLC 的檔案。請關閉遊戲後重試。",
       "xboxPcDlcNothingPending": "該遊戲沒有等待下載的 DLC。",
-      "xboxPcDlcUnknown": "無法讀取該遊戲的 DLC。請檢查網路連線，然後重新開啟遊戲頁面。"
+      "xboxPcDlcUnknown": "無法讀取該遊戲的 DLC。請檢查網路連線，然後重新開啟遊戲頁面。",
+      "dmmRegion": "下載失敗。FANZA / DMM 限制了您所在地區的存取。",
+      "dmmDeviceCheck": "安裝或啟動此遊戲前，DMM Game Player 需要進行裝置驗證。"
     },
     "unknown": "未知錯誤",
     "steamAppsUnavailable": "SteamClient.Apps API 不可用"
@@ -816,7 +826,8 @@
     "itch": "itch.io",
     "ea": "EA",
     "dlsite": "DLsite",
-    "jastusa": "JAST USA"
+    "jastusa": "JAST USA",
+    "dmm": "FANZA / DMM"
   },
   "gameInfoPanel": {
     "loading": "載入遊戲資訊中…",
