@@ -200,6 +200,10 @@ async def test_fetch_store_native_translates_and_uses_vndb_fallback() -> None:
 
     with (
         patch(
+            "unifideck.services.metadata_store_native._fetch_store_product_api",
+            new=AsyncMock(return_value={}),
+        ),
+        patch(
             "unifideck.services.metadata_store_native.fetch_vndb_fallback",
             new=AsyncMock(return_value=vndb_hit),
         ),
@@ -334,3 +338,62 @@ def test_metadata_display_and_library_facets_surface_store_native_data() -> None
     assert shaped["release_date"] == {"date": "1 May, 2023"}
     assert "Original title: 赤ずきんの森" in shaped["short_description"]
     assert shaped["website"] == "https://www.dlsite.com/home/work/=/product_id/RJ259845.html"
+
+
+@pytest.mark.asyncio
+async def test_store_product_apis_and_itch_short_text_provide_descriptions() -> None:
+    from unifideck.services.metadata_store_apis import (
+        parse_dlsite_product,
+        parse_jastusa_product,
+    )
+
+    dl = parse_dlsite_product(
+        {
+            "intro_s": "Dark Fairytale RPG, English Version",
+            "maker_name_en": "Eeny, meeny, miny, moe?",
+            "regist_date": "2019-07-29 00:00:00",
+            "genres": [{"name": "Fantasy"}, {"name": "Horror"}],
+            "rate_average_star": 46,
+            "rate_count_detail": {"5": 148, "4": 41, "3": 17},
+        },
+        clean_description=clean_description,
+        normalize_release_date=normalize_release_date,
+    )
+    assert dl["description"] == "Dark Fairytale RPG, English Version"
+    assert dl["developer"] == "Eeny, meeny, miny, moe?"
+    assert dl["release_date"] == "29 Jul, 2019"
+    assert dl["genres"] == ["Fantasy", "Horror"]
+    assert dl["review_score"] == 8
+    assert dl["review_percentage"] == 92
+
+    jast = parse_jastusa_product(
+        {
+            "shortDescription": "The police&#39;s most useless division.",
+            "description": "<p>Superpowered detective-noir.</p>",
+            "releaseDate": "2024-04-17 03:38:00",
+            "publishers": [{"name": "Shiravune"}],
+        },
+        clean_description=clean_description,
+        normalize_release_date=normalize_release_date,
+    )
+    assert "The police's most useless division." in jast["description"]
+    assert "Superpowered detective-noir." in jast["description"]
+    assert jast["release_date"] == "17 Apr, 2024"
+    assert jast["publisher"] == "Shiravune"
+
+    # itch.io uses short_text from library sync without hitting VNDB.
+    itch_game = Game(
+        app_id=2147483705,
+        store="itch",
+        store_game_id="12345",
+        title="Ritual Board",
+        metadata={"short_text": "A creepy ritualistic board game."},
+    )
+    with patch(
+        "unifideck.services.metadata_store_native.translate_text_fields",
+        new=AsyncMock(return_value={}),
+    ):
+        itch_meta = await fetch_store_native(itch_game, config=None)
+    assert itch_meta["description"] == "A creepy ritualistic board game."
+    assert itch_meta[STORE_NATIVE_SCHEMA_KEY] == STORE_NATIVE_SCHEMA
+

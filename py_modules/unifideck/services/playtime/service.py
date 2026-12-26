@@ -110,9 +110,11 @@ class PlaytimeService(PlaytimeStatsMixin):
             except asyncio.CancelledError:
                 pass
             self._heartbeat_task = None
-        for task in list(self._bg_tasks):
-            if not task.done():
-                task.cancel()
+        pending = [t for t in list(self._bg_tasks) if not t.done()]
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
         if self._db is not None:
             # End all active sessions
             keys = list(self._active.keys())

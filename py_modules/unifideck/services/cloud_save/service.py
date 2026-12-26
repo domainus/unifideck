@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -20,6 +21,7 @@ from unifideck.launcher.game_title import registered_title
 from .ea_strategy import EACloudSaveStrategy
 from .epic_strategy import EpicCloudSaveStrategy
 from .gog_strategy import GOGCloudSaveStrategy
+from .iroh_bg_sync import sync_idle_iroh_games, sync_idle_steam_games_only
 from .iroh_client import IrohClient
 from .iroh_save_paths import mirror_glob_files as _mirror_glob_files
 from .iroh_strategy import IrohCloudSaveStrategy
@@ -81,6 +83,9 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
         self._iroh = IrohClient(config=config)
         self._iroh_strategies: dict[str, IrohCloudSaveStrategy] = {}
         self._running_steam_apps: set[str] = set()
+        self._running_games: set[tuple[str, str]] = set()
+        self._pending_iroh_pushes: set[tuple[str, str]] = set()
+        self._recent_sync_down: dict[str, float] = {}
         self._steam_bg_task: asyncio.Task[Any] | None = None
 
         auto_wire(self, self._bus)
@@ -98,47 +103,30 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
             _track(asyncio.create_task(self._iroh.ensure_daemon()))
 
     async def _steam_bg_sync_loop(self) -> None:
-        """Proactively pull updated saves for tracked native Steam games while idle."""
+        """Proactively sync Iroh P2P saves for all idle games (Steam + non-Steam)."""
+        first_delay = 8.0
+        poll_interval = 30.0
+        try:
+            await asyncio.sleep(first_delay)
+        except asyncio.CancelledError:
+            return
         while True:
             try:
-                await asyncio.sleep(60.0)
-                await self.sync_idle_steam_games()
+                await self.sync_idle_iroh_games()
+                await asyncio.sleep(poll_interval)
             except asyncio.CancelledError:
                 return
             except Exception as exc:
-                logger.debug("[CloudSaveService] steam bg sync pass error: %s", exc)
+                logger.debug("[CloudSaveService] iroh bg sync pass error: %s", exc)
+                await asyncio.sleep(poll_interval)
+
+    async def sync_idle_iroh_games(self) -> dict[str, int]:
+        """Run one background P2P sync pass across tracked Steam + installed games."""
+        return await sync_idle_iroh_games(self)
 
     async def sync_idle_steam_games(self) -> int:
         """Pull remote iroh updates for tracked native Steam games not running."""
-        if not self._iroh.is_active():
-            return 0
-        if not self._auto_enabled("auto_pull_on_launch", default=True):
-            return 0
-        from .iroh_steam_games import load_tracked_steam_games
-
-        tracked = await asyncio.to_thread(load_tracked_steam_games)
-        pulled = 0
-        for app_id in tracked:
-            if app_id in self._running_steam_apps or self.is_syncing("steam", app_id):
-                continue
-            if await self._maybe_pull_idle_steam_game(app_id):
-                pulled += 1
-        return pulled
-
-    async def _maybe_pull_idle_steam_game(self, app_id: str) -> bool:
-        strat = self._get_iroh_strategy("steam")
-        try:
-            info = await strat.get_cloud_save_info(app_id)
-        except Exception:
-            return False
-        if not info or not info.get("has_saves"):
-            return False
-        verdict_val = await strat.sync_verdict(app_id, info)
-        local_dir = strat.get_local_save_dir(app_id)
-        if verdict_val == "cloud_newer" or (verdict_val is None and local_dir):
-            res = await self.sync_down("steam", app_id, force=False)
-            return res.success
-        return False
+        return await sync_idle_steam_games_only(self)
 
     async def _stop_steam_bg_task(self) -> None:
         if self._steam_bg_task is not None and not self._steam_bg_task.done():
@@ -237,6 +225,14 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
             self._running_steam_apps.add(str(game_id))
             return
 
+        self._running_games.add((str(store), str(game_id)))
+
+        # Skip redundant pull if the launcher's pre-launch cloud_sync_phase
+        # already pulled for this game seconds ago.
+        key = f"{store}:{game_id}"
+        if time.monotonic() - self._recent_sync_down.get(key, 0.0) < 5.0:
+            return
+
         # Fire and forget; background task
         _track(asyncio.create_task(self.sync_down(store, game_id)))
 
@@ -266,6 +262,8 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
         game_id = kwargs.get("game_id")
         if store == "steam" and game_id:
             self._running_steam_apps.discard(str(game_id))
+        elif store and game_id:
+            self._running_games.discard((str(store), str(game_id)))
 
         if not self._auto_enabled("auto_push_on_stop", default=True):
             return
@@ -274,7 +272,14 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
             return
 
         # Fire and forget; background task
-        _track(asyncio.create_task(self.sync_up(store, game_id, auto=True)))
+        _track(asyncio.create_task(self._push_on_stop(str(store), str(game_id))))
+
+    async def _push_on_stop(self, store: str, game_id: str) -> None:
+        res = await self.sync_up(store, game_id, auto=True)
+        if not res.success and self.iroh_active_for(store, game_id):
+            self._pending_iroh_pushes.add((store, game_id))
+        elif res.success:
+            self._pending_iroh_pushes.discard((store, game_id))
 
     def auto_sync_enabled(self, direction: str) -> bool:
         """Whether AUTOMATIC sync is enabled for ``direction`` ("down"/"up").
@@ -328,6 +333,7 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
             # the manual Download runs as a background task and never blocks
             # the RPC, so the result is delivered via this event, not the call.
             if success:
+                self._recent_sync_down[key] = time.monotonic()
                 await self._emit_down("CLOUD_SYNC_DOWN_COMPLETE", store, game_id, synced=True)
             else:
                 await self._emit_down("CLOUD_SYNC_DOWN_FAILED", store, game_id, error="sync_failed")
