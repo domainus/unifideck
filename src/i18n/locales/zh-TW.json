@@ -246,7 +246,11 @@
     "compatChecked": "相容性資料：{{synced}} / {{total}}",
     "cancelling": "正在取消…",
     "cooldown": "{{secs}} 秒後可再次同步",
-    "storesFailed": "未同步：{{stores}}"
+    "storesFailed": "未同步：{{stores}}",
+    "titleLanguage": "遊戲標題語言",
+    "titleLanguageEnglish": "英語（翻譯外語標題）",
+    "titleLanguageOriginal": "原始語言（保留商店標題）",
+    "titleLanguageUpdated": "已更新 {{count}} 個捷徑 — 請重新啟動 Steam 套用"
   },
   "cleanup": {
     "title": "清理",

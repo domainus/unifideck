@@ -109,6 +109,8 @@ export const rpcRoutes = {
   // UI helpers (UIRPCMixin)
   setLanguagePreference: "set_language_preference",
   getLanguagePreference: "get_language_preference",
+  getTitleLanguagePreference: "get_title_language_preference",
+  setTitleLanguagePreference: "set_title_language_preference",
   getDeviceType: "get_device_type",
   setDefaultStorageLocation: "set_default_storage_location",
   setCustomInstallPath: "set_custom_install_path",

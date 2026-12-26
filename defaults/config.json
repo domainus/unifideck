@@ -16,7 +16,12 @@
     "metacritic_metadata": 2592000
   },
   "sync": {
-    "artwork_concurrency": 4
+    "artwork_concurrency": 4,
+    "title_language": "en",
+    "title_translation_provider": "google",
+    "title_translation_endpoint": "",
+    "title_translation_model": "",
+    "title_translation_api_key": ""
   },
   "dedup": {
     "tracked_stores": ["epic", "gog", "amazon", "ubisoft"],

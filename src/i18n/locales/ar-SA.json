@@ -246,7 +246,11 @@
     "compatChecked": "بيانات التوافق: {{synced}} / {{total}}",
     "cancelling": "جاري الإلغاء…",
     "cooldown": "المزامنة مجددًا بعد {{secs}} ث",
-    "storesFailed": "لم تتم المزامنة: {{stores}}"
+    "storesFailed": "لم تتم المزامنة: {{stores}}",
+    "titleLanguage": "لغة عناوين الألعاب",
+    "titleLanguageEnglish": "الإنجليزية (ترجمة العناوين الأجنبية)",
+    "titleLanguageOriginal": "الأصلية (إبقاء عناوين المتجر)",
+    "titleLanguageUpdated": "تم تحديث {{count}} اختصارًا — أعد تشغيل Steam للتطبيق"
   },
   "cleanup": {
     "title": "تنظيف البيانات",

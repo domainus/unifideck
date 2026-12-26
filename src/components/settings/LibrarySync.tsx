@@ -19,6 +19,7 @@ import { FaSync } from "react-icons/fa";
 import { useSync } from "../../contexts/SyncContext";
 import { useSyncCooldown } from "../../hooks/useSyncCooldown";
 import { ForceSyncModal } from "../modals/ForceSyncModal";
+import { TitleLanguageRow } from "./TitleLanguageRow";
 import { STORE_VISUALS } from "../../types/store";
 import type { StoreId } from "../../types/api";
 import { UI, TEXT_MIN } from "../../lib/ui-colors";
@@ -221,6 +222,7 @@ export const LibrarySync: FC = () => {
           </div>
         </div>
       )}
+      <TitleLanguageRow />
       {/* Kept after the run ends: a store that failed to sync must not look
           like one that synced. The backend error text stays in the log. */}
       {failedNames.length > 0 && (

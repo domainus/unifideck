@@ -246,7 +246,11 @@
     "compatChecked": "互換性データ: {{synced}} / {{total}}",
     "cancelling": "キャンセル中…",
     "cooldown": "{{secs}}秒後に再同期できます",
-    "storesFailed": "同期できませんでした：{{stores}}"
+    "storesFailed": "同期できませんでした：{{stores}}",
+    "titleLanguage": "ゲームタイトルの言語",
+    "titleLanguageEnglish": "英語（外国語タイトルを翻訳）",
+    "titleLanguageOriginal": "オリジナル（ストア表記を維持）",
+    "titleLanguageUpdated": "{{count}}件のショートカットを更新しました — Steamを再起動してください"
   },
   "cleanup": {
     "title": "クリーンアップ",

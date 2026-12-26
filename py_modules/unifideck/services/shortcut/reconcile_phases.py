@@ -44,29 +44,17 @@ class _ReconcilePhasesMixin:
 
     async def reconcile(
         self: Any, games: list[Game], *, force: bool | frozenset[str] = False,
-        valid_stores: SweepableStores | None = None,
+        valid_stores: SweepableStores | None = None, sweep: bool = True,
     ) -> dict[str, int]:
         """Bulk-sync all shortcuts from a list of Games.
 
-        Regular sync (``force=False``): **additive** — new
-        ``store:game_id`` pairs get a shortcut; already-existing
-        entries are left untouched. Mirrors staging's
-        ``add_games_batch`` behavior.
-
-        Force sync (``force=True``): **overwriting** — existing
-        entries have their ``AppName``, ``exe``, ``tags``, and
-        ``icon`` fields updated to match current metadata, while
-        preserving their ``appid`` so artwork and playtime survive
-        the rewrite. Mirrors staging's ``force_update_games_batch``.
-        A set of store names forces only those stores' games.
-
-        ``valid_stores`` overrides the store prefixes whose stale
-        shortcuts may be swept; default (``None``) is the stores that
-        returned games. The post-sync caller passes those that
-        **answered** — including any answering empty, which is what lets
-        phantom rows self-heal — and deliberately not every *registered*
-        store, which swept stores that raised, timed out or were never
-        fetched, deleting every shortcut they owned (§3.5 B).
+        Regular sync (``force=False``): adds missing shortcuts and updates
+        unchanged ``AppName`` titles while preserving manual Steam renames.
+        Force sync (``force=True`` or a store set): also rewrites ``exe``,
+        ``tags``, and ``icon`` while keeping ``appid`` intact.
+        ``sweep=False`` disables stale shortcut deletion (used for title-only
+        retroactive updates). ``valid_stores`` scopes stale deletion to stores
+        that answered this sync.
         """
         await self._load_shortcuts(reload=True)
         await self._load_games_map()
@@ -75,7 +63,8 @@ class _ReconcilePhasesMixin:
             return {"added": 0, "removed": 0, "kept": 0, "reclaimed": 0}
         await self._reset_lastplaytime_once()
 
-        from .registry import load_registry, save_registry
+        from .registry import load_registry
+        from .user_title import persist_reconcile_state
 
         registry_path = self._registry_path
         registry = load_registry(registry_path)
@@ -83,32 +72,27 @@ class _ReconcilePhasesMixin:
         prev_games_map = dict(self._games_map)
         prev_registry = copy.deepcopy(registry)
         counts: dict[str, int] = self._apply_reconcile_phases(
-            games, registry, force=force, valid_stores=valid_stores,
+            games, registry, force=force, valid_stores=valid_stores, sweep=sweep,
         )
-        vdf_changed = (
-            self._shortcuts != prev_shortcuts
-            or self._games_map != prev_games_map
+        await persist_reconcile_state(
+            self, counts, registry, registry_path,
+            prev_shortcuts, prev_games_map, prev_registry,
         )
-        if vdf_changed and (
-            counts["added"] or counts["removed"] or counts["reclaimed"]
-        ):
-            await self._save_all()
-        if (counts["added"] or counts["reclaimed"]) and registry != prev_registry:
-            save_registry(registry, registry_path)
         self._log_reconcile_result(games, counts)
         return counts
 
     def _apply_reconcile_phases(
         self: Any, games: list[Game], registry: dict[str, Any], *,
         force: bool | frozenset[str], valid_stores: SweepableStores | None = None,
+        sweep: bool = True,
     ) -> dict[str, int]:
         """Prune, sync, drop-stale, then dedup; return the counts dict."""
         launcher = getattr(self, "_launcher_path", "") or ""
         valid_keys = {f"{g.store}:{g.store_game_id}" for g in games}
         valid_app_ids = self._compute_valid_app_ids(games, launcher)
-        # Narrow default: only stores returning games; post-sync callers pass
-        # ``SweepableStores`` from ``_sweepable_stores`` (§3.5 finding B).
-        if valid_stores is None:
+        if not sweep:
+            valid_stores = SweepableStores(frozenset())
+        elif valid_stores is None:
             valid_stores = SweepableStores(frozenset(g.store for g in games))
         removed = self._reconcile_phase_prune_map(valid_keys, valid_stores)
         self._shortcuts = self._ensure_shortcuts_root(self._shortcuts)
@@ -119,10 +103,7 @@ class _ReconcilePhasesMixin:
         removed += self._reconcile_phase_drop_stale(
             shortcuts_dict, valid_app_ids, valid_stores, launcher,
         )
-        # Dedup AFTER add/drop so reclaimed orphans count toward the
-        # winners' scores. Steam occasionally creates duplicate VDF
-        # entries with the same launch-options (in-memory desync,
-        # crash recovery). Scoped to our own entries by ``launcher``.
+        # Dedup AFTER add/drop so reclaimed orphans count toward winners.
         removed += dedup_shortcuts(shortcuts_dict, launcher)
         return {
             "added": added, "removed": removed,
@@ -266,7 +247,7 @@ class _ReconcilePhasesMixin:
         ``shortcuts_dict``, ``registry``.
         """
         from .registry import get_registered_appid, register
-        from .user_title import get_registered_title
+        from .user_title import sync_existing_shortcut_entry
 
         key = f"{game.store}:{game.store_game_id}"
         registered_id = get_registered_appid(registry, key)
@@ -282,19 +263,14 @@ class _ReconcilePhasesMixin:
         ):
             return "reclaimed"
 
-        # ── Match by LaunchOptions (primary — staging behaviour).
-        # Only (re)register on a forced update.
         existing_key = launch_to_key.get(key)
         if existing_key is not None:
-            if force:
-                self._update_existing_shortcut(
-                    shortcuts_dict[existing_key], game, app_id, launcher,
-                    last_written_title=get_registered_title(registry, key),
-                )
-                register(registry, key, app_id, game.title)
+            sync_existing_shortcut_entry(
+                self, shortcuts_dict[existing_key], registry, game, key,
+                app_id, launcher, force=force,
+            )
             return "kept"
 
-        # ── Match by AppID (fallback — LaunchOptions missing).
         existing_key = (
             appid_to_key.get(app_id)
             if appid_to_key is not None
@@ -303,16 +279,10 @@ class _ReconcilePhasesMixin:
             )
         )
         if existing_key is not None:
-            if force:
-                self._update_existing_shortcut(
-                    shortcuts_dict[existing_key], game, app_id, launcher,
-                    last_written_title=get_registered_title(registry, key),
-                )
-            # No rewrite: record the AppName left in place (see user_title).
-            written = game.title if force else (
-                shortcuts_dict[existing_key].get("AppName") or game.title
+            sync_existing_shortcut_entry(
+                self, shortcuts_dict[existing_key], registry, game, key,
+                app_id, launcher, force=force, record_existing=True,
             )
-            register(registry, key, app_id, written)
             return "kept"
 
         # ── New shortcut

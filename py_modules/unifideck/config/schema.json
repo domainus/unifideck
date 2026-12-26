@@ -64,6 +64,29 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 32
+        },
+        "title_language": {
+          "type": "string",
+          "description": "Target language for Steam library game titles ('en' default, 'original' to disable translation, or ISO language code).",
+          "minLength": 2,
+          "maxLength": 16
+        },
+        "title_translation_provider": {
+          "type": "string",
+          "enum": ["google", "openai"],
+          "description": "Translation backend for foreign game titles ('google' zero-config default, or 'openai' for a custom OpenAI-compatible endpoint)."
+        },
+        "title_translation_endpoint": {
+          "type": "string",
+          "description": "Optional OpenAI-compatible base URL or /v1/chat/completions endpoint."
+        },
+        "title_translation_model": {
+          "type": "string",
+          "description": "Optional model identifier for the OpenAI-compatible translation endpoint."
+        },
+        "title_translation_api_key": {
+          "type": "string",
+          "description": "Optional API key for the OpenAI-compatible translation endpoint."
         }
       }
     },

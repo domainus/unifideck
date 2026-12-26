@@ -416,6 +416,9 @@ async def run_game_subprocess(
     we clear the reference once the handler returns.
     """
     from unifideck.launcher.proton import dispatch
+    from unifideck.launcher.proton.infrastructure.gamescope_window_tagger import (
+        maybe_start_window_tagger,
+    )
 
     # Report PROTONPATH, not ``state.proton_tool_id``: the state object is
     # shared and ``setup_prefix`` mutates it while borrowing another Proton for
@@ -427,9 +430,12 @@ async def run_game_subprocess(
         "[Helpers] Dispatching Proton launch: store=%s game_id=%s proton=%s",
         ctx.store, ctx.game_id, Path(plan.env["PROTONPATH"]).name,
     )
+    stop_tagger = maybe_start_window_tagger(plan.env, log_tag="Helpers")
     try:
         rc = await dispatch(plan)
     finally:
+        if stop_tagger is not None:
+            stop_tagger.set()
         svc._active_subprocess = None
 
     return rc

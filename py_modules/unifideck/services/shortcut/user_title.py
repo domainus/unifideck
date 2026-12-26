@@ -53,3 +53,98 @@ def get_registered_title(
         return None
     title = entry.get("title")
     return title if isinstance(title, str) and title else None
+
+
+def sync_shortcut_title(
+    entry: dict[str, Any],
+    registry: dict[str, dict[str, Any]],
+    key: str,
+    app_id: int,
+    store_title: str,
+) -> bool:
+    """Update ``entry['AppName']`` when the store/translated title changed.
+
+    Preserves manual Steam renames via :func:`resolve_app_name`.
+    """
+    from .registry import register
+
+    current = entry.get("AppName")
+    resolved = resolve_app_name(current, get_registered_title(registry, key), store_title)
+    if resolved == current:
+        return False
+    entry["AppName"] = resolved
+    register(registry, key, app_id, store_title)
+    return True
+
+
+def count_renamed_shortcuts(
+    prev_shortcuts: dict[str, Any], curr_shortcuts: dict[str, Any],
+) -> int:
+    """Count existing shortcuts whose ``AppName`` changed during reconcile."""
+    prev_map = prev_shortcuts.get("shortcuts")
+    curr_map = curr_shortcuts.get("shortcuts")
+    if not isinstance(prev_map, dict) or not isinstance(curr_map, dict):
+        return 0
+    prev_by_id = {
+        entry.get("appid"): entry.get("AppName")
+        for entry in prev_map.values()
+        if isinstance(entry, dict) and entry.get("appid") is not None
+    }
+    return sum(
+        1
+        for entry in curr_map.values()
+        if isinstance(entry, dict)
+        and entry.get("appid") in prev_by_id
+        and entry.get("AppName") != prev_by_id[entry.get("appid")]
+    )
+
+
+async def persist_reconcile_state(
+    svc: Any,
+    counts: dict[str, int],
+    registry: dict[str, Any],
+    registry_path: Any,
+    prev_shortcuts: dict[str, Any],
+    prev_games_map: dict[str, Any],
+    prev_registry: dict[str, Any],
+) -> None:
+    """Persist shortcuts.vdf, games.map, and registry only when changed."""
+    from .registry import save_registry
+
+    counts["renamed"] = count_renamed_shortcuts(prev_shortcuts, svc._shortcuts)
+    shortcuts_changed = svc._shortcuts != prev_shortcuts
+    vdf_changed = shortcuts_changed or svc._games_map != prev_games_map
+    if vdf_changed and (
+        counts["added"] or counts["removed"] or counts["reclaimed"] or shortcuts_changed
+    ):
+        await svc._save_all()
+    if (counts["added"] or counts["reclaimed"] or shortcuts_changed) and registry != prev_registry:
+        save_registry(registry, registry_path)
+
+
+def sync_existing_shortcut_entry(
+    svc: Any,
+    entry: dict[str, Any],
+    registry: dict[str, Any],
+    game: Any,
+    key: str,
+    app_id: int,
+    launcher: str,
+    *,
+    force: bool,
+    record_existing: bool = False,
+) -> None:
+    """Apply force update or non-force retroactive title sync to an existing shortcut."""
+    from .registry import register
+
+    if force:
+        svc._update_existing_shortcut(
+            entry, game, app_id, launcher,
+            last_written_title=get_registered_title(registry, key),
+        )
+        register(registry, key, app_id, game.title)
+        return
+    if record_existing:
+        register(registry, key, app_id, entry.get("AppName") or game.title)
+        return
+    sync_shortcut_title(entry, registry, key, app_id, game.title)

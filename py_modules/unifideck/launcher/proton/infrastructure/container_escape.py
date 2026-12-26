@@ -61,11 +61,13 @@ _ESCAPE_CLIENT = "steam-runtime-launch-client"
 # escaped process starts from Steam's environment rather than ours and these
 # are the variables umu/Proton cannot run without.
 _ALWAYS_FORWARD = frozenset({
+    "DISPLAY",
     "GAMEID",
     "PROTONPATH",
     "PROTON_VERB",
     "STEAM_COMPAT_DATA_PATH",
     "STEAM_COMPAT_INSTALL_PATH",
+    "STEAM_MULTIPLE_XWAYLANDS",
     "STORE",
     "WINEPREFIX",
     # The app identity umu re-derives SteamAppId/SteamGameId from. It needs

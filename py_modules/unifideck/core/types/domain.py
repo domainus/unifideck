@@ -77,6 +77,7 @@ class Game:
     store: str
     store_game_id: str
     title: str
+    original_title: str | None = None
     installed: bool = False
     install_path: str | None = None
     exe_path: str | None = None

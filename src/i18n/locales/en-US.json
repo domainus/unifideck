@@ -246,7 +246,11 @@
     "compatChecked": "Compatibility data: {{synced}} / {{total}}",
     "cancelling": "Cancelling…",
     "cooldown": "Sync again in {{secs}}s",
-    "storesFailed": "Didn't sync: {{stores}}"
+    "storesFailed": "Didn't sync: {{stores}}",
+    "titleLanguage": "Game Title Language",
+    "titleLanguageEnglish": "English (Translate foreign titles)",
+    "titleLanguageOriginal": "Original (Keep store titles)",
+    "titleLanguageUpdated": "Updated {{count}} shortcuts — restart Steam to apply"
   },
   "cleanup": {
     "title": "Cleanup",

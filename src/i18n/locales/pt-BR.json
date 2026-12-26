@@ -246,7 +246,11 @@
     "compatChecked": "Compatibilidade de dados: {{synced}} / {{total}}",
     "cancelling": "Cancelando…",
     "cooldown": "Sincronize de novo em {{secs}} s",
-    "storesFailed": "Não sincronizou: {{stores}}"
+    "storesFailed": "Não sincronizou: {{stores}}",
+    "titleLanguage": "Idioma dos títulos dos jogos",
+    "titleLanguageEnglish": "Inglês (Traduzir títulos estrangeiros)",
+    "titleLanguageOriginal": "Original (Manter títulos da loja)",
+    "titleLanguageUpdated": "{{count}} atalhos atualizados — reinicie o Steam"
   },
   "cleanup": {
     "title": "Limpeza",

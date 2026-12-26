@@ -117,8 +117,11 @@ class _SyncRunMixin:
         if cancelled is not None:
             return cancelled
         self._current_store = None
+        resolved = self._library_for_run(libraries, run)
+        from .title_translator import translate_library_titles
+        await translate_library_titles(resolved, getattr(self, "_config", None))
         return await self._finalize_guarded(
-            self._library_for_run(libraries, run),
+            resolved,
             errors, total, started, run=run,
         )
 

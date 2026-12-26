@@ -246,7 +246,11 @@
     "compatChecked": "Дані сумісності: {{synced}} / {{total}}",
     "cancelling": "Скасування…",
     "cooldown": "Повторна синхронізація через {{secs}} с",
-    "storesFailed": "Не синхронізовано: {{stores}}"
+    "storesFailed": "Не синхронізовано: {{stores}}",
+    "titleLanguage": "Мова назв ігор",
+    "titleLanguageEnglish": "Англійська (перекладати іноземні назви)",
+    "titleLanguageOriginal": "Оригінал (зберегти назви магазину)",
+    "titleLanguageUpdated": "Оновлено ярликів: {{count}} — перезапустіть Steam"
   },
   "cleanup": {
     "title": "Очищення",

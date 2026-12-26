@@ -48,8 +48,12 @@ _MODERN_PYTHON_CANDIDATES: tuple[str, ...] = (
 _REEXEC_GUARD_ENV = "_UNIFIDECK_LAUNCHER_REEXECED"
 _ESCAPE_CLIENT = "steam-runtime-launch-client"
 # Variables the container escape carries across (``_escape_pressure_vessel``):
-# the Steam app identity, and the re-exec guard itself.
+# the Steam app identity, Gamescope's game XWayland display, and the re-exec
+# guard itself. Without ``DISPLAY``, ``--alongside-steam`` falls back to Steam
+# UI's ``:0`` display instead of the game's ``:1`` display, colliding with the
+# Steam menu and Quick Access Menu overlays.
 _ESCAPE_PASS_ENV = (
+    "DISPLAY", "STEAM_MULTIPLE_XWAYLANDS",
     "SteamAppId", "SteamGameId", "SteamOverlayGameId", "STEAM_COMPAT_APP_ID",
     _REEXEC_GUARD_ENV,
 )
