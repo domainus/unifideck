@@ -234,6 +234,11 @@ async def _update_icons_from_grid(svc: Any) -> int:
                 "[ShortcutService] updated icons for %d shortcuts in shortcuts.vdf",
                 updated,
             )
+    if updated > 0 and hasattr(svc, "sync_desktop_entries"):
+        try:
+            await svc.sync_desktop_entries()
+        except Exception:
+            logger.exception("[ShortcutService] failed to refresh desktop icons")
     return updated
 
 
