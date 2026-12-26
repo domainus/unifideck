@@ -246,7 +246,11 @@
     "compatChecked": "Uyumluluk Verisi: {{synced}} / {{total}}",
     "cancelling": "İptal ediliyor…",
     "cooldown": "{{secs}} sn sonra tekrar eşitle",
-    "storesFailed": "Eşitlenmedi: {{stores}}"
+    "storesFailed": "Eşitlenmedi: {{stores}}",
+    "titleLanguage": "Oyun Başlığı Dili",
+    "titleLanguageEnglish": "İngilizce (Yabancı başlıkları çevir)",
+    "titleLanguageOriginal": "Orijinal (Mağaza başlıklarını koru)",
+    "titleLanguageUpdated": "{{count}} kısayol güncellendi — uygulamak için Steam'i yeniden başlatın"
   },
   "cleanup": {
     "title": "Temizlik",

@@ -331,6 +331,10 @@ def _apply_per_title_env(
     explicit value still wins.
     """
     from unifideck.launcher.proton.fixes.game_fixes import needs_native_icu
+    # Disable Proton 11's xalia.exe accessibility/gamepad overlay by default so
+    # it cannot hijack controller focus or spawn extra top-level windows in
+    # Gamescope; explicit user LaunchOptions overrides still win afterwards.
+    env.setdefault("PROTON_USE_XALIA", "0")
     if rockstar_egs:
         _apply_rockstar_dll_overrides(env, umu_id)
     if ctx.store == "battlenet":
@@ -501,19 +505,6 @@ def proton_prepare(
         prefix_path=prefix_path, proton_path=proton_path,
         proton_tool_id=proton_tool_id,
     )
-    # Start the gamescope window tagger before returning, not from the
-    # on_process_start callback, so a window that appears before umu is fully
-    # registered is still tagged. umu's own ``monitor_windows`` only runs when
-    # ``container=flatpak``; under pressure-vessel it is skipped, so nothing
-    # sets STEAM_GAME on the window.
-    #
-    # Gaming Mode only: outside a gamescope session there is no compositor to
-    # tell, and the thread would poll an X display for five minutes for
-    # nothing. ``build_steam_window_env`` above is what fixes window adoption
-    # in the ordinary case — if the device check confirms it is sufficient on
-    # its own, this whole module goes away.
-    from .gamescope_window_tagger import maybe_start_window_tagger
-    maybe_start_window_tagger(env, log_tag="launcher.proton.core")
 
     return ProtonLaunchPlan(
         context=ctx,

@@ -129,6 +129,38 @@ class UIRPCMixin:
         self.config.set("ui.locale", locale)
         return {"success": True, "locale": locale}
 
+    async def get_title_language_preference(self) -> Any:
+        """Return the Steam library game title translation preference."""
+        language = self.config.get("sync.title_language", "en")
+        return {"success": True, "language": language}
+
+    async def set_title_language_preference(self, language: str) -> Any:
+        """Persist ``sync.title_language`` and retroactively update cached titles + shortcuts."""
+        normalized = language.strip() if isinstance(language, str) else "en"
+        if not normalized:
+            normalized = "en"
+        self.config.set("sync.title_language", normalized)
+        updated_count = 0
+        renamed_count = 0
+        sync = getattr(self, "sync_service", None)
+        if sync is not None and getattr(sync, "_all_games", None):
+            from unifideck.core.title_translator import translate_library_titles
+
+            updated_count = await translate_library_titles(sync._all_games, self.config)
+            if updated_count > 0:
+                sync._save_library_cache()
+            shortcuts = getattr(getattr(self, "services", None), "shortcut", None)
+            if shortcuts is not None:
+                all_games = [g for games in sync._all_games.values() for g in games]
+                result = await shortcuts.reconcile(all_games, force=False, sweep=False)
+                renamed_count = int(result.get("renamed", 0))
+        return {
+            "success": True,
+            "language": normalized,
+            "updated_count": updated_count,
+            "renamed_count": renamed_count,
+        }
+
     async def get_device_type(self) -> Any:
         """Return the hardware class the UI should label itself after.
 

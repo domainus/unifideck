@@ -246,7 +246,11 @@
     "compatChecked": "Compatibiliteitsdata: {{synced}} / {{total}}",
     "cancelling": "Annuleren…",
     "cooldown": "Opnieuw synchroniseren over {{secs}} s",
-    "storesFailed": "Niet gesynchroniseerd: {{stores}}"
+    "storesFailed": "Niet gesynchroniseerd: {{stores}}",
+    "titleLanguage": "Taal van gametitels",
+    "titleLanguageEnglish": "Engels (Vreemde titels vertalen)",
+    "titleLanguageOriginal": "Origineel (Winkeltitels behouden)",
+    "titleLanguageUpdated": "{{count}} snelkoppelingen bijgewerkt — herstart Steam"
   },
   "cleanup": {
     "title": "Opruimen",

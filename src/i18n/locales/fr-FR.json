@@ -246,7 +246,11 @@
     "compatChecked": "Données de compatibilité : {{synced}} / {{total}}",
     "cancelling": "Annulation…",
     "cooldown": "Nouvelle synchro dans {{secs}} s",
-    "storesFailed": "Non synchronisé : {{stores}}"
+    "storesFailed": "Non synchronisé : {{stores}}",
+    "titleLanguage": "Langue des titres de jeux",
+    "titleLanguageEnglish": "Anglais (Traduire les titres étrangers)",
+    "titleLanguageOriginal": "Original (Conserver les titres du magasin)",
+    "titleLanguageUpdated": "{{count}} raccourcis mis à jour — redémarrez Steam"
   },
   "cleanup": {
     "title": "Nettoyage",

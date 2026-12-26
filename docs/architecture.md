@@ -116,6 +116,7 @@ an RPC mixin calls into:
 | `sync_run_tracker.py`    | When a run has really finished, post-sync chain included |
 | `sync_run_mixin.py`      | Drives one sync run across the stores          |
 | `sync_changes.py`        | Store revision deltas, completion counts and interrupted-run checkpoints |
+| `title_translator.py`    | Translates foreign-language game titles for Steam shortcuts with local caching |
 | `sync_cache_mixin.py`    | Reads and writes the library cache             |
 | `sync_queries_mixin.py`  | Per-game lookups against a synced library      |
 | `sync_results_mixin.py`  | Assembles the per-store result envelope        |

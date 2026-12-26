@@ -118,7 +118,7 @@ CANONICAL_SCHEMA: dict[str, set[str]] = {
     "RUNTIME_PROBES_REPORTED":      {"probes"},
     "SHORTCUT_CREATED":             {"app_id", "is_auth", "store", "title"},
     "SHORTCUT_INSTALL_STATE_CHANGED": {"app_id", "exe_path", "install_path", "installed", "store", "store_game_id"},
-    "SHORTCUT_RECONCILE_COMPLETE":  {"added", "kept", "reclaimed", "removed", "run_id", "total"},
+    "SHORTCUT_RECONCILE_COMPLETE":  {"added", "kept", "reclaimed", "removed", "renamed", "run_id", "total"},
     "SHORTCUT_REMOVED":             {"app_id"},
     "STORE_AUTH_COMPLETE":          {"store"},
     "STORE_AUTH_FAILED":            {"error", "store"},

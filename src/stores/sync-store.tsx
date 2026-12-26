@@ -293,14 +293,15 @@ class SyncStoreImpl {
         if (this._isStaleRun(payload)) return;
         const added = Number(payload?.added ?? 0);
         const removed = Number(payload?.removed ?? 0);
+        const renamed = Number(payload?.renamed ?? 0);
         // Deliberately NOT armed on `reclaimed`, even though the payload
         // now carries it. `_try_reclaim_orphan` is tried ahead of the
         // LaunchOptions match, so every already-registered game counts as
         // reclaimed on every sync (997 of them on a sync that added and
         // removed nothing) — arming on it would show the restart modal
-        // after literally every sync. Only added/removed change what
+        // after literally every sync. Only added/removed/renamed change what
         // Steam needs to re-read.
-        if (added > 0 || removed > 0) {
+        if (added > 0 || removed > 0 || renamed > 0) {
           this._pendingRestart = true;
           markShortcutsPendingRestart();
         }

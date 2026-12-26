@@ -246,7 +246,11 @@
     "compatChecked": "Данные совместимости: {{synced}} / {{total}}",
     "cancelling": "Отмена…",
     "cooldown": "Повторная синхронизация через {{secs}} с",
-    "storesFailed": "Не синхронизировано: {{stores}}"
+    "storesFailed": "Не синхронизировано: {{stores}}",
+    "titleLanguage": "Язык названий игр",
+    "titleLanguageEnglish": "Английский (переводить иностранные названия)",
+    "titleLanguageOriginal": "Оригинал (оставить названия магазина)",
+    "titleLanguageUpdated": "Обновлено ярлыков: {{count}} — перезапустите Steam"
   },
   "cleanup": {
     "title": "Очистка",

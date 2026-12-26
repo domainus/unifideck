@@ -51,7 +51,8 @@ def test_the_container_escape_carries_the_app_identity(
 
     argv = calls[0]
     options = argv[: argv.index("--")]
-    for name in ("SteamAppId", "SteamGameId", "SteamOverlayGameId",
+    for name in ("DISPLAY", "STEAM_MULTIPLE_XWAYLANDS",
+                 "SteamAppId", "SteamGameId", "SteamOverlayGameId",
                  "STEAM_COMPAT_APP_ID", launcher._REEXEC_GUARD_ENV):
         assert f"--pass-env={name}" in options
     assert "--pass-env-matching=UNIFIDECK_*" in options

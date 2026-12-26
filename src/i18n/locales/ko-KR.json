@@ -246,7 +246,11 @@
     "compatChecked": "호환성 정보: {{synced}} / {{total}}",
     "cancelling": "취소 중…",
     "cooldown": "{{secs}}초 후 다시 동기화",
-    "storesFailed": "동기화 안 됨: {{stores}}"
+    "storesFailed": "동기화 안 됨: {{stores}}",
+    "titleLanguage": "게임 제목 언어",
+    "titleLanguageEnglish": "영어 (외국어 제목 번역)",
+    "titleLanguageOriginal": "원본 (스토어 제목 유지)",
+    "titleLanguageUpdated": "바로가기 {{count}}개 업데이트됨 — Steam을 재시작하세요"
   },
   "cleanup": {
     "title": "정리 작업",

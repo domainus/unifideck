@@ -113,3 +113,76 @@ class TestAgainstThisCheckout:
 def test_every_candidate_name_is_accepted(tmp_path: Path, name: str) -> None:
     _make_zipapp(_umu_dir(tmp_path) / name)
     assert tagger._find_umu_zipapp(tmp_path) is not None
+
+
+class _FakeAttrs:
+    def __init__(self, *, map_state: int, override_redirect: bool = False) -> None:
+        self.map_state = map_state
+        self.override_redirect = override_redirect
+
+
+class _FakeWindow:
+    def __init__(
+        self,
+        wid: int,
+        cls: tuple[str, str] | None,
+        *,
+        map_state: int = 2,
+        override_redirect: bool = False,
+    ) -> None:
+        self.id = wid
+        self._cls = cls
+        self._attrs = _FakeAttrs(map_state=map_state, override_redirect=override_redirect)
+        self.props: list[tuple[int, int, int, list[int]]] = []
+
+    def get_attributes(self) -> _FakeAttrs:
+        return self._attrs
+
+    def get_wm_class(self) -> tuple[str, str] | None:
+        return self._cls
+
+    def change_property(self, atom: int, prop_type: int, fmt: int, data: list[int]) -> None:
+        self.props.append((atom, prop_type, fmt, data))
+
+
+class _FakeDisplay:
+    def __init__(self) -> None:
+        self.flushed = 0
+
+    def get_atom(self, _name: str) -> int:
+        return 6
+
+    def flush(self) -> None:
+        self.flushed += 1
+
+
+class _FakeX:
+    IsUnmapped = 0
+    IsViewable = 2
+
+
+def test_try_tag_skips_unmapped_and_override_redirect_windows() -> None:
+    d = _FakeDisplay()
+    tagged: set[int] = set()
+    hidden = _FakeWindow(0x1, ("steam_app_42", "steam_app_42"), map_state=_FakeX.IsUnmapped)
+    popup = _FakeWindow(0x2, ("steam_app_42", "steam_app_42"), map_state=_FakeX.IsViewable, override_redirect=True)
+    visible = _FakeWindow(0x3, ("steam_app_42", "steam_app_42"), map_state=_FakeX.IsViewable)
+
+    for win in (hidden, popup, visible):
+        tagger._try_tag(d, _FakeX, win, 99, "steam_app_42", 42, tagged)
+
+    assert tagged == {0x3}
+    assert hidden.props == []
+    assert popup.props == []
+    assert visible.props == [(99, 6, 32, [42])]
+
+
+def test_resolve_display_prefers_explicit_then_env_display(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("UNIFIDECK_GAMESCOPE_DISPLAY", raising=False)
+    monkeypatch.setenv("DISPLAY", ":1")
+    assert tagger._resolve_display() == ":1"
+    assert tagger._resolve_display(":2") == ":2"
+    monkeypatch.setenv("UNIFIDECK_GAMESCOPE_DISPLAY", ":3")
+    assert tagger._resolve_display() == ":3"

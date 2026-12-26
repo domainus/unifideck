@@ -324,7 +324,7 @@ class EventsMixin:
         ) -> int | None: ...
         async def reconcile(
             self, games: Sequence[Game], *, force: bool | frozenset[str] = ...,
-            valid_stores: SweepableStores | None = ...,
+            valid_stores: SweepableStores | None = ..., sweep: bool = ...,
         ) -> dict[str, int]: ...
 
     @subscribe(Events.DOWNLOAD_COMPLETE)
@@ -402,6 +402,7 @@ class EventsMixin:
         removed = result.get("removed", 0)
         kept = result.get("kept", 0)
         reclaimed = result.get("reclaimed", 0)
+        renamed = result.get("renamed", 0)
         # ``self._bus`` is provided by the host (ShortcutService
         # facade); silently skip the emit if for some reason it's
         # unavailable so a missing bus never breaks reconcile.
@@ -411,13 +412,7 @@ class EventsMixin:
         await bus.emit(
             Events.SHORTCUT_RECONCILE_COMPLETE,
             added=added, removed=removed, kept=kept,
-            # Reclaiming re-attaches orphaned VDF rows to the library by
-            # appid. It was computed and then dropped on the floor, so a
-            # reconcile that only reclaimed (``added=0 removed=0
-            # reclaimed=997``, observed 2026-08-29 02:20) told the
-            # frontend nothing had changed and no restart was offered —
-            # even though the rows Steam had in memory were stale.
-            reclaimed=reclaimed,
+            reclaimed=reclaimed, renamed=renamed,
             total=len(games),
             # Generation this reconcile belongs to, so the frontend can
             # ignore one that arrives for a superseded run.

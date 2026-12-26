@@ -27,13 +27,21 @@ logger = logging.getLogger(__name__)
 #: source tree that does not survive packaging. See :func:`_find_umu_zipapp`.
 _ZIPAPP_NAMES = ("umu-run", "umu_run.py")
 
-#: The gamescope compositor's X display. Game windows appear here, not on
-#: the nested ``:1`` the Steam client itself draws on. Overridable because
-#: the number is not guaranteed — a second session, or a device that is not
-#: a Deck, can land elsewhere.
+#: Fallback X display when neither ``UNIFIDECK_GAMESCOPE_DISPLAY`` nor
+#: ``DISPLAY`` is set in the active process environment.
 _DISPLAY = os.environ.get("UNIFIDECK_GAMESCOPE_DISPLAY", ":0")
 _POLL_INTERVAL = 0.3
 _MAX_RUNTIME = 300
+
+
+def _resolve_display(display: str | None = None) -> str:
+    """Resolve the XWayland display the game or browser window opens on."""
+    return (
+        display
+        or os.environ.get("UNIFIDECK_GAMESCOPE_DISPLAY")
+        or os.environ.get("DISPLAY")
+        or _DISPLAY
+    )
 
 
 def _plugin_root() -> Path:
@@ -103,18 +111,22 @@ def _import_xlib() -> tuple[Any, Any] | None:
 
 
 def _tag_windows(
-    appid: int, stop_event: threading.Event, wm_class: str | None = None,
+    appid: int,
+    stop_event: threading.Event,
+    wm_class: str | None = None,
+    display: str | None = None,
 ) -> None:
     imported = _import_xlib()
     if imported is None:
         return
     xlib_x, xlib_display = imported
+    target_display = _resolve_display(display)
 
     try:
-        d = xlib_display(_DISPLAY)
+        d = xlib_display(target_display)
     except Exception as e:
         logger.warning(
-            "[gamescope_tagger] cannot open display %s: %s", _DISPLAY, e,
+            "[gamescope_tagger] cannot open display %s: %s", target_display, e,
         )
         return
 
@@ -126,13 +138,14 @@ def _tag_windows(
     wm_class_str = wm_class or f"steam_app_{appid}"
     tagged: set[int] = set()
     logger.info(
-        "[gamescope_tagger] watching %s for WM_CLASS=%s", _DISPLAY, wm_class_str,
+        "[gamescope_tagger] watching %s for WM_CLASS=%s",
+        target_display, wm_class_str,
     )
 
-    # Windows that already exist before the listener was attached.
+    # Windows that already exist and are visible before the listener attached.
     try:
         for child in root.query_tree().children:
-            _try_tag(d, child, atom_steam_game, wm_class_str, appid, tagged)
+            _try_tag(d, xlib_x, child, atom_steam_game, wm_class_str, appid, tagged)
     except Exception as e:
         logger.debug("[gamescope_tagger] initial scan error: %s", e)
 
@@ -153,16 +166,16 @@ def _watch_loop(
     appid: int,
     tagged: set[int],
 ) -> None:
-    """Tag matching windows as they appear, until stopped or timed out."""
+    """Tag matching mapped windows as they appear, until stopped or timed out."""
     deadline = time.monotonic() + _MAX_RUNTIME
     while not stop_event.is_set() and time.monotonic() < deadline:
         while d.pending_events():
             ev = d.next_event()
-            if ev.type != xlib_x.CreateNotify:
+            if ev.type != xlib_x.MapNotify:
                 continue
             try:
                 _try_tag(
-                    d, ev.window, atom_steam_game, wm_class_str, appid, tagged,
+                    d, xlib_x, ev.window, atom_steam_game, wm_class_str, appid, tagged,
                 )
             except Exception as e:
                 logger.debug("[gamescope_tagger] event error: %s", e)
@@ -171,6 +184,7 @@ def _watch_loop(
 
 def _try_tag(
     d: Any,
+    xlib_x: Any,
     window: Any,
     atom_steam_game: int,
     wm_class_str: str,
@@ -179,6 +193,11 @@ def _try_tag(
 ) -> None:
     wid = window.id
     if wid in tagged:
+        return
+    attrs = window.get_attributes()
+    if getattr(attrs, "override_redirect", False):
+        return
+    if getattr(attrs, "map_state", None) != xlib_x.IsViewable:
         return
     cls = window.get_wm_class()
     if not cls:
@@ -192,8 +211,13 @@ def _try_tag(
     logger.info("[gamescope_tagger] STEAM_GAME=%d set on wid=0x%x", appid, wid)
 
 
-def start_window_tagger(appid: int, wm_class: str | None = None) -> threading.Event:
-    """Start a daemon thread that tags windows on :0 with STEAM_GAME=appid.
+def start_window_tagger(
+    appid: int,
+    wm_class: str | None = None,
+    *,
+    display: str | None = None,
+) -> threading.Event:
+    """Start a daemon thread that tags visible windows with STEAM_GAME=appid.
 
     Game windows are matched by ``WM_CLASS=steam_app_<appid>``; pass
     ``wm_class`` to match another window, such as the plugin's browser.
@@ -201,7 +225,7 @@ def start_window_tagger(appid: int, wm_class: str | None = None) -> threading.Ev
     stop = threading.Event()
     t = threading.Thread(
         target=_tag_windows,
-        args=(appid, stop, wm_class),
+        args=(appid, stop, wm_class, display),
         daemon=True,
         name=f"gamescope-tagger-{appid}",
     )
@@ -213,24 +237,29 @@ def start_window_tagger(appid: int, wm_class: str | None = None) -> threading.Ev
 def maybe_start_window_tagger(
     env: dict[str, str], *, log_tag: str,
 ) -> threading.Event | None:
-    """Start the tagger for the game env's ``SteamGameId`` in Gaming Mode.
+    """Start the tagger for the game env's app id in Gaming Mode.
 
     Returns the thread's stop event, or None when nothing was started.
     Gaming Mode only: outside a gamescope session there is no compositor to
     tell, and the thread would poll an X display for five minutes for
-    nothing. A missing, zero or malformed ``SteamGameId`` also starts
-    nothing, because the tagger has no app id to write.
+    nothing. A missing, zero or malformed app id also starts nothing, because
+    the tagger has no app id to write.
     """
     if not os.environ.get("GAMESCOPE_WAYLAND_DISPLAY"):
         return None
     try:
-        appid_int = int(env.get("SteamGameId") or 0)
+        appid_int = int(env.get("SteamAppId") or env.get("SteamGameId") or 0)
     except ValueError:
         appid_int = 0
+    if appid_int > 0xFFFFFFFF:
+        appid_int >>= 32
     if appid_int <= 0:
         logger.info(
             "[%s] no usable SteamGameId in the game env; window tagger off",
             log_tag,
         )
         return None
+    target_display = env.get("DISPLAY")
+    if target_display and target_display != os.environ.get("DISPLAY"):
+        return start_window_tagger(appid_int, display=target_display)
     return start_window_tagger(appid_int)
