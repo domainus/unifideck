@@ -165,16 +165,19 @@ async def requeue_running_for_shutdown(
     return len(active_entries)
 
 
-def maybe_checkpoint_queue(service: Any) -> None:
+def maybe_checkpoint_queue(service: Any) -> asyncio.Task[Any] | None:
     """Schedule a throttled queue snapshot during active download progress."""
     now = time.monotonic()
-    last = float(getattr(service, "_last_queue_checkpoint", 0.0))
-    if now - last < _CHECKPOINT_INTERVAL_S:
-        return
+    last = getattr(service, "_last_queue_checkpoint", None)
+    if last is not None and now - float(last) < _CHECKPOINT_INTERVAL_S:
+        return None
     service._last_queue_checkpoint = now
     save_method = getattr(service, "_save_queue", None)
     if callable(save_method):
-        track_task(asyncio.create_task(save_method()))
+        task: asyncio.Task[Any] = asyncio.create_task(save_method())
+        track_task(task)
+        return task
+    return None
 
 
 async def cleanup_cancelled_store_partials(

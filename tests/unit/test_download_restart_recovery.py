@@ -28,13 +28,13 @@ def _service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, store_name: str
     gates: dict[str, asyncio.Event] = {}
 
     async def _install(game_id: str, *_args: Any, progress_cb: Any = None, **_kwargs: Any):
-        started.setdefault(game_id, asyncio.Event()).set()
         if progress_cb is not None:
             await progress_cb({
                 "percentage": 45.0,
                 "downloaded_bytes": 450,
                 "total_bytes": 1000,
             })
+        started.setdefault(game_id, asyncio.Event()).set()
         await gates.setdefault(game_id, asyncio.Event()).wait()
         return InstallResult(
             success=True,
@@ -121,9 +121,10 @@ async def test_abrupt_crash_recovers_in_progress_download_from_disk(
     await _tick(svc)
     await _started(svc, "e1")
     # Force an immediate checkpoint flush as if 5s had elapsed.
-    svc._last_queue_checkpoint = 0.0  # type: ignore[attr-defined]
-    maybe_checkpoint_queue(svc)
-    await asyncio.sleep(0.05)
+    svc._last_queue_checkpoint = None  # type: ignore[attr-defined]
+    task = maybe_checkpoint_queue(svc)
+    assert task is not None
+    await task
 
     # Verify disk holds running item ahead of queued item without calling stop().
     raw = await load_queue(str(tmp_path / "queue.json"))
