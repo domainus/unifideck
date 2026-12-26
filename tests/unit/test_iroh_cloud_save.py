@@ -576,3 +576,130 @@ async def test_iroh_auto_pulls_when_no_local_save_even_with_stale_record(
     iroh.pull_save.assert_awaited_once_with("dlsite", "RJ259845", str(save_dir))
 
 
+@pytest.mark.asyncio
+async def test_iroh_ensure_daemon_serializes_across_separate_clients(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two IrohClient instances calling ensure_daemon() concurrently spawn only once."""
+    import asyncio
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+    fake_bin = tmp_path / "unifideck-iroh"
+    fake_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+
+    c1 = IrohClient()
+    c2 = IrohClient()
+    spawned = 0
+    healthy = False
+
+    async def _is_healthy() -> bool:
+        return healthy
+
+    def _spawn(*_args: Any, **_kwargs: Any) -> None:
+        nonlocal spawned, healthy
+        spawned += 1
+        healthy = True
+
+    for client in (c1, c2):
+        client.binary_path = lambda: fake_bin  # type: ignore[method-assign]
+        client.is_daemon_healthy = _is_healthy  # type: ignore[method-assign]
+        client._spawn_daemon = _spawn  # type: ignore[method-assign]
+
+    res1, res2 = await asyncio.gather(c1.ensure_daemon(), c2.ensure_daemon())
+    assert res1 is True and res2 is True
+    assert spawned == 1
+
+
+@pytest.mark.asyncio
+async def test_iroh_bg_sync_pulls_non_steam_updates_and_seeds_local_saves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Background P2P pass auto-pulls cloud_newer, seeds unpushed saves, and skips running."""
+    import json
+
+    from unifideck.core.types import Result
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    save_pull = tmp_path / "saves_pull"
+    save_pull.mkdir(parents=True)
+    save_seed = tmp_path / "saves_seed"
+    save_seed.mkdir(parents=True)
+    (save_seed / "Save01.rvdata2").write_bytes(b"save-bytes")
+    save_running = tmp_path / "saves_running"
+    save_running.mkdir(parents=True)
+
+    lib_cache = tmp_path / "data" / "unifideck" / "library_cache.json"
+    lib_cache.parent.mkdir(parents=True, exist_ok=True)
+    lib_cache.write_text(
+        json.dumps({
+            "libraries": {
+                "dlsite": [
+                    {
+                        "store": "dlsite",
+                        "store_game_id": "RJ_PULL",
+                        "installed": True,
+                        "install_path": str(save_pull),
+                    },
+                    {
+                        "store": "dlsite",
+                        "store_game_id": "RJ_SEED",
+                        "installed": True,
+                        "install_path": str(save_seed),
+                    },
+                    {
+                        "store": "dlsite",
+                        "store_game_id": "RJ_RUNNING",
+                        "installed": True,
+                        "install_path": str(save_running),
+                    },
+                ],
+            },
+        }),
+        encoding="utf-8",
+    )
+
+    save_iroh_settings({"enabled": True, "paired": True, "doc_id": "doc-bg"}, config=None)
+    cfg = _DictConfig({
+        "cloud.iroh_enabled": True,
+        "games.RJ_PULL.save_path": str(save_pull),
+        "games.RJ_SEED.save_path": str(save_seed),
+        "games.RJ_RUNNING.save_path": str(save_running),
+    })
+    svc = CloudSaveService(bus=EventBus(), local_save_root=str(tmp_path / "saves"), config=cfg)
+    svc._running_games.add(("dlsite", "RJ_RUNNING"))
+    svc._iroh.is_daemon_healthy = AsyncMock(return_value=True)  # type: ignore[method-assign]
+    svc._iroh.get_metrics = AsyncMock(  # type: ignore[method-assign]
+        return_value={
+            "games": [
+                {"store": "dlsite", "game_id": "RJ_PULL", "updated_at": 1000.0},
+                {"store": "dlsite", "game_id": "RJ_RUNNING", "updated_at": 1000.0},
+            ],
+        },
+    )
+    svc.sync_down = AsyncMock(return_value=Result(success=True))  # type: ignore[method-assign]
+    svc.sync_up = AsyncMock(return_value=Result(success=True))  # type: ignore[method-assign]
+
+    counts = await svc.sync_idle_iroh_games()
+    assert counts == {"pulled": 1, "pushed": 1}
+    svc.sync_down.assert_awaited_once_with("dlsite", "RJ_PULL", force=False)
+    svc.sync_up.assert_awaited_once_with("dlsite", "RJ_SEED", auto=True)
+    await svc.stop()
+
+
+@pytest.mark.asyncio
+async def test_iroh_playtime_sync_handles_closed_db_without_raising(tmp_path: Path) -> None:
+    """Shutting down ActivityDatabase must not raise RuntimeError inside background tasks."""
+    from unifideck.services.playtime.db import ActivityDatabase
+    from unifideck.services.playtime.iroh_sync import IrohPlaytimeSync
+
+    db = ActivityDatabase(tmp_path / "playtime.db")
+    iroh = MagicMock()
+    iroh.is_active.return_value = True
+    sync = IrohPlaytimeSync(db, iroh)
+
+    assert await sync.push_local() is False
+    assert await sync.pull_peers() == []
+
+
+

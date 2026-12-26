@@ -27,6 +27,19 @@ _LOG_PREFIX = "[IrohClient]"
 _HEALTH_WAIT_ATTEMPTS = 25
 _HEALTH_WAIT_INTERVAL_S = 0.2
 _default_device_id = default_device_id
+# Shared per-(event-loop, socket-path) lock so concurrent ensure_daemon() calls
+# across separate IrohClient instances (e.g. CloudSaveService + PlaytimeService)
+# never race to spawn duplicate unifideck-iroh processes on startup.
+_START_LOCKS: dict[tuple[int, str], asyncio.Lock] = {}
+
+
+def _start_lock_for(sock: Path) -> asyncio.Lock:
+    key = (id(asyncio.get_running_loop()), str(sock))
+    lock = _START_LOCKS.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _START_LOCKS[key] = lock
+    return lock
 
 __all__ = [
     "IrohClient",
@@ -136,7 +149,8 @@ class IrohClient:
         """Start ``unifideck-iroh daemon`` if not already listening."""
         if await self.is_daemon_healthy():
             return True
-        async with self._start_lock:
+        sock = iroh_socket_path()
+        async with _start_lock_for(sock):
             if await self.is_daemon_healthy():
                 return True
             binary = self.binary_path()
@@ -144,7 +158,6 @@ class IrohClient:
                 logger.warning("%s binary unifideck-iroh not found", _LOG_PREFIX)
                 return False
             data_dir = iroh_data_dir()
-            sock = iroh_socket_path()
             await asyncio.to_thread(data_dir.mkdir, parents=True, exist_ok=True)
             log_path = data_dir / "daemon.log"
             self._spawn_daemon(binary, data_dir, sock, log_path)

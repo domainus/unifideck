@@ -175,11 +175,16 @@ class IrohPlaytimeSync:
         st = self._iroh.settings()
         return str(st.get("device_id") or "unifideck").strip() or "unifideck"
 
+    def _db_closed(self) -> bool:
+        return hasattr(self._db, "conn") and self._db.conn is None
+
     async def push_local(self, *, force: bool = False) -> bool:
         """Export and push this device's local playtime snapshot to iroh."""
-        if not self.is_enabled():
+        if not self.is_enabled() or self._db_closed():
             return False
         async with self._lock:
+            if self._db_closed():
+                return False
             games = self._db.export_local_playtimes()
             if not games:
                 return False
@@ -214,7 +219,7 @@ class IrohPlaytimeSync:
 
     async def pull_peers(self) -> list[tuple[str, str]]:
         """Pull updated peer device playtime snapshots and merge into SQLite."""
-        if not self.is_enabled():
+        if not self.is_enabled() or self._db_closed():
             return []
         async with self._lock:
             local_key = sanitize_device_key(self._local_device_id())

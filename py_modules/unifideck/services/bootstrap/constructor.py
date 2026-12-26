@@ -85,7 +85,19 @@ def bootstrap_services(
     _wire_browser_monitor(container, config, cdp_port)
     _wire_edge_browser(container, config, cdp_port)
     _wire_user_paths_coordinator(container, bus, paths.steam_root)
+    _wire_shared_iroh_client(container)
     return container
+
+
+def _wire_shared_iroh_client(container: ServiceContainer) -> None:
+    """Share CloudSaveService's IrohClient with PlaytimeService to avoid duplicate daemons."""
+    cloud_save = getattr(container, "cloud_save", None)
+    playtime = getattr(container, "playtime", None)
+    if cloud_save is None or playtime is None:
+        return
+    iroh_getter = getattr(cloud_save, "iroh_client", None)
+    if callable(iroh_getter) and getattr(playtime, "_iroh_client", None) is None:
+        playtime._iroh_client = iroh_getter()
 
 
 def _wire_user_paths_coordinator(

@@ -25,15 +25,19 @@ from unifideck.core.title_translator import (
     strip_promo_tags,
     translate_text_fields,
 )
+from unifideck.services.metadata_store_apis import (
+    fetch_dlsite_product,
+    fetch_jastusa_product,
+)
 
 if TYPE_CHECKING:
     from unifideck.core.types import Game
 
 logger = logging.getLogger(__name__)
 
-EXTRA_METADATA_STORES = frozenset({"dlsite", "jastusa", "dmm"})
+EXTRA_METADATA_STORES = frozenset({"dlsite", "jastusa", "dmm", "itch"})
 STORE_NATIVE_SCHEMA_KEY = "_store_native_v"
-STORE_NATIVE_SCHEMA = 1
+STORE_NATIVE_SCHEMA = 2
 
 _VNDB_URL = "https://api.vndb.org/kana/vn"
 _UA = "OpenAI File Downloader, XaiImageApiFetch/1.0"
@@ -46,6 +50,10 @@ _BBCODE_TAG_RE = re.compile(r"\[/?[a-z]+(?:=[^\]]*)?\]", re.IGNORECASE)
 _WS_RE = re.compile(r"[ \t]+")
 _MULTI_NL_RE = re.compile(r"\n{3,}")
 _NON_ALNUM_RE = re.compile(r"[\W_]+", re.UNICODE)
+_EDITION_SUFFIX_RE = re.compile(
+    r"\s*(?:\(|\[|【)\s*(?:english|en|jp|japanese|uncensored|18\+|r18|steam|ver\.?[^)\]】]*)\s*(?:\)|\]|】)\s*",
+    re.IGNORECASE,
+)
 
 # DLsite work_type code → human-readable genre label.
 _DLSITE_WORK_TYPE_LABELS: dict[str, str] = {
@@ -81,7 +89,7 @@ _MONTHS = (
 
 
 _NATIVE_META_KEYS = (
-    "maker", "developer", "publisher", "description",
+    "maker", "developer", "publisher", "description", "short_text",
     "release_date", "work_type", "genre", "tags", "product_code",
 )
 
@@ -211,8 +219,12 @@ def vndb_rating_to_steam_review(
     return score, pct
 
 
+def _strip_edition_suffixes(text: str) -> str:
+    return _EDITION_SUFFIX_RE.sub(" ", strip_promo_tags(text)).strip()
+
+
 def _norm_title_key(text: str) -> str:
-    return _NON_ALNUM_RE.sub("", strip_promo_tags(text).lower())
+    return _NON_ALNUM_RE.sub("", _strip_edition_suffixes(text).lower())
 
 
 def _vndb_matches_game(entry: dict[str, Any], candidates: set[str]) -> bool:
@@ -228,7 +240,7 @@ async def fetch_vndb_fallback(
     session: aiohttp.ClientSession | None = None,
 ) -> dict[str, Any]:
     """Query VNDB Kana API for an exact title match (strict validation)."""
-    query = strip_promo_tags(game.original_title or game.title)
+    query = _strip_edition_suffixes(game.original_title or game.title)
     if not query:
         return {}
     candidates = {
@@ -323,7 +335,7 @@ def _extract_native_fields(game: Game) -> tuple[dict[str, Any], str]:
         "developer": developer,
         "publisher": publisher,
         "release_date": normalize_release_date(meta.get("release_date")),
-        "description": clean_description(meta.get("description")),
+        "description": clean_description(meta.get("description") or meta.get("short_text")),
         "genres": _collect_native_genres(meta, work_type),
     }
     if game.original_title and game.original_title != game.title:
@@ -374,17 +386,49 @@ async def _translate_native_payload(
         ))
 
 
+async def _fetch_store_product_api(
+    game: Game,
+    session: aiohttp.ClientSession | None,
+) -> dict[str, Any]:
+    if game.store == "dlsite":
+        return await fetch_dlsite_product(
+            game.store_game_id,
+            clean_description=clean_description,
+            normalize_release_date=normalize_release_date,
+            session=session,
+        )
+    if game.store == "jastusa":
+        meta = game.metadata if isinstance(game.metadata, dict) else {}
+        code = str(meta.get("product_code") or "").strip()
+        if code:
+            return await fetch_jastusa_product(
+                code,
+                clean_description=clean_description,
+                normalize_release_date=normalize_release_date,
+                session=session,
+            )
+    return {}
+
+
 async def fetch_store_native(
     game: Game,
     *,
     config: Any = None,
     session: aiohttp.ClientSession | None = None,
 ) -> dict[str, Any]:
-    """Build enriched Steam metadata for extra-store games (DLsite, JAST, DMM)."""
+    """Build enriched Steam metadata for extra-store games (DLsite, JAST, DMM, itch)."""
     if game.store not in EXTRA_METADATA_STORES:
         return {}
     native, work_type = _extract_native_fields(game)
-    needs_vndb = not native.get("description") or not native.get("release_date") or not native.get("developer")
+    if game.store in ("dlsite", "jastusa") and (
+        not native.get("description") or not native.get("release_date")
+    ):
+        api_meta = await _fetch_store_product_api(game, session)
+        native = merge_metadata_layers(native, api_meta)
+    needs_vndb = (
+        game.store != "itch"
+        and (not native.get("description") or not native.get("release_date") or not native.get("developer"))
+    )
     if needs_vndb:
         vndb = await fetch_vndb_fallback(game, session=session)
         # Prefer store-native fields when already present; fill gaps from VNDB.
