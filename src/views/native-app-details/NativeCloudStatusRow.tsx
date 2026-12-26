@@ -154,7 +154,7 @@ const DesktopCloudStat: FC<{
         alignItems: "center",
         gap: 8,
         cursor: interactive ? "pointer" : "default",
-        marginInlineStart: 12,
+        marginInlineStart: 20,
       }}
     >
       <span

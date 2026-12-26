@@ -93,7 +93,7 @@ const UninstallButton: FC<{ appId: number; desktop?: boolean }> = ({
         style={{
           display: "inline-flex",
           alignItems: "center",
-          marginInlineStart: 8,
+          marginInlineStart: 20,
         }}
       >
         <style>{DESKTOP_UNINSTALL_CSS}</style>
