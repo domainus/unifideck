@@ -16,7 +16,11 @@ from unifideck.services.metadata_steam_mixin import (
     STEAM_REAL_APPID_NS,
     steam_appid_miss_stale,
 )
-from unifideck.services.metadata_store_native import needs_store_native_topup
+from unifideck.services.metadata_store_native import (
+    STORE_NATIVE_SCHEMA,
+    STORE_NATIVE_SCHEMA_KEY,
+    needs_store_native_topup,
+)
 
 if TYPE_CHECKING:
     from unifideck.core.cache_manager import CacheManager
@@ -73,7 +77,11 @@ def has_complete_metadata(cache: CacheManager, game: Game) -> bool:
 
 def negative_marker(title: str) -> dict[str, object]:
     """The cache entry for "no source knew this game", for *title*."""
-    return {"_negative": True, "title": title}
+    return {
+        "_negative": True,
+        "title": title,
+        STORE_NATIVE_SCHEMA_KEY: STORE_NATIVE_SCHEMA,
+    }
 
 
 def metadata_negative_stale(cached: object, title: str) -> bool:
