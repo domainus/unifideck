@@ -156,9 +156,31 @@ echo "[1/5] Installing Unifideck runtime into ${APP_DIR}..."
 mkdir -p "${APP_DIR}/millennium" "${RUNTIME_DIR}/logs" "${APP_DIR}/defaults"
 PY_MODS_EXCLUDES=(--exclude='__pycache__' --exclude='*.pyc' --exclude='pip' --exclude='pip-*.dist-info')
 if [ "${OS}" = "Darwin" ]; then
-    # Never let Linux manylinux .so extensions from a Decky release ZIP shadow
-    # native macOS arm64 wheels installed in ${VENV_DIR}.
-    PY_MODS_EXCLUDES+=(--exclude='*.so')
+    # Never let Linux manylinux wheels from a Decky release ZIP shadow native
+    # macOS arm64 packages installed in ${VENV_DIR}.
+    PY_MODS_EXCLUDES+=(
+        --exclude='*.so'
+        --exclude='*.dist-info'
+        --exclude='aiohappyeyeballs'
+        --exclude='aiohttp'
+        --exclude='aiosignal'
+        --exclude='attr'
+        --exclude='attrs'
+        --exclude='cffi'
+        --exclude='cryptography'
+        --exclude='frozenlist'
+        --exclude='idna'
+        --exclude='jsonschema'
+        --exclude='jsonschema_specifications'
+        --exclude='multidict'
+        --exclude='propcache'
+        --exclude='pycparser'
+        --exclude='referencing'
+        --exclude='rpds'
+        --exclude='typing_extensions.py'
+        --exclude='websockets'
+        --exclude='yarl'
+    )
 fi
 rsync -a --delete "${PY_MODS_EXCLUDES[@]}" \
     "${REPO_ROOT}/py_modules/" "${APP_DIR}/py_modules/"

@@ -46,10 +46,14 @@ interface Props {
 }
 
 /** One stat, in Steam's `GameStat` markup. */
-const Stat: FC<{ label: string; value: string }> = ({ label, value }) => {
+const Stat: FC<{
+  label: string;
+  value: string;
+  statKind?: "space" | "last" | "play" | "cloud";
+}> = ({ label, value, statKind }) => {
   const c = getNativeClasses().playBar;
   return (
-    <div className={cx(c.GameStat, c.LastPlayed)}>
+    <div className={cx(c.GameStat, c.LastPlayed)} data-se-stat={statKind}>
       <div className={cx(c.GameStatRight, c.LastPlayedRight)}>
         <div className={cx(c.PlayBarLabel, c.LastPlayedLabel)}>{label}</div>
         <div className={cx(c.PlayBarDetailLabel, c.LastPlayedInfo)}>
@@ -164,6 +168,7 @@ const StatusAndStats: FC<Props> = ({ appId, overview }) => {
         <div className={c.GameStatsSection}>
           {!isBrowser && (
             <Stat
+              statKind="space"
               label={
                 installed
                   ? t("playMeta.installedSize")
@@ -173,6 +178,7 @@ const StatusAndStats: FC<Props> = ({ appId, overview }) => {
             />
           )}
           <Stat
+            statKind="last"
             label={t("playMeta.lastPlayed")}
             value={
               lastPlayed ??
@@ -181,6 +187,7 @@ const StatusAndStats: FC<Props> = ({ appId, overview }) => {
           />
           {stats.playedSecs != null && (
             <Stat
+              statKind="play"
               label={t("playMeta.played")}
               value={formatPlaytime(
                 stats.playedSecs,
@@ -191,6 +198,7 @@ const StatusAndStats: FC<Props> = ({ appId, overview }) => {
           )}
           {stats.cloudSaves !== "hidden" && (
             <Stat
+              statKind="cloud"
               label={t("playMeta.cloudSaves")}
               value={t(cloudSaveValueKey(stats.cloudSaves))}
             />

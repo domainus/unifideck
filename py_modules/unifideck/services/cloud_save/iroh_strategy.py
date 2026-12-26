@@ -220,6 +220,14 @@ class IrohCloudSaveStrategy(CloudSaveStrategy):
         except Exception as exc:
             raise CloudUnreachableError(str(exc)) from exc
 
+    def _has_local_saves(self, game_id: str, local_dir: str) -> bool:
+        from unifideck.services.cloud_save import safety
+
+        target = self.resolve_target(game_id)
+        if target is not None and target.include_globs:
+            return int(_glob_snapshot(local_dir, target.include_globs)["file_count"]) > 0
+        return bool(safety.has_save_data(local_dir))
+
     async def _do_sync_down(
         self, game_id: str, local_dir: str, force: bool,
     ) -> bool:
@@ -233,7 +241,8 @@ class IrohCloudSaveStrategy(CloudSaveStrategy):
                 return False
             if not info or not info.get("has_saves"):
                 return True
-            if record is not None:
+            has_local = await asyncio.to_thread(self._has_local_saves, game_id, local_dir)
+            if has_local and record is not None:
                 local_fp = await asyncio.to_thread(self._local_fingerprint, game_id)
                 cloud_ts = float(info.get("timestamp") or 0.0) or None
                 if verdict(record, local_fp, cloud_ts) == "local_newer":
@@ -242,6 +251,11 @@ class IrohCloudSaveStrategy(CloudSaveStrategy):
                         self.store_id, game_id,
                     )
                     return True
+            elif not has_local:
+                logger.info(
+                    "[IrohSync] no local saves for %s:%s — auto-pulling from cloud",
+                    self.store_id, game_id,
+                )
         res = await self._iroh.pull_save(self.store_id, game_id, local_dir)
         return bool(res.get("ok"))
 

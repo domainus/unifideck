@@ -28,6 +28,7 @@ import {
   heroTopCss,
   patchActionButton,
   patchArtwork,
+  patchDesktopNonSteamNotice,
   patchTabbedPage,
   setActionRowDecorator,
   setPlaySectionDecorator,
@@ -49,6 +50,7 @@ import { NativeAchievements } from "./NativeAchievements";
 import { HeaderLatchNudge } from "./HeaderLatchNudge";
 import { GameInfoTabAddon } from "./GameInfoTabAddon";
 import { NativeStatusAndStats } from "./NativeStatusAndStats";
+import { DesktopGameInfoSection } from "./DesktopGameInfoSection";
 
 const LOG = "[Unifideck NativeDetails]";
 const SURFACE = "native-app-details";
@@ -198,6 +200,10 @@ function decorateTabs(
 export function startNativeAppDetails(): (() => void) | null {
   let unpatchButton: (() => void) | null = null;
   let unpatchTabs: (() => void) | null = null;
+  let unpatchDesktopInfo: (() => void) | null = null;
+  const isMillennium = Boolean(
+    (window as unknown as { MILLENNIUM_API?: unknown }).MILLENNIUM_API,
+  );
   try {
     unpatchButton = patchActionButton(
       (element, appId) => (
@@ -213,17 +219,36 @@ export function startNativeAppDetails(): (() => void) | null {
       return null;
     }
     unpatchTabs = patchTabbedPage(decorateTabs);
-    const isMillennium = Boolean(
-      (window as unknown as { MILLENNIUM_API?: unknown }).MILLENNIUM_API,
-    );
     if (!unpatchTabs && !isMillennium) {
       reportSurface(SURFACE, "off", { detail: "tabbed page", cost: COST });
       unpatchButton();
       return null;
     }
+    if (isMillennium) {
+      unpatchDesktopInfo = patchDesktopNonSteamNotice(
+        (appId, overview, fallback) => (
+          <DesktopGameInfoSection
+            appId={appId}
+            overview={overview}
+            fallback={fallback}
+          />
+        ),
+      );
+      reportSurface(
+        "desktop-game-info",
+        unpatchDesktopInfo ? "ok" : "off",
+        unpatchDesktopInfo
+          ? {}
+          : {
+              detail: "non-steam notice",
+              cost: "Desktop Steam game info panel",
+            },
+      );
+    }
   } catch (e) {
     console.error(`${LOG} install failed; using the legacy game page:`, e);
     reportSurface(SURFACE, "off", { detail: String(e), cost: COST });
+    unpatchDesktopInfo?.();
     unpatchTabs?.();
     unpatchButton?.();
     return null;
@@ -254,12 +279,14 @@ export function startNativeAppDetails(): (() => void) | null {
   console.log(`${LOG} active`);
   const button = unpatchButton;
   const tabs = unpatchTabs;
+  const desktopInfo = unpatchDesktopInfo;
   return () => {
     setNativeAppDetailsActive(false);
     unpatchArtwork?.();
     setActionRowDecorator(null);
     setPlaySectionDecorator(null);
     unpatchActionRow();
+    desktopInfo?.();
     tabs?.();
     button();
   };

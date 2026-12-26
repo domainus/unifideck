@@ -240,6 +240,20 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
         # Fire and forget; background task
         _track(asyncio.create_task(self.sync_down(store, game_id)))
 
+    @subscribe(Events.DOWNLOAD_COMPLETE)
+    async def _on_download_complete(self, **kwargs: Any) -> None:
+        """Auto-pull cloud saves onto a freshly installed game (when no local save exists)."""
+        if not self._auto_enabled("auto_pull_on_launch", default=True):
+            return
+        game = kwargs.get("game")
+        store = getattr(game, "store", None)
+        game_id = getattr(game, "store_game_id", None)
+        if not isinstance(store, str) or not isinstance(game_id, str) or not store or not game_id:
+            return
+        if self._strategy_for(store, game_id) is None:
+            return
+        _track(asyncio.create_task(self.sync_down(store, game_id, force=False)))
+
     @subscribe(Events.GAME_STOPPED)
     async def _on_game_stopped(self, **kwargs: Any) -> None:
         """Upload saves after the game exits, unless ``cloud.auto_push_on_stop`` is off.

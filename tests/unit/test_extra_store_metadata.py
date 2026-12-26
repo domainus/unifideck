@@ -322,3 +322,15 @@ def test_metadata_display_and_library_facets_surface_store_native_data() -> None
         {"description": "Keep me", "genres": ["RPG"]},
         {"description": None, "genres": [], "developer": "UnifiDB Dev"},
     ) == {"description": "Keep me", "genres": ["RPG"], "developer": "UnifiDB Dev"}
+
+    # Desktop Steam (Millennium) shortcut_metadata synthesis works without a Steam AppID.
+    from unifideck.services.metadata_store_native import build_shortcut_appdetails_map
+
+    shortcut_map = build_shortcut_appdetails_map(cache, [rebuilt])
+    shaped = shortcut_map["2147483700"]
+    assert shaped["name"] == "Red Hood's Woods"
+    assert shaped["developers"] == ["Circle Forest"]
+    assert shaped["publishers"] == ["Circle Forest"]
+    assert shaped["release_date"] == {"date": "1 May, 2023"}
+    assert "Original title: 赤ずきんの森" in shaped["short_description"]
+    assert shaped["website"] == "https://www.dlsite.com/home/work/=/product_id/RJ259845.html"
