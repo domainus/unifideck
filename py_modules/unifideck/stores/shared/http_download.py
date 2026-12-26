@@ -13,8 +13,10 @@ import contextlib
 import json
 import logging
 import re
+import threading
 import time
 import urllib.parse
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -30,6 +32,7 @@ ProgressCallback = Callable[[dict[str, Any]], Awaitable[None]]
 _CHUNK_BYTES = 1024 * 1024
 _REPORT_INTERVAL_S = 1.0
 _PARTS_MANIFEST = ".parts.json"
+_MANIFEST_LOCK = threading.Lock()
 
 
 def parse_content_disposition_filename(header: str) -> str | None:
@@ -179,7 +182,12 @@ def _load_parts_manifest(staging: Path) -> dict[str, str]:
     try:
         data = json.loads(manifest.read_text(encoding="utf-8"))
         if isinstance(data, dict):
-            return {str(k): str(v) for k, v in data.items() if isinstance(v, str)}
+            # Older versions could assign the same file to multiple parts.
+            names = Counter(v.casefold() for v in data.values() if isinstance(v, str))
+            return {
+                k: v for k, v in data.items()
+                if isinstance(v, str) and names[v.casefold()] == 1
+            }
     except (OSError, ValueError):
         pass
     return {}
@@ -187,8 +195,9 @@ def _load_parts_manifest(staging: Path) -> dict[str, str]:
 
 def _save_parts_manifest(staging: Path, data: dict[str, str]) -> None:
     manifest = staging / _PARTS_MANIFEST
-    with contextlib.suppress(OSError):
-        manifest.write_text(json.dumps(data), encoding="utf-8")
+    tmp = staging / ".parts.json.tmp"
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    tmp.replace(manifest)
 
 
 def find_completed_staged_part(staging: Path, part_key: str) -> tuple[Path, int] | None:
@@ -207,19 +216,55 @@ def find_completed_staged_part(staging: Path, part_key: str) -> tuple[Path, int]
     return None
 
 
-def _existing_part_offset(staging: Path, part_key: str) -> tuple[str | None, int]:
+def _part_meta_path(staging: Path, filename: str) -> Path:
+    return staging / f"{filename}.part.meta"
+
+
+def _extract_resume_validator(headers: Any) -> str | None:
+    """Return an RFC 9110 ``If-Range`` validator (strong ETag or Last-Modified)."""
+    etag = str(headers.get("ETag") or headers.get("etag") or "").strip()
+    if etag and not etag.lower().startswith("w/"):
+        return etag
+    last_mod = str(headers.get("Last-Modified") or headers.get("last-modified") or "").strip()
+    return last_mod or None
+
+
+def _validator_changed(saved: str | None, headers: Any) -> bool:
+    if not saved:
+        return False
+    current = _extract_resume_validator(headers)
+    return bool(current and current != saved)
+
+
+def _existing_part_state(staging: Path, part_key: str) -> tuple[str | None, int, str | None]:
     name = _load_parts_manifest(staging).get(part_key)
     if not name:
-        return None, 0
+        return None, 0, None
     part = staging / f"{name}.part"
     try:
         if part.is_file():
             size = part.stat().st_size
             if size > 0:
-                return name, size
+                meta = _part_meta_path(staging, name)
+                validator = meta.read_text(encoding="utf-8").strip() if meta.is_file() else ""
+                return name, size, validator or None
     except OSError:
         pass
-    return name, 0
+    return name, 0, None
+
+
+def _discard_part(staging: Path, filename: str) -> None:
+    for path in (staging / f"{filename}.part", _part_meta_path(staging, filename)):
+        with contextlib.suppress(OSError):
+            path.unlink(missing_ok=True)
+
+
+def _finalize_part(staging: Path, filename: str) -> Path:
+    dest = staging / filename
+    (staging / f"{filename}.part").replace(dest)
+    with contextlib.suppress(OSError):
+        _part_meta_path(staging, filename).unlink(missing_ok=True)
+    return dest
 
 
 def _resolve_part_filename(
@@ -244,26 +289,51 @@ async def _try_promote_complete_part(
     staging: Path,
     known_name: str,
     offset: int,
+    saved_validator: str | None = None,
 ) -> Path | None:
-    """Promote ``.part`` on HTTP 416 if it already matches remote size, else drop it."""
+    """Promote ``.part`` on HTTP 416 if it already matches remote size and validator."""
     remote_total = parse_content_range_total(resp.headers.get("Content-Range", ""))
     part_path = staging / f"{known_name}.part"
-    dest = staging / known_name
-    if remote_total > 0 and offset == remote_total and part_path.is_file():
-        await asyncio.to_thread(part_path.replace, dest)
-        return dest
-    with contextlib.suppress(OSError):
-        part_path.unlink(missing_ok=True)
+    if (
+        not _validator_changed(saved_validator, resp.headers)
+        and remote_total > 0
+        and offset == remote_total
+        and part_path.is_file()
+    ):
+        return await asyncio.to_thread(_finalize_part, staging, known_name)
+    await asyncio.to_thread(_discard_part, staging, known_name)
     return None
 
 
-async def _record_part_filename(
-    staging: Path, part_key: str, filename: str,
-) -> None:
-    manifest = await asyncio.to_thread(_load_parts_manifest, staging)
-    if manifest.get(part_key) != filename:
-        manifest[part_key] = filename
-        await asyncio.to_thread(_save_parts_manifest, staging, manifest)
+def _record_part_filename(
+    staging: Path, part_key: str, filename: str, validator: str | None = None,
+) -> str:
+    # Reserve both the published name and the partial file before streaming.
+    with _MANIFEST_LOCK:
+        manifest = _load_parts_manifest(staging)
+        if manifest.get(part_key) != filename:
+            used = {_PARTS_MANIFEST, ".parts.json.tmp"}
+            for name in manifest.values():
+                folded = name.casefold()
+                used.update((folded, folded + ".part", folded + ".part.meta"))
+            original = Path(filename)
+            index = 1
+            while (
+                filename.casefold() in used
+                or filename.casefold() + ".part" in used
+                or filename.casefold() + ".part.meta" in used
+            ):
+                index += 1
+                filename = f"{original.stem}-{index}{original.suffix}"
+            manifest[part_key] = filename
+            _save_parts_manifest(staging, manifest)
+        meta = _part_meta_path(staging, filename)
+        if validator:
+            meta.write_text(validator, encoding="utf-8")
+        else:
+            with contextlib.suppress(OSError):
+                meta.unlink(missing_ok=True)
+        return filename
 
 
 async def _report_reused_part(
@@ -313,6 +383,71 @@ def _expected_part_size(resp: aiohttp.ClientResponse, offset: int, label: str) -
     return None if resp.headers.get("Content-Encoding") else resp.content_length
 
 
+def _resume_request_state(
+    staging: Path, part_key: str,
+) -> tuple[str | None, int, str | None, dict[str, str]]:
+    known_name, offset, validator = _existing_part_state(staging, part_key)
+    headers: dict[str, str] = {}
+    if offset > 0:
+        headers["Range"] = f"bytes={offset}-"
+        if validator:
+            headers["If-Range"] = validator
+    return known_name, offset, validator, headers
+
+
+def _prepare_part_target(
+    staging: Path,
+    part_key: str,
+    resp: aiohttp.ClientResponse,
+    known_name: str | None,
+    default_name: str,
+    resumed: bool,
+) -> tuple[str, Path]:
+    # Signed URLs can change filenames. A range belongs to the original part.
+    raw_name = known_name if resumed and known_name else _resolve_part_filename(
+        resp, known_name, default_name,
+    )
+    filename = _record_part_filename(
+        staging, part_key, raw_name, _extract_resume_validator(resp.headers),
+    )
+    return filename, staging / f"{filename}.part"
+
+
+async def _stream_verified_part(
+    resp: aiohttp.ClientResponse,
+    *,
+    staging: Path,
+    part_key: str,
+    known_name: str | None,
+    offset: int,
+    default_name: str,
+    error_label: str,
+    progress_callback: ProgressCallback | None,
+    base_downloaded: int,
+    total_override: int,
+    start_time: float | None,
+    log_prefix: str,
+) -> tuple[Path, int]:
+    expected = _expected_part_size(resp, offset, error_label)
+    resumed = resp.status == 206 and offset > 0
+    filename, part_path = await asyncio.to_thread(
+        _prepare_part_target, staging, part_key, resp, known_name, default_name, resumed,
+    )
+    resume_offset = offset if resumed else 0
+    if resumed:
+        logger.info("%s resuming %s from byte %d", log_prefix, filename, resume_offset)
+    written = await stream_response_to_file(
+        resp, part_path, progress_callback=progress_callback,
+        base_downloaded=base_downloaded + resume_offset,
+        total_override=total_override, start_time=start_time,
+        log_prefix=log_prefix, append=resumed, preserve_on_cancel=True,
+    )
+    if expected is not None and resume_offset + written != expected:
+        raise IncompleteDownloadError(f"{error_label}: incomplete download.")
+    dest = await asyncio.to_thread(_finalize_part, staging, filename)
+    return dest, resume_offset + written
+
+
 async def resumable_download_part(
     session: aiohttp.ClientSession,
     url: str,
@@ -337,40 +472,26 @@ async def resumable_download_part(
         )
         return dest, size
 
-    known_name, offset = await asyncio.to_thread(_existing_part_offset, staging, part_key)
-    headers = {"Range": f"bytes={offset}-"} if offset > 0 else {}
-
-    async with session.get(url, headers=headers, allow_redirects=True) as resp:
-        if resp.status == 416 and known_name and offset > 0:
-            promoted = await _try_promote_complete_part(resp, staging, known_name, offset)
-            if promoted is not None:
-                return promoted, offset
-            return await resumable_download_part(
-                session, url, staging=staging, part_key=part_key,
-                default_name=default_name, error_label=error_label,
-                progress_callback=progress_callback,
-                base_downloaded=base_downloaded, total_override=total_override,
-                start_time=start_time, log_prefix=log_prefix,
+    for _attempt in range(2):
+        known_name, offset, validator, headers = await asyncio.to_thread(
+            _resume_request_state, staging, part_key,
+        )
+        async with session.get(url, headers=headers, allow_redirects=True) as resp:
+            if resp.status == 416 and known_name and offset > 0:
+                promoted = await _try_promote_complete_part(
+                    resp, staging, known_name, offset, validator,
+                )
+                if promoted is not None:
+                    return promoted, offset
+                continue
+            if resp.status == 206 and known_name and _validator_changed(validator, resp.headers):
+                logger.info("%s remote file changed for %s; restarting from byte 0", log_prefix, known_name)
+                await asyncio.to_thread(_discard_part, staging, known_name)
+                continue
+            return await _stream_verified_part(
+                resp, staging=staging, part_key=part_key, known_name=known_name,
+                offset=offset, default_name=default_name, error_label=error_label,
+                progress_callback=progress_callback, base_downloaded=base_downloaded,
+                total_override=total_override, start_time=start_time, log_prefix=log_prefix,
             )
-        expected = _expected_part_size(resp, offset, error_label)
-        resumed = resp.status == 206 and offset > 0
-        # Signed URLs can change filenames. A range belongs to the original part.
-        filename = known_name if resumed and known_name else _resolve_part_filename(
-            resp, known_name, default_name,
-        )
-        await _record_part_filename(staging, part_key, filename)
-        dest, part_path = staging / filename, staging / f"{filename}.part"
-        resume_offset = offset if resumed else 0
-        if resumed:
-            logger.info("%s resuming %s from byte %d", log_prefix, filename, resume_offset)
-
-        written = await stream_response_to_file(
-            resp, part_path, progress_callback=progress_callback,
-            base_downloaded=base_downloaded + resume_offset,
-            total_override=total_override, start_time=start_time,
-            log_prefix=log_prefix, append=resumed, preserve_on_cancel=True,
-        )
-        if expected is not None and resume_offset + written != expected:
-            raise IncompleteDownloadError(f"{error_label}: incomplete download.")
-        await asyncio.to_thread(part_path.replace, dest)
-        return dest, resume_offset + written
+    raise RuntimeError(f"{error_label}: could not establish a consistent download range.")

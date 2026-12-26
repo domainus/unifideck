@@ -352,3 +352,93 @@ async def test_download_does_not_promote_expired_or_short_response(
             default_name="game.zip", error_label="Test",
         )
     assert find_completed_staged_part(tmp_path, "part1") is None
+
+
+@pytest.mark.asyncio
+async def test_distinct_parts_with_same_server_filename_do_not_overwrite(
+    tmp_path: Path,
+) -> None:
+    staging = tmp_path / "staging"
+    staging.mkdir()
+
+    class _SameNameSession:
+        def get(self, url: str, **_kw: Any):
+            payload = b"PART1" if url.endswith("/1") else b"PART2"
+            return _FakeResponse(
+                200,
+                [payload],
+                {
+                    "Content-Length": str(len(payload)),
+                    "Content-Disposition": 'attachment; filename="game.zip"',
+                },
+                url,
+            )
+
+    session = _SameNameSession()
+    p1, _ = await resumable_download_part(
+        session, "https://cdn.example/1", staging=staging,  # type: ignore[arg-type]
+        part_key="part1", default_name="game.zip", error_label="Test",
+    )
+    p2, _ = await resumable_download_part(
+        session, "https://cdn.example/2", staging=staging,  # type: ignore[arg-type]
+        part_key="part2", default_name="game.zip", error_label="Test",
+    )
+    assert p1 != p2
+    assert p1.read_bytes() == b"PART1"
+    assert p2.read_bytes() == b"PART2"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("honor_if_range", [True, False])
+async def test_resume_restarts_when_remote_etag_changes(
+    tmp_path: Path, honor_if_range: bool,
+) -> None:
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    seen_headers: list[dict[str, str]] = []
+
+    class _VersionedSession:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def get(self, url: str, *, headers: dict[str, str] | None = None, **_kw: Any):
+            self.calls += 1
+            req_headers = dict(headers or {})
+            seen_headers.append(req_headers)
+            if self.calls == 1:
+                return _FakeResponse(
+                    200,
+                    [b"AA", b"AA"],
+                    {"Content-Length": "4", "ETag": '"v1"'},
+                    url,
+                    cancel_after=1,
+                )
+            if not honor_if_range and "Range" in req_headers:
+                return _FakeResponse(
+                    206,
+                    [b"BB"],
+                    {"Content-Length": "2", "Content-Range": "bytes 2-3/4", "ETag": '"v2"'},
+                    url,
+                )
+            return _FakeResponse(
+                200,
+                [b"BBBB"],
+                {"Content-Length": "4", "ETag": '"v2"'},
+                url,
+            )
+
+    session = _VersionedSession()
+    with pytest.raises(asyncio.CancelledError):
+        await resumable_download_part(
+            session, "https://cdn.example/game.zip", staging=staging,  # type: ignore[arg-type]
+            part_key="part1", default_name="game.zip", error_label="Test",
+        )
+
+    dest, size = await resumable_download_part(
+        session, "https://cdn.example/game.zip", staging=staging,  # type: ignore[arg-type]
+        part_key="part1", default_name="game.zip", error_label="Test",
+    )
+    assert size == 4
+    assert dest.read_bytes() == b"BBBB"
+    assert seen_headers[1] == {"Range": "bytes=2-", "If-Range": '"v1"'}
+    assert not (staging / "game.zip.part.meta").exists()

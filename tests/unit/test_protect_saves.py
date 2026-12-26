@@ -112,3 +112,19 @@ async def test_refuses_recursive_backup(tmp_path, backups):
     with pytest.raises(RuntimeError, match="Save location contains"):
         await protect.protect_saves("dlsite", "RJ259845", config={"games.RJ259845.save_path": str(tmp_path)})
     assert not backups.exists()
+
+
+def test_same_second_backups_do_not_merge_deleted_slots(tmp_path, backups):
+    saves = tmp_path / "saves"
+    saves.mkdir()
+    (saves / "slot1.sav").write_text("one")
+    first = safety.snapshot_backup(saves, "dlsite", "RJ259845", now=1700000000.0)
+    (saves / "slot1.sav").unlink()
+    (saves / "slot2.sav").write_text("two")
+    second = safety.snapshot_backup(saves, "dlsite", "RJ259845", now=1700000000.0)
+
+    assert first is not None
+    assert second is not None
+    assert first != second
+    assert [f.name for f in first.iterdir()] == ["slot1.sav"]
+    assert [f.name for f in second.iterdir()] == ["slot2.sav"]
