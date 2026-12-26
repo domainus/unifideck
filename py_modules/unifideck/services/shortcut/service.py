@@ -225,14 +225,17 @@ class ShortcutService(
     async def sync_desktop_entries(
         self,
         *,
+        shortcuts: dict[str, Any] | None = None,
         app_dir: Path | None = None,
         refresh_cache: bool = True,
     ) -> dict[str, int]:
         """Sync Linux Start Menu ``.desktop`` entries for installed games."""
-        await self._load_shortcuts()
+        if shortcuts is None:
+            await self._load_shortcuts()
+            if self._shortcuts_unreadable:
+                return {"written": 0, "removed": 0}
+            shortcuts = self._shortcuts
         await self._load_games_map()
-        if self._shortcuts_unreadable:
-            return {"written": 0, "removed": 0}
         grid_dir = (
             Path(self._shortcuts_path).parent / "grid"
             if self._shortcuts_path
@@ -240,7 +243,7 @@ class ShortcutService(
         )
         return await asyncio.to_thread(
             _sync_desktop_entries,
-            self._shortcuts,
+            shortcuts,
             self._games_map,
             grid_dir=grid_dir,
             launcher_path=self._launcher_path,
