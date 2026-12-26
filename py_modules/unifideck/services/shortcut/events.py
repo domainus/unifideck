@@ -324,7 +324,7 @@ class EventsMixin:
         ) -> int | None: ...
         async def reconcile(
             self, games: Sequence[Game], *, force: bool | frozenset[str] = ...,
-            valid_stores: SweepableStores | None = ...,
+            valid_stores: SweepableStores | None = ..., sweep: bool = ...,
         ) -> dict[str, int]: ...
 
     @subscribe(Events.DOWNLOAD_COMPLETE)
