@@ -28,6 +28,7 @@ import json
 import logging
 import os
 import shutil
+import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -186,6 +187,33 @@ def snapshot(directory: str | Path) -> dict[str, Any]:
     }
 
 
+def _next_backup_stamp(root: Path, floor_ns: int) -> int:
+    stamp = floor_ns
+    for entry in root.iterdir():
+        seconds, _, fraction = entry.name.partition(".")
+        if seconds.isdigit() and (not fraction or fraction.isdigit()):
+            previous = int(seconds) * 10**9 + int(fraction.ljust(9, "0")[:9])
+            stamp = max(stamp, previous + 1)
+    return stamp
+
+
+def _publish_backup(tmp: Path, root: Path, now: float | None = None) -> Path:
+    """Keep timestamps increasing even when rotation frees an earlier name."""
+    stamp = time.time_ns() if now is None else int(now * 10**9)
+    while True:
+        stamp = _next_backup_stamp(root, stamp)
+        seconds_part, ns = divmod(stamp, 10**9)
+        dest = root / (f"{seconds_part}.{ns:09d}" if ns else str(seconds_part))
+        try:
+            tmp.rename(dest)
+            break
+        except OSError:
+            if not dest.is_dir():
+                raise
+    _rotate_backups(root)
+    return dest
+
+
 def _rotate_backups(dest_root: Path) -> None:
     """Keep only the newest ``_KEEP_BACKUPS`` snapshot dirs."""
     try:
@@ -215,12 +243,11 @@ def snapshot_backup(
     if not has_save_data(src):
         return None
     dest_root = _backups_root() / store / game_id
-    stamp = str(int(now if now is not None else time.time()))
-    dest = dest_root / stamp
     try:
         dest_root.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(src, dest, dirs_exist_ok=True)
-        _rotate_backups(dest_root)
+        with tempfile.TemporaryDirectory(dir=dest_root.parent) as tmp:
+            shutil.copytree(src, tmp, dirs_exist_ok=True)
+            dest = _publish_backup(Path(tmp), dest_root, now)
         logger.info("[CloudSafety] Backed up %s/%s saves -> %s", store, game_id, dest)
         return dest
     except Exception as e:

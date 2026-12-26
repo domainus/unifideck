@@ -6,7 +6,6 @@ import asyncio
 import logging
 import shutil
 import tempfile
-import time
 from pathlib import Path
 from typing import Any
 
@@ -35,13 +34,7 @@ def _snapshot(target: SaveTarget, dest: Path) -> Path | None:
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         if not _copy(target, tmp):
             return None
-        # Keep Unix-second ordering with the existing cloud snapshots while
-        # distinguishing two local operations in the same second.
-        stamp = time.time_ns()
-        snapshot = dest / f"{stamp // 10**9}.{stamp % 10**9:09d}"
-        Path(tmp).rename(snapshot)
-    safety._rotate_backups(dest)
-    return snapshot
+        return safety._publish_backup(Path(tmp), dest)
 
 
 def _protect(store: str, game_id: str, config: Any, cache: Any, title: str, install_path: str) -> Path | None:

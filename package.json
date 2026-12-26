@@ -12,6 +12,7 @@
     "build:millennium": "rollup -c millennium/rollup.millennium.mjs",
     "watch": "rollup -c -w",
     "test": "vitest run",
+    "test:tear": "cd tests/tear && tear test --runs 10",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:backend": "python3 -m pytest py_modules/ --cov=py_modules/unifideck --cov-report=term-missing -q",
@@ -53,6 +54,7 @@
   "author": "mubaraknuman",
   "license": "GPL-3.0-or-later",
   "devDependencies": {
+    "@anomaly/tear": "0.4.0",
     "@decky/rollup": "^1.0.2",
     "@rollup/plugin-commonjs": "^29.0.0",
     "@rollup/plugin-json": "^6.1.0",
