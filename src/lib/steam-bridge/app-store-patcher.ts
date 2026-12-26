@@ -42,6 +42,7 @@ import { toSignedAppId, toUnsignedAppId } from "./appid";
 
 let steamAppIdMappings: Record<number, number> = {};
 let appDetailsCache: Record<number, AppDetails> = {};
+let shortcutDetailsCache: Record<number, AppDetails> = {};
 const patchedOverviews = new Set<number>();
 
 /** Resolves once `loadFromBackend()` has completed (mappings +
@@ -59,6 +60,7 @@ interface BackendMappingsResponse {
 /** `data` payload of `get_steam_metadata_cache` (post-envelope). */
 interface BackendMetadataResponse {
   metadata?: Record<string, AppDetailsRaw>;
+  shortcut_metadata?: Record<string, AppDetailsRaw>;
 }
 
 interface AppDetailsRaw {
@@ -248,6 +250,19 @@ interface OverviewMutable extends AppOverview {
   TriggerChange?: () => void;
 }
 
+function lookupShortcutDetails(shortcutAppId: number): AppDetails | null {
+  const realId = lookupRealId(shortcutAppId);
+  if (realId && appDetailsCache[realId]) {
+    return appDetailsCache[realId];
+  }
+  return (
+    shortcutDetailsCache[toUnsignedAppId(shortcutAppId)] ??
+    shortcutDetailsCache[toSignedAppId(shortcutAppId)] ??
+    shortcutDetailsCache[shortcutAppId] ??
+    null
+  );
+}
+
 function injectMetadataIntoOverview(overview: OverviewMutable): boolean {
   if (!overview) return false;
   const rawAppId =
@@ -256,9 +271,7 @@ function injectMetadataIntoOverview(overview: OverviewMutable): boolean {
       : overview.appid;
   if (typeof rawAppId !== "number") return false;
   if (patchedOverviews.has(rawAppId)) return false;
-  const realId = lookupRealId(rawAppId);
-  if (!realId) return false;
-  const details = appDetailsCache[realId];
+  const details = lookupShortcutDetails(rawAppId);
   if (!details) return false;
   if (
     typeof details.strDeveloperName === "string" &&
@@ -315,7 +328,6 @@ async function loadFromBackend(): Promise<void> {
   } catch (e) {
     console.error("[Unifideck Store Patch] failed to load mappings:", e);
   }
-  if (Object.keys(steamAppIdMappings).length === 0) return;
   try {
     const metaRaw = await call<[], unknown>(rpcRoutes.getSteamMetadataCache);
     const metaResp = unwrapRpcEnvelope<BackendMetadataResponse | null>(
@@ -330,6 +342,16 @@ async function loadFromBackend(): Promise<void> {
         const steamId = Number(k);
         if (Number.isNaN(steamId)) continue;
         appDetailsCache[steamId] = buildDetails(steamId, raw);
+      }
+    }
+    if (metaResp?.shortcut_metadata) {
+      for (const [k, raw] of Object.entries(metaResp.shortcut_metadata)) {
+        const shortcutId = Number(k);
+        if (Number.isNaN(shortcutId)) continue;
+        shortcutDetailsCache[toUnsignedAppId(shortcutId)] = buildDetails(
+          toUnsignedAppId(shortcutId),
+          raw,
+        );
       }
     }
   } catch (e) {
@@ -368,7 +390,7 @@ export async function reinjectMetadataWhenLoaded(
   // may still be in-flight; on subsequent calls the cached
   // promise resolves immediately.
   if (_backendLoadPromise) await _backendLoadPromise;
-  if (!lookupRealId(shortcutAppId)) return;
+  if (!lookupShortcutDetails(shortcutAppId)) return;
   forceInjectMetadataForShortcut(shortcutAppId);
 }
 
@@ -397,49 +419,51 @@ export async function applyAppStorePatch(): Promise<PatchHandle> {
 
   appStore.GetAppOverviewByAppID = (id: number) => {
     const own = origGetOverview(id);
-    if (!lookupRealId(id)) return own;
+    if (!lookupShortcutDetails(id)) return own;
     // This getter runs on every overview read across the whole library, not
     // just on AppDetails open. Only re-spoof an id we have not already
     // patched — the previous code fired an RPC round-trip here every time.
     if (!patchedOverviews.has(toUnsignedAppId(id))) {
       void reinjectMetadataWhenLoaded(id);
     }
-    // ALWAYS the shortcut's own overview. This used to return
-    // `origGetOverview(realId)` — the matched Steam app's whole overview
-    // object — falling back to `storeDataCache[realId]`, whose synthetic
-    // `appid` / `GameID()` are also the real Steam app's. Either way Steam
-    // resolved our shortcut to a different app and launched it under that
-    // identity: the 2026-08-25 bundle shows Ys I (shortcut 3969905431)
-    // tracked as `gameID 223810` and Trails (3057628334) as `251150`, so
-    // the loading screen waited on a window for an app that never started
-    // and the game ran behind it with only Abort available. Borrowed store
-    // metadata reaches the UI through `injectMetadataIntoOverview`, which
-    // copies fields onto THIS object and never touches identity.
     return own;
   };
   appDetailsStore.GetAppDetails = (id: number) => {
     const own = origGetDetails(id);
     const realId = lookupRealId(id);
-    if (!realId) return own;
-    const borrowed = origGetDetails(realId) ?? appDetailsCache[realId] ?? null;
+    const borrowed = realId
+      ? origGetDetails(realId) ?? appDetailsCache[realId] ?? null
+      : lookupShortcutDetails(id);
+    if (!borrowed) return own;
     return borrowDetails(borrowed, id, own);
   };
   // `GetAppData` is deliberately NOT patched. The old patch returned Steam's
   // own data when present and, only when it was missing, a made-up
   // `{overview, details}` pair — the same partial-details crash as above.
 
+  const onSyncCompleted = () => {
+    patchedOverviews.clear();
+    _backendLoadPromise = loadFromBackend();
+  };
+  window.addEventListener("unifideck-sync-completed", onSyncCompleted);
+
+  const totalMeta =
+    Object.keys(appDetailsCache).length +
+    Object.keys(shortcutDetailsCache).length;
   console.log(
     `[Unifideck Store Patch] active — ${
       Object.keys(steamAppIdMappings).length
-    } mappings, ${Object.keys(appDetailsCache).length} metadata entries`,
+    } mappings, ${totalMeta} metadata entries`,
   );
 
   return {
     remove: () => {
+      window.removeEventListener("unifideck-sync-completed", onSyncCompleted);
       appStore.GetAppOverviewByAppID = origGetOverview;
       appDetailsStore.GetAppDetails = origGetDetails;
       steamAppIdMappings = {};
       appDetailsCache = {};
+      shortcutDetailsCache = {};
       patchedOverviews.clear();
     },
   };

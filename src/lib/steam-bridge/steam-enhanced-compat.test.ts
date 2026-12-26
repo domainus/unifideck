@@ -229,4 +229,15 @@ describe("steam-enhanced-compat", () => {
     expect(textClick.defaultPrevented).toBe(false);
     expect(clickSpy).toHaveBeenCalledTimes(2);
   });
+
+  it("maps distinct Steam-Enhanced play-bar icons for space, last played, playtime, and cloud saves", () => {
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain('[data-se-stat="space"]');
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-drive-download");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain('[data-se-stat="last"]');
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-calendar");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain('[data-se-stat="play"]');
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-clock");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("[data-unifideck-cloud-stat]");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain('[data-unifideck-uninstall="desktop"]');
+  });
 });

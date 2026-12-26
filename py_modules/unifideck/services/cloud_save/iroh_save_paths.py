@@ -95,6 +95,12 @@ def _detect_in_install_dir(base_dir: Path) -> SaveTarget | None:
         return SaveTarget(str(base_dir), ("Save*.lsd", "save*.lsd", "Save*.LSD"))
     if _dir_is_rgss(base_dir):
         return SaveTarget(str(base_dir), RGSS_SAVE_GLOBS)
+    # RPG Maker MV / MZ create ``www/save`` or ``save`` only after the first save;
+    # detect them proactively so auto-pull on a fresh install lands in the right folder.
+    if (base_dir / "www" / "index.html").is_file():
+        return SaveTarget(str(base_dir / "www" / "save"))
+    if (base_dir / "data" / "System.json").is_file() and (base_dir / "js").is_dir():
+        return SaveTarget(str(base_dir / "save"))
     return None
 
 

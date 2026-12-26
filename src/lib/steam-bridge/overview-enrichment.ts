@@ -427,6 +427,17 @@ export async function enrichPlaytime(): Promise<void> {
     }
     if (count > 0) {
       console.log(`[Unifideck] Enriched playtime for ${count} shortcuts`);
+      try {
+        window.dispatchEvent(new Event("se-played-overviews"));
+        const mainWin = desktopMainWindow() as {
+          BrowserWindow?: { dispatchEvent?: (e: Event) => boolean };
+        } | null;
+        mainWin?.BrowserWindow?.dispatchEvent?.(
+          new Event("se-played-overviews"),
+        );
+      } catch {
+        /* ignore if Steam-Enhanced is not active */
+      }
     }
   })().finally(() => {
     playtimeInFlight = null;

@@ -540,3 +540,39 @@ async def test_list_iroh_steam_games_marks_and_sorts_cloud_support(
         ("10", False, True),
     ]
 
+
+@pytest.mark.asyncio
+async def test_iroh_auto_pulls_when_no_local_save_even_with_stale_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An empty local save folder must never be skipped as ``local_newer``."""
+    from unifideck.services.cloud_save.iroh_save_paths import _detect_in_install_dir
+    from unifideck.services.cloud_save.iroh_strategy import IrohCloudSaveStrategy
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    save_dir = tmp_path / "game" / "save"
+    save_dir.mkdir(parents=True)
+
+    # Proactive RPG Maker MV/MZ detection works before save/ exists.
+    mv_dir = tmp_path / "mv_game"
+    (mv_dir / "www").mkdir(parents=True)
+    (mv_dir / "www" / "index.html").write_text("<html/>", encoding="utf-8")
+    mv_target = _detect_in_install_dir(mv_dir)
+    assert mv_target is not None
+    assert Path(mv_target.save_dir) == mv_dir / "www" / "save"
+
+    iroh = MagicMock()
+    iroh.is_active.return_value = True
+    iroh.get_save_info = AsyncMock(return_value={"has_saves": True, "timestamp": 500.0})
+    iroh.pull_save = AsyncMock(return_value={"ok": True, "extracted_files": 1})
+
+    cfg = _DictConfig({"games.RJ259845.save_path": str(save_dir)})
+    strat = IrohCloudSaveStrategy("dlsite", str(tmp_path / "saves"), iroh, config=cfg)
+    # Seed a stale sync record from before a reinstall/local wipe.
+    strat._records.put("dlsite:RJ259845", "old-save-hash", 500.0)
+
+    ok = await strat.sync_down("RJ259845", force=False)
+    assert ok is True
+    iroh.pull_save.assert_awaited_once_with("dlsite", "RJ259845", str(save_dir))
+
+

@@ -139,8 +139,8 @@ const DesktopExtras: FC<{ appId: number; overview: object }> = ({
   return (
     <>
       <NativeStatusAndStats appId={appId} overview={overview} />
-      <NativeCloudStatusRow appId={appId} />
-      <NativeAppButtons appId={appId} />
+      <NativeCloudStatusRow appId={appId} desktopStat />
+      <NativeAppButtons appId={appId} desktop />
       <span hidden ref={end} />
     </>
   );

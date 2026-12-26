@@ -327,4 +327,60 @@ describe("loadFromBackend", () => {
     expect(store.GetAppDetails(SHORTCUT).strDescription).toBe("A borrowed store description.");
     handle.remove();
   });
+
+  it("borrows store-native shortcut_metadata for Desktop Steam games with no Steam AppID", async () => {
+    const api = await import("@decky/api");
+    const call = api.call as unknown as ReturnType<typeof vi.fn>;
+    const DLSITE_APPID = 3_111_222_333;
+    call.mockImplementation(async (route: string) =>
+      route === "get_real_steam_appid_mappings"
+        ? envelope({ mappings: {} })
+        : envelope({
+            metadata: {},
+            shortcut_metadata: {
+              [String(DLSITE_APPID)]: {
+                name: "Red Hood's Woods",
+                short_description: "Original title: 赤ずきんの森\n\nExplore the woods.",
+                developers: ["Circle Forest"],
+                publishers: ["Circle Forest"],
+                release_date: { date: "1 May, 2023" },
+                website: "https://www.dlsite.com/home/work/=/product_id/RJ259845.html",
+              },
+            },
+          }),
+    );
+    const overviews = new Map<number, Overview>([
+      [DLSITE_APPID, { appid: DLSITE_APPID, display_name: "Red Hood's Woods" }],
+    ]);
+    const details = new Map<number, Record<string, unknown>>([
+      [
+        DLSITE_APPID,
+        {
+          unAppID: DLSITE_APPID,
+          strDisplayName: "Red Hood's Woods",
+          strShortcutExe: LAUNCHER_EXE,
+          strShortcutLaunchOptions: "dlsite:RJ259845",
+        },
+      ],
+    ]);
+    const win = window as unknown as Record<string, unknown>;
+    win.appStore = {
+      m_mapApps: overviews,
+      GetAppOverviewByAppID: (id: number) => overviews.get(id) ?? null,
+    };
+    win.appDetailsStore = {
+      GetAppDetails: (id: number) => details.get(id) ?? null,
+    };
+
+    const handle = await applyPatch();
+    const d = (
+      win.appDetailsStore as { GetAppDetails: (i: number) => Record<string, unknown> }
+    ).GetAppDetails(DLSITE_APPID);
+    expect(d.unAppID).toBe(DLSITE_APPID);
+    expect(d.strShortcutExe).toBe(LAUNCHER_EXE);
+    expect(d.strDeveloperName).toBe("Circle Forest");
+    expect(d.strDescription).toContain("Explore the woods.");
+    expect(d.strHomepageURL).toBe("https://www.dlsite.com/home/work/=/product_id/RJ259845.html");
+    handle.remove();
+  });
 });

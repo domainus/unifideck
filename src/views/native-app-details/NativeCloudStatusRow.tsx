@@ -112,6 +112,70 @@ const CloudLineBody: FC<{
   );
 };
 
+/** Desktop PlayBar 2-line stat block matching Installed Size / Last Played / Played. */
+const DesktopCloudStat: FC<{
+  line: CloudLine;
+  open?: () => void;
+  disabled?: boolean;
+  labelOverride?: string;
+}> = ({ line, open, disabled, labelOverride }) => {
+  const { t } = useTranslation();
+  const c = getNativeClasses().playBar;
+  const Icon = line.busy ? FaSyncAlt : FaCloud;
+  const label = labelOverride ?? t("play.cloudSave.label");
+  const text = line.token ? steamText(line.token, t(line.key)) : t(line.key);
+  const interactive = Boolean(open && !disabled);
+  return (
+    <div
+      className={cx(
+        c.GameStat,
+        c.LastPlayed,
+        line.problem && c.CloudStatusSyncFail,
+      )}
+      data-se-stat="cloud"
+      data-unifideck-cloud-stat=""
+      data-unifideck-cloud-problem={line.problem ? "1" : undefined}
+      data-unifideck-cloud-busy={line.busy ? "1" : undefined}
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      onClick={interactive ? open : undefined}
+      onKeyDown={
+        interactive
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                open?.();
+              }
+            }
+          : undefined
+      }
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        cursor: interactive ? "pointer" : "default",
+        marginInlineStart: 12,
+      }}
+    >
+      <span
+        className="unifideck-cloud-stat-icon"
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          opacity: 0.72,
+          fontSize: 16,
+        }}
+      >
+        <Icon className={cx(line.busy && "unifideck-cloud-spin")} />
+      </span>
+      <div className={cx(c.GameStatRight, c.LastPlayedRight)}>
+        <div className={cx(c.PlayBarLabel, c.LastPlayedLabel)}>{label}</div>
+        <div className={cx(c.PlayBarDetailLabel, c.LastPlayedInfo)}>{text}</div>
+      </div>
+    </div>
+  );
+};
+
 /**
  * One line for every store. `open` makes it focusable and selectable (a store
  * we sync); without it the line only reports (Xbox PC, synced by its runtime).
@@ -121,7 +185,8 @@ const CloudStatusLine: FC<{
   open?: () => void;
   disabled?: boolean;
   labelOverride?: string;
-}> = ({ line, open, disabled, labelOverride }) => {
+  desktopStat?: boolean;
+}> = ({ line, open, disabled, labelOverride, desktopStat }) => {
   const { t } = useTranslation();
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const native = getNativeClasses();
@@ -133,20 +198,37 @@ const CloudStatusLine: FC<{
   const cloudRowSel = selectorOf(c.CloudStatusRow);
   const menuBtnSel = selectorOf(c.MenuButton);
   useRestingColours(
-    el,
+    desktopStat ? null : el,
     labelSel,
     iconSel,
     `${line.key}|${line.problem ? 1 : 0}|${line.busy ? 1 : 0}`,
   );
   useEffect(() => {
-    if (!el) return;
+    if (desktopStat || !el) return;
     return observeFloatingCloudRow(el, {
       appButtonsSel,
       actionButtonSel,
       cloudRowSel,
       menuBtnSel,
     });
-  }, [el, appButtonsSel, actionButtonSel, cloudRowSel, menuBtnSel]);
+  }, [
+    desktopStat,
+    el,
+    appButtonsSel,
+    actionButtonSel,
+    cloudRowSel,
+    menuBtnSel,
+  ]);
+  if (desktopStat) {
+    return (
+      <DesktopCloudStat
+        line={line}
+        open={open}
+        disabled={disabled}
+        labelOverride={labelOverride}
+      />
+    );
+  }
   const text = line.token ? steamText(line.token, t(line.key)) : t(line.key);
   const body = (
     <CloudLineBody
@@ -198,29 +280,45 @@ const CloudStatusLine: FC<{
 };
 
 /** A store we sync: Epic, GOG, EA. */
-const SyncedRow: FC<{ game: Game }> = ({ game }) => {
+const SyncedRow: FC<{ game: Game; desktopStat?: boolean }> = ({
+  game,
+  desktopStat,
+}) => {
   const view = useCloudSaveView(game.store, game.id, game.title);
   const line = view.visible ? cloudSaveViewLine(view) : null;
   if (!line) return null;
   return (
-    <CloudStatusLine line={line} open={view.open} disabled={view.disabled} />
+    <CloudStatusLine
+      line={line}
+      open={view.open}
+      disabled={view.disabled}
+      desktopStat={desktopStat}
+    />
   );
 };
 
 /** Xbox PC: its runtime syncs inside the game, so the line only reports. */
-const RuntimeRow: FC<{ game: Game }> = ({ game }) => {
+const RuntimeRow: FC<{ game: Game; desktopStat?: boolean }> = ({
+  game,
+  desktopStat,
+}) => {
   const status = useXboxSaveStatus(game.id);
   const line = status?.applicable ? xboxSaveLine(status.state) : null;
-  return line ? <CloudStatusLine line={line} /> : null;
+  return line ? (
+    <CloudStatusLine line={line} desktopStat={desktopStat} />
+  ) : null;
 };
 
-export const NativeCloudStatusRow: FC<{ appId: number }> = ({ appId }) => {
+export const NativeCloudStatusRow: FC<{
+  appId: number;
+  desktopStat?: boolean;
+}> = ({ appId, desktopStat }) => {
   const { data: game } = useGameInfo(appId);
   if (!game) return null;
   return usesXboxSaveLine(game) ? (
-    <RuntimeRow game={game} />
+    <RuntimeRow game={game} desktopStat={desktopStat} />
   ) : (
-    <SyncedRow game={game} />
+    <SyncedRow game={game} desktopStat={desktopStat} />
   );
 };
 

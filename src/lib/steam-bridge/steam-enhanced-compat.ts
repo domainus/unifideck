@@ -53,6 +53,42 @@ export const STEAM_ENHANCED_COMPAT_CSS = `
 .unifideck-play-from {
   border-radius: var(--se-radius-lg, 8px) !important;
 }
+/* Steam-Enhanced Desktop play-bar stat icons, cloud status block & spacing */
+[data-unifideck-stats] [data-se-stat="space"]:not(#se-none) {
+  --se-stat-icon: var(--se-icon-drive-download) !important;
+}
+[data-unifideck-stats] [data-se-stat="last"]:not(#se-none) {
+  --se-stat-icon: var(--se-icon-calendar) !important;
+}
+[data-unifideck-stats] [data-se-stat="play"]:not(#se-none) {
+  --se-stat-icon: var(--se-icon-clock) !important;
+}
+[data-unifideck-stats] [data-se-stat="cloud"]:not(#se-none),
+[data-unifideck-cloud-stat]:not(#se-none) {
+  --se-stat-icon: var(--se-icon-cloud, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg fill='%23000' fill-opacity='.32' stroke='none'%3E%3Cpath d='M7 18.5a4.2 4.2 0 0 1-.6-8.4A5.6 5.6 0 0 1 17.2 9a4.7 4.7 0 0 1 .3 9.5z'/%3E%3C/g%3E%3Cpath d='M7 18.5a4.2 4.2 0 0 1-.6-8.4A5.6 5.6 0 0 1 17.2 9a4.7 4.7 0 0 1 .3 9.5z'/%3E%3C/svg%3E")) !important;
+}
+[data-unifideck-cloud-stat] .unifideck-cloud-stat-icon {
+  display: none !important;
+}
+[data-unifideck-cloud-stat]:not(#se-none) {
+  margin-inline-start: var(--se-space-2, 8px) !important;
+  padding-inline: var(--se-space-2, 8px) !important;
+  border-radius: var(--se-radius-sm, 6px) !important;
+  transition: background 140ms ease !important;
+}
+[data-unifideck-cloud-stat][role="button"]:hover:not(#se-none) {
+  background: var(--se-hover, rgba(255, 255, 255, 0.06)) !important;
+}
+[data-unifideck-cloud-stat][role="button"]:hover:not(#se-none)::before {
+  background: var(--se-accent) !important;
+}
+[data-unifideck-cloud-stat][data-unifideck-cloud-problem="1"]:not(#se-none)::before {
+  background: var(--se-warning, #f5a623) !important;
+}
+[data-unifideck-uninstall="desktop"]:not(#se-none) {
+  margin-inline-start: var(--se-space-2, 8px) !important;
+  margin-inline-end: var(--se-space-1, 4px) !important;
+}
 /* Native Steam-Enhanced duotone icons for Unifideck game context menu items */
 [data-se-lib-menu] .unifideck-se-menu-item {
   display: contents;

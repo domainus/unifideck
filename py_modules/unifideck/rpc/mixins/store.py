@@ -308,11 +308,22 @@ class StoreRPCMixin:
             return {"success": False, "metadata": {}}
         store = stores.get("steam_metadata")
         data = getattr(store, "_data", None)
-        if not isinstance(data, dict):
-            return {"success": True, "metadata": {}}
+        steam_meta = {str(k): v for k, v in data.items()} if isinstance(data, dict) else {}
+        shortcut_meta: dict[str, Any] = {}
+        sync = getattr(self, "sync_service", None)
+        getter = getattr(sync, "get_cached_games", None)
+        if callable(getter):
+            from unifideck.services.metadata_store_native import (
+                build_shortcut_appdetails_map,
+            )
+
+            games = getter()
+            if isinstance(games, list):
+                shortcut_meta = build_shortcut_appdetails_map(self.cache, games)
         return {
             "success": True,
-            "metadata": {str(k): v for k, v in data.items()},
+            "metadata": steam_meta,
+            "shortcut_metadata": shortcut_meta,
         }
 
     # ``inject_game_to_appinfo`` lived here. It was a stub: it logged and
