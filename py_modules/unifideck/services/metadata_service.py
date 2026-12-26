@@ -462,10 +462,10 @@ class MetadataService(_SteamMetadataMixin):
         if not isinstance(cached, dict) or not cached:
             return None
         if cached.get("_negative"):
-            if needs_store_native_topup(game.store, cached):
+            if needs_store_native_topup(game, cached):
                 return None
             return None if metadata_negative_stale(cached, game.title) else {}
-        if needs_store_native_topup(game.store, cached):
+        if needs_store_native_topup(game, cached):
             return None
         return await self._served_from_cache(game, cached, cache_key)
 

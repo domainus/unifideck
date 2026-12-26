@@ -80,14 +80,21 @@ _MONTHS = (
 )
 
 
-def needs_store_native_topup(store: str, cached: Any) -> bool:
+_NATIVE_META_KEYS = (
+    "maker", "developer", "publisher", "description",
+    "release_date", "work_type", "genre", "tags", "product_code",
+)
+
+
+def needs_store_native_topup(game: Game, cached: Any) -> bool:
     """True when an extra-store cache entry predates store-native enrichment."""
-    if store not in EXTRA_METADATA_STORES:
+    if game.store not in EXTRA_METADATA_STORES:
+        return False
+    meta = game.metadata if isinstance(game.metadata, dict) else {}
+    if not any(meta.get(k) for k in _NATIVE_META_KEYS):
         return False
     if not isinstance(cached, dict) or not cached:
         return True
-    if cached.get("_negative"):
-        return cached.get(STORE_NATIVE_SCHEMA_KEY) != STORE_NATIVE_SCHEMA
     return cached.get(STORE_NATIVE_SCHEMA_KEY) != STORE_NATIVE_SCHEMA
 
 
