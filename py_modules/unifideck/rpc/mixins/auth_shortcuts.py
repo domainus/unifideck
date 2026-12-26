@@ -77,6 +77,7 @@ _AUTH_SHORTCUT_META: dict[str, dict[str, str]] = {
     "itch":      {"title": "itch.io Sign-In",      "env": "UNIFIDECK_ITCH_ACTION"},
     "ea":        {"title": "EA Sign-In",           "env": "UNIFIDECK_EA_ACTION"},
     "dlsite":    {"title": "DLsite Sign-In",       "env": "UNIFIDECK_DLSITE_ACTION"},
+    "dmm":       {"title": "FANZA / DMM Sign-In",  "env": "UNIFIDECK_DMM_ACTION"},
 }
 
 class AuthShortcutsRPCMixin:
@@ -111,6 +112,10 @@ class AuthShortcutsRPCMixin:
     async def get_dlsite_auth_shortcut_context(self) -> Any:
         """Auth-shortcut context for the DLsite sign-in window."""
         return _build_and_log("dlsite")
+
+    async def get_dmm_auth_shortcut_context(self) -> Any:
+        """Auth-shortcut context for the FANZA / DMM sign-in window."""
+        return _build_and_log("dmm")
 
     async def _wrapper_auth_shortcut_context(self, store_id: str) -> Any:
         """Auth-shortcut context for any wrapper store.

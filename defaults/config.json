@@ -158,6 +158,11 @@
       "config_file": "~/.local/share/unifideck/jastusa_config.json",
       "default_install_root": "~/Games/JAST USA",
       "download_dir": "~/.local/share/unifideck/jastusa_downloads"
+    },
+    "dmm": {
+      "session_file": "~/.local/share/unifideck/dmm_session.json",
+      "default_install_root": "~/Games/FANZA_DMM",
+      "download_dir": "~/.local/share/unifideck/dmm_downloads"
     }
   },
   "metadata": {

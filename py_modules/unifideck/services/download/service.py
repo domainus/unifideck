@@ -475,11 +475,16 @@ class DownloadService(_WorkerMixin):
 
     async def _save_queue(self) -> None:
         """Flush active non-warming + pending queue items to disk."""
-        try:
-            items = persistable_items(self._running, self._queue, self._warming)
-            await save_queue(self._queue_file, items)
-        except Exception as e:
-            logger.warning("[DownloadService] failed to save queue: %s", e)
+        lock = getattr(self, "_save_lock", None)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._save_lock = lock
+        async with lock:
+            try:
+                items = persistable_items(self._running, self._queue, self._warming)
+                await save_queue(self._queue_file, items)
+            except Exception as e:
+                logger.warning("[DownloadService] failed to save queue: %s", e)
 
     async def _load_history(self) -> None:
         """Restore the recently-finished history from disk.

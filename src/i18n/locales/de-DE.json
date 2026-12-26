@@ -419,7 +419,9 @@
       "xboxPcDlcUnavailable": "Kein PC-Add-on",
       "xboxPcDlcRemoveFailed": "Nicht entfernt",
       "xboxPcDlcNothingPending": "Nichts zu laden",
-      "xboxPcDlcUnknown": "Add-ons unklar"
+      "xboxPcDlcUnknown": "Add-ons unklar",
+      "dmmRegion": "DLsite-Regionssperre",
+      "dmmDeviceCheck": "Gerät verifizieren"
     },
     "downloadQueued": "In Warteschlange",
     "edgeInstallFailed": "Setup misslang",
@@ -458,7 +460,8 @@
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox-Bibliothek",
       "xboxPc": "Xbox PC",
-      "dlsite": "DLsite"
+      "dlsite": "DLsite",
+      "dmm": "FANZA / DMM"
     },
     "installReady": "Spielbereit",
     "itchKeyRejectedMessage": "Neu anmelden",
@@ -654,6 +657,11 @@
       "serialSaved": "Seriennr. gespeichert",
       "serialReminder": "Code: {{serial}}",
       "sessionExpired": "Neu anmelden"
+    },
+    "dmm": {
+      "sessionExpired": "Neu anmelden",
+      "deviceCheckRequired": "DMM-Gerät prüfen",
+      "regionBlocked": "DLsite-Regionssperre"
     }
   },
   "uninstallModal": {
@@ -751,7 +759,9 @@
       "xboxPcDlcUnavailable": "Für dieses Add-on gibt es kein PC-Paket für dieses Spiel.",
       "xboxPcDlcRemoveFailed": "Die Dateien des Add-ons konnten nicht entfernt werden. Schließe das Spiel und versuche es erneut.",
       "xboxPcDlcNothingPending": "Für dieses Spiel warten keine Add-ons auf den Download.",
-      "xboxPcDlcUnknown": "Die Add-ons des Spiels konnten nicht gelesen werden. Prüfe die Verbindung und öffne die Spielseite erneut."
+      "xboxPcDlcUnknown": "Die Add-ons des Spiels konnten nicht gelesen werden. Prüfe die Verbindung und öffne die Spielseite erneut.",
+      "dmmRegion": "Download fehlgeschlagen. FANZA / DMM hat den Zugriff aus deiner Region eingeschränkt.",
+      "dmmDeviceCheck": "DMM Game Player erfordert eine Geräteverifizierung vor der Installation oder dem Start."
     },
     "unknown": "Unbekannter Fehler",
     "steamAppsUnavailable": "SteamClient.Apps API nicht verfügbar"
@@ -816,7 +826,8 @@
     "itch": "itch.io",
     "ea": "EA",
     "dlsite": "DLsite",
-    "jastusa": "JAST USA"
+    "jastusa": "JAST USA",
+    "dmm": "FANZA / DMM"
   },
   "gameInfoPanel": {
     "loading": "Spielinformationen werden geladen...",

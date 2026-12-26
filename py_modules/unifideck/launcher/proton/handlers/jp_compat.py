@@ -39,7 +39,7 @@ _JP_ENGINE_FILES: frozenset[str] = frozenset(
 )
 _JP_ENGINE_DLL_PREFIXES: tuple[str, ...] = ("rgss", "krkr")
 _JP_CHAR_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
-_JP_STORES: frozenset[str] = frozenset({"dlsite", "jastusa"})
+_JP_STORES: frozenset[str] = frozenset({"dlsite", "jastusa", "dmm"})
 
 _TRUTHY: frozenset[str] = frozenset({"1", "true", "yes", "on"})
 _FALSY: frozenset[str] = frozenset({"0", "false", "no", "off"})
@@ -59,6 +59,7 @@ _SCAN_PRUNE_DIRS: frozenset[str] = frozenset(
 _MARKER_SUBDIRS: dict[str, str] = {
     "dlsite": "dlsite_installed",
     "jastusa": "jastusa_installed",
+    "dmm": "dmm_installed",
 }
 _WINE_FONT_REPLACEMENTS_SECTION = r"Software\\Wine\\Fonts\\Replacements"
 _JP_FONT_FAMILIES: tuple[str, ...] = (

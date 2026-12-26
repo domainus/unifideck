@@ -76,6 +76,12 @@ _STORE_INJECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
         ("_browser_monitor", "browser_monitor"),
         ("_edge", "edge_browser"),
     ),
+    # FANZA / DMM signs in through the standard Edge window; CDP captures
+    # both the DMM Game Player OAuth code and FANZA/DMM web session cookies.
+    "dmm": (
+        ("_browser_monitor", "browser_monitor"),
+        ("_edge", "edge_browser"),
+    ),
     "ubisoft": (
         ("_shortcut_service", "shortcut"),
     ),

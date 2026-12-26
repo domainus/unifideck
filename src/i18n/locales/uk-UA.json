@@ -419,7 +419,9 @@
       "xboxPcDlcUnavailable": "Немає DLC для ПК",
       "xboxPcDlcRemoveFailed": "Не видалено",
       "xboxPcDlcNothingPending": "Нічого качати",
-      "xboxPcDlcUnknown": "DLC невідомі"
+      "xboxPcDlcUnknown": "DLC невідомі",
+      "dmmRegion": "Регіональне обмеження",
+      "dmmDeviceCheck": "Підтвердіть ПК"
     },
     "downloadQueued": "Додано в чергу",
     "edgeInstallFailed": "Не встановлено",
@@ -458,7 +460,8 @@
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Бібліотека Xbox",
       "xboxPc": "Xbox PC",
-      "dlsite": "DLsite"
+      "dlsite": "DLsite",
+      "dmm": "FANZA / DMM"
     },
     "installReady": "Можна грати",
     "itchKeyRejectedMessage": "Увійдіть знову",
@@ -654,6 +657,11 @@
       "serialSaved": "Ключ збережено",
       "serialReminder": "Ключ: {{serial}}",
       "sessionExpired": "Увійдіть знову"
+    },
+    "dmm": {
+      "sessionExpired": "Увійдіть знову",
+      "deviceCheckRequired": "Підтвердіть DMM",
+      "regionBlocked": "Регіональне обмеження"
     }
   },
   "uninstallModal": {
@@ -751,7 +759,9 @@
       "xboxPcDlcUnavailable": "Це DLC не має пакета для ПК для цієї гри.",
       "xboxPcDlcRemoveFailed": "Не вдалося видалити файли DLC. Закрийте гру й спробуйте ще раз.",
       "xboxPcDlcNothingPending": "Для цієї гри немає DLC, що чекають на завантаження.",
-      "xboxPcDlcUnknown": "Не вдалося прочитати DLC гри. Перевірте з'єднання й відкрийте сторінку гри знову."
+      "xboxPcDlcUnknown": "Не вдалося прочитати DLC гри. Перевірте з'єднання й відкрийте сторінку гри знову.",
+      "dmmRegion": "Не вдалося завантажити гру. FANZA / DMM обмежив доступ із вашого регіону.",
+      "dmmDeviceCheck": "DMM Game Player потребує підтвердження пристрою перед установленням або запуском гри."
     },
     "unknown": "Невідома помилка",
     "steamAppsUnavailable": "API SteamClient.Apps недоступне"
@@ -816,7 +826,8 @@
     "itch": "itch.io",
     "ea": "EA",
     "dlsite": "DLsite",
-    "jastusa": "JAST USA"
+    "jastusa": "JAST USA",
+    "dmm": "FANZA / DMM"
   },
   "gameInfoPanel": {
     "loading": "Завантаження інформації про гру...",

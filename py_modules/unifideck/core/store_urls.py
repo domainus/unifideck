@@ -80,6 +80,7 @@ _STOREFRONT_URLS: dict[str, str] = {
     "microsoft": "https://www.xbox.com/play",
     "ea": "https://www.ea.com/",
     "dlsite": "https://www.dlsite.com/home/",
+    "dmm": "https://dlsoft.dmm.co.jp/",
 }
 
 
@@ -158,4 +159,6 @@ def store_search_url(store: str, title: str) -> str:
         return f"https://www.dlsite.com/home/fsr/=/keyword/{encoded}"
     if store == "jastusa":
         return f"https://jastusa.com/games?search={encoded}"
+    if store == "dmm":
+        return f"https://www.dmm.co.jp/search/=/searchstr={encoded}/"
     return ""

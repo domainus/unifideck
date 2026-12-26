@@ -56,6 +56,7 @@ DEFAULT_INSTALL_DIRS = {
     "ea": "~/Games/EA",
     "dlsite": "~/Games/DLsite",
     "jastusa": "~/Games/JAST USA",
+    "dmm": "~/Games/FANZA_DMM",
 }
 
 # Root game directory — always checked so internal storage

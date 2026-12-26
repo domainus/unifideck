@@ -94,4 +94,10 @@ export const STORE_VISUALS: Record<StoreId, StoreVisual> = {
     brand_color: "#e6005c",
     icon_path: "/assets/jastusa.svg",
   },
+  dmm: {
+    id: "dmm",
+    display_name: "FANZA / DMM",
+    brand_color: "#e60033",
+    icon_path: "/assets/dmm.svg",
+  },
 };

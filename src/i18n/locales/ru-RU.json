@@ -419,7 +419,9 @@
       "xboxPcDlcUnavailable": "Нет DLC для ПК",
       "xboxPcDlcRemoveFailed": "Не удалено",
       "xboxPcDlcNothingPending": "Нечего качать",
-      "xboxPcDlcUnknown": "DLC неизвестны"
+      "xboxPcDlcUnknown": "DLC неизвестны",
+      "dmmRegion": "Блокировка по региону",
+      "dmmDeviceCheck": "Подтвердите ПК"
     },
     "downloadQueued": "В очереди",
     "edgeInstallFailed": "Не установлен",
@@ -458,7 +460,8 @@
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Библиотека Xbox",
       "xboxPc": "Xbox PC",
-      "dlsite": "DLsite"
+      "dlsite": "DLsite",
+      "dmm": "FANZA / DMM"
     },
     "installReady": "Можно играть",
     "itchKeyRejectedMessage": "Войдите снова",
@@ -654,6 +657,11 @@
       "serialSaved": "Ключ сохранён",
       "serialReminder": "Ключ: {{serial}}",
       "sessionExpired": "Войдите снова"
+    },
+    "dmm": {
+      "sessionExpired": "Войдите снова",
+      "deviceCheckRequired": "Подтвердите DMM",
+      "regionBlocked": "Блокировка по региону"
     }
   },
   "uninstallModal": {
@@ -751,7 +759,9 @@
       "xboxPcDlcUnavailable": "У этого DLC нет пакета для ПК для этой игры.",
       "xboxPcDlcRemoveFailed": "Не удалось удалить файлы DLC. Закройте игру и повторите попытку.",
       "xboxPcDlcNothingPending": "Для этой игры нет DLC, ожидающих загрузки.",
-      "xboxPcDlcUnknown": "Не удалось прочитать DLC игры. Проверьте подключение и откройте страницу игры снова."
+      "xboxPcDlcUnknown": "Не удалось прочитать DLC игры. Проверьте подключение и откройте страницу игры снова.",
+      "dmmRegion": "Ошибка загрузки. FANZA / DMM ограничил доступ из вашего региона.",
+      "dmmDeviceCheck": "DMM Game Player требует подтверждения устройства перед установкой или запуском игры."
     },
     "unknown": "Неизвестная ошибка",
     "steamAppsUnavailable": "API SteamClient.Apps недоступно"
@@ -816,7 +826,8 @@
     "itch": "itch.io",
     "ea": "EA",
     "dlsite": "DLsite",
-    "jastusa": "JAST USA"
+    "jastusa": "JAST USA",
+    "dmm": "FANZA / DMM"
   },
   "gameInfoPanel": {
     "loading": "Загрузка информации об игре...",

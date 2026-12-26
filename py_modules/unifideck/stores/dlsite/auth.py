@@ -27,7 +27,10 @@ from unifideck.auth.orchestrator import AuthOrchestrator
 from unifideck.core.types import AuthResult, Events, Result
 from unifideck.event_bus.event_bus import EventBus
 from unifideck.security import audit_auth_flow
-from unifideck.stores.shared.browser_auth_rebuild import steer_auth_tab
+from unifideck.stores.shared.browser_auth_rebuild import (
+    logout_browser_session_auth,
+    steer_auth_tab,
+)
 
 from .api import DlsiteApiClient, DlsiteSessionStore, filter_cdp_cookies
 
@@ -116,10 +119,9 @@ class DlsiteAuthFlow:
 
     async def logout(self) -> Result:
         """Cancel any active sign-in flow and delete saved DLsite cookies."""
-        self._stop_steering()
-        self._orch.cancel_background()
-        self._sessions.clear()
-        return Result(success=True, store=STORE)
+        return logout_browser_session_auth(
+            self._stop_steering, self._orch, self._sessions, STORE,
+        )
 
     async def _login_url(self) -> str:
         return LOGIN_URL

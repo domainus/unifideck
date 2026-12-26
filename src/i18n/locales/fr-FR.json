@@ -419,7 +419,9 @@
       "xboxPcDlcUnavailable": "Pas de DLC PC",
       "xboxPcDlcRemoveFailed": "Non supprimé",
       "xboxPcDlcNothingPending": "Rien à charger",
-      "xboxPcDlcUnknown": "DLC illisibles"
+      "xboxPcDlcUnknown": "DLC illisibles",
+      "dmmRegion": "Blocage régional",
+      "dmmDeviceCheck": "Vérifier l’appareil"
     },
     "downloadQueued": "Ajouté à la file",
     "edgeInstallFailed": "Non installé",
@@ -458,7 +460,8 @@
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Jeux Xbox",
       "xboxPc": "Xbox PC",
-      "dlsite": "DLsite"
+      "dlsite": "DLsite",
+      "dmm": "FANZA / DMM"
     },
     "installReady": "Prêt à jouer",
     "itchKeyRejectedMessage": "Reconnectez-vous",
@@ -654,6 +657,11 @@
       "serialSaved": "Clé enregistrée",
       "serialReminder": "Clé : {{serial}}",
       "sessionExpired": "Reconnectez-vous"
+    },
+    "dmm": {
+      "sessionExpired": "Reconnectez-vous",
+      "deviceCheckRequired": "Vérifier appareil",
+      "regionBlocked": "Blocage régional"
     }
   },
   "uninstallModal": {
@@ -751,7 +759,9 @@
       "xboxPcDlcUnavailable": "Ce DLC n'a pas de paquet PC pour ce jeu.",
       "xboxPcDlcRemoveFailed": "Les fichiers du DLC n'ont pas pu être supprimés. Fermez le jeu et réessayez.",
       "xboxPcDlcNothingPending": "Aucun DLC n'attend d'être téléchargé pour ce jeu.",
-      "xboxPcDlcUnknown": "Les DLC du jeu n'ont pas pu être lus. Vérifiez la connexion et rouvrez la page du jeu."
+      "xboxPcDlcUnknown": "Les DLC du jeu n'ont pas pu être lus. Vérifiez la connexion et rouvrez la page du jeu.",
+      "dmmRegion": "Échec du téléchargement. FANZA / DMM a restreint l’accès depuis votre région.",
+      "dmmDeviceCheck": "DMM Game Player exige une vérification de l’appareil avant d’installer ou lancer ce jeu."
     },
     "unknown": "Erreur inconnue",
     "steamAppsUnavailable": "API SteamClient.Apps indisponible"
@@ -816,7 +826,8 @@
     "itch": "itch.io",
     "ea": "EA",
     "dlsite": "DLsite",
-    "jastusa": "JAST USA"
+    "jastusa": "JAST USA",
+    "dmm": "FANZA / DMM"
   },
   "gameInfoPanel": {
     "loading": "Chargement des informations du jeu...",

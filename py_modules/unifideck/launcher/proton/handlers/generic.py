@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 _RGSS_ARCHIVE_SUFFIXES = (".rgss3a", ".rgss2a", ".rgssad")
 _WINE_D3D_SECTION = r"Software\\Wine\\Direct3D"
-_DISABLE_XALIA_STORES = frozenset({"dlsite", "jastusa"})
+_DISABLE_XALIA_STORES = frozenset({"dlsite", "jastusa", "dmm"})
 
 
 def _raw_exe_env(plan: ProtonLaunchPlan) -> dict[str, str]:

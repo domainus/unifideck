@@ -394,6 +394,7 @@ def _detect_special_action() -> tuple[str | None, str | None, bool]:
         "itch":      os.environ.get("UNIFIDECK_ITCH_ACTION"),
         "ea":        os.environ.get("UNIFIDECK_EA_ACTION"),
         "dlsite":    os.environ.get("UNIFIDECK_DLSITE_ACTION"),
+        "dmm":       os.environ.get("UNIFIDECK_DMM_ACTION"),
     }
     for candidate_store, action in action_env.items():
         if action == "auth":

@@ -419,7 +419,9 @@
       "xboxPcDlcUnavailable": "Geen pc-DLC",
       "xboxPcDlcRemoveFailed": "Niet verwijderd",
       "xboxPcDlcNothingPending": "Niets te laden",
-      "xboxPcDlcUnknown": "DLC onbekend"
+      "xboxPcDlcUnknown": "DLC onbekend",
+      "dmmRegion": "Regioblokkade DLsite",
+      "dmmDeviceCheck": "Verifieer apparaat"
     },
     "downloadQueued": "In de wachtrij",
     "edgeInstallFailed": "Install. mislukt",
@@ -458,7 +460,8 @@
       "xboxCloud": "Xbox Cloud",
       "xboxLibrary": "Xbox-bibliotheek",
       "xboxPc": "Xbox PC",
-      "dlsite": "DLsite"
+      "dlsite": "DLsite",
+      "dmm": "FANZA / DMM"
     },
     "installReady": "Speelklaar",
     "itchKeyRejectedMessage": "Meld je weer aan",
@@ -654,6 +657,11 @@
       "serialSaved": "Sleutel opgeslagen",
       "serialReminder": "Sleutel: {{serial}}",
       "sessionExpired": "Log opnieuw in"
+    },
+    "dmm": {
+      "sessionExpired": "Log opnieuw in",
+      "deviceCheckRequired": "DMM-apparaat check",
+      "regionBlocked": "Regioblokkade DLsite"
     }
   },
   "uninstallModal": {
@@ -751,7 +759,9 @@
       "xboxPcDlcUnavailable": "Deze DLC heeft geen pc-pakket voor deze game.",
       "xboxPcDlcRemoveFailed": "De bestanden van de DLC konden niet worden verwijderd. Sluit de game en probeer het opnieuw.",
       "xboxPcDlcNothingPending": "Er wacht geen DLC op downloaden voor deze game.",
-      "xboxPcDlcUnknown": "De DLC van de game kon niet worden gelezen. Controleer de verbinding en open de gamepagina opnieuw."
+      "xboxPcDlcUnknown": "De DLC van de game kon niet worden gelezen. Controleer de verbinding en open de gamepagina opnieuw.",
+      "dmmRegion": "Download mislukt. FANZA / DMM heeft de toegang vanuit je regio beperkt.",
+      "dmmDeviceCheck": "DMM Game Player vereist apparaatverificatie voordat deze titel kan worden geïnstalleerd of gestart."
     },
     "unknown": "Onbekende fout",
     "steamAppsUnavailable": "API SteamClient.Apps niet beschikbaar"
@@ -816,7 +826,8 @@
     "itch": "itch.io",
     "ea": "EA",
     "dlsite": "DLsite",
-    "jastusa": "JAST USA"
+    "jastusa": "JAST USA",
+    "dmm": "FANZA / DMM"
   },
   "gameInfoPanel": {
     "loading": "Game-informatie laden...",

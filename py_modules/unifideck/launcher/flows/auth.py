@@ -21,6 +21,7 @@ _AUTH_URL_FILES = {
     "itch": "itch_auth_url.txt",
     "ea": "ea_auth_url.txt",
     "dlsite": "dlsite_auth_url.txt",
+    "dmm": "dmm_auth_url.txt",
 }
 _AUTH_STORE_LABELS = {
     "epic": "Epic Games",
@@ -30,6 +31,7 @@ _AUTH_STORE_LABELS = {
     "itch": "itch.io",
     "ea": "EA",
     "dlsite": "DLsite",
+    "dmm": "FANZA / DMM",
 }
 # Longer than a Microsoft device code lives (900 s), so the backend, which
 # closes the window when the code is approved or expires, always acts first.

@@ -7,14 +7,12 @@ from typing import TYPE_CHECKING, Any
 
 from unifideck.auth.orchestrator import AuthOrchestrator
 from unifideck.core.types import (
-    AuthResult,
     Events,
     Game,
     InstallResult,
-    Result,
     StoreInfo,
 )
-from unifideck.stores.shared.browser_auth_rebuild import BrowserAuthRebuildMixin
+from unifideck.stores.shared.browser_auth_rebuild import BrowserSessionStoreMixin
 from unifideck.stores.shared.http_download import ProgressCallback
 from unifideck.stores.shared.install_markers import ArchiveStoreMixin
 from unifideck.stores.shared.store_base import StoreBase
@@ -41,7 +39,7 @@ _DEFAULT_INSTALL_ROOT = "~/Games/DLsite"
 _DEFAULT_DOWNLOAD_DIR = "~/.local/share/unifideck/dlsite_downloads"
 
 
-class DlsiteStore(BrowserAuthRebuildMixin, ArchiveStoreMixin, StoreBase):
+class DlsiteStore(BrowserSessionStoreMixin, ArchiveStoreMixin, StoreBase):
     """DLsite connector — browser cookie sign-in, Play v4 library, v3 downloads."""
 
     store_info = StoreInfo(
@@ -93,52 +91,6 @@ class DlsiteStore(BrowserAuthRebuildMixin, ArchiveStoreMixin, StoreBase):
             api=self._api,
             edge=lambda: self._edge,
         )
-
-    async def is_available(self) -> bool:
-        """True when a persisted DLsite session exists."""
-        return self._sessions.has_session()
-
-    async def _notify_session_expired(self) -> None:
-        """Emit a one-shot warning toast when DLsite session cookies expire."""
-        if self._session_expired_notified:
-            return
-        self._session_expired_notified = True
-        await self._bus.emit(
-            Events.LAUNCHER_STAGE,
-            severity="warning",
-            i18n_title_key="toasts.header.dlsite",
-            i18n_key="toasts.dlsite.sessionExpired",
-            duration_ms=12000,
-            store=STORE_NAME,
-        )
-
-    async def start_auth(self, **kwargs: Any) -> AuthResult:
-        """Open the shared Edge window to sign in to DLsite."""
-        del kwargs
-        self._session_expired_notified = False
-        return await self._start_browser_sign_in()
-
-    async def complete_auth(self, **kwargs: Any) -> AuthResult:
-        """DLsite completes asynchronously through the browser monitor."""
-        del kwargs
-        if self._sessions.has_session():
-            return AuthResult(
-                success=True,
-                action="authenticated",
-                tokens_cached=True,
-                store=STORE_NAME,
-            )
-        return AuthResult(
-            success=False,
-            error="Not authenticated — sign in via browser first",
-            store=STORE_NAME,
-        )
-
-    async def logout(self) -> Result:
-        if self._auth is not None:
-            return await self._auth.logout()
-        self._sessions.clear()
-        return Result(success=True, store=STORE_NAME)
 
     async def get_library(self, *, force: bool = False) -> list[Game] | None:
         try:
@@ -213,7 +165,3 @@ class DlsiteStore(BrowserAuthRebuildMixin, ArchiveStoreMixin, StoreBase):
             if remote_rev and remote_rev != baseline:
                 updatable.append(workno)
         return updatable
-
-    async def shutdown(self) -> None:
-        if self._auth is not None:
-            self._auth._stop_steering()

@@ -148,11 +148,17 @@ export function getUnifideckTabs(): UnifideckTab[] {
       filters: [{ type: "store", params: { store: "jastusa" } }],
     },
     {
+      id: "unifideck-dmm",
+      title: t("deckTabs.dmm"),
+      position: 15,
+      filters: [{ type: "store", params: { store: "dmm" } }],
+    },
+    {
       // Stays last: "Non-Steam" is the catch-all, so a store tab inserted
       // before it takes its number and this one moves down.
       id: "unifideck-nonsteam",
       title: t("deckTabs.nonSteam"),
-      position: 15,
+      position: 16,
       filters: [{ type: "nonSteam", params: {} }],
     },
   ];
@@ -463,7 +469,8 @@ type ConnectableStore =
   | "itch"
   | "ea"
   | "dlsite"
-  | "jastusa";
+  | "jastusa"
+  | "dmm";
 
 class TabManager {
   private tabs: UnifideckTabContainer[] = [];
@@ -480,6 +487,7 @@ class TabManager {
     ea: 0,
     dlsite: 0,
     jastusa: 0,
+    dmm: 0,
   };
   private signedOut = new Set<string>();
   private version = 0;
@@ -552,6 +560,7 @@ class TabManager {
       "unifideck-ea": "ea",
       "unifideck-dlsite": "dlsite",
       "unifideck-jastusa": "jastusa",
+      "unifideck-dmm": "dmm",
     };
     const store = m[id];
     if (!store) return true;
