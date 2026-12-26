@@ -27,6 +27,10 @@ export {
   type TabsDecorator,
 } from "./tabs-patch";
 export {
+  patchDesktopNonSteamNotice,
+  type DesktopNonSteamRenderer,
+} from "./desktop-nonsteam-patch";
+export {
   withDisplayStatus,
   withPlayTargets,
   bindStreamMenu,
