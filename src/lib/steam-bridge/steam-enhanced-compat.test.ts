@@ -230,14 +230,16 @@ describe("steam-enhanced-compat", () => {
     expect(clickSpy).toHaveBeenCalledTimes(2);
   });
 
-  it("maps distinct Steam-Enhanced play-bar icons for space, last played, playtime, and cloud saves", () => {
-    expect(STEAM_ENHANCED_COMPAT_CSS).toContain('[data-se-stat="space"]');
+  it("maps distinct Steam-Enhanced play-bar icons and Desktop Game Info card styling", () => {
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain('[data-unifideck-stat="size"]');
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain('[data-unifideck-stat="space"]');
     expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-drive-download");
-    expect(STEAM_ENHANCED_COMPAT_CSS).toContain('[data-se-stat="last"]');
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain('[data-unifideck-stat="last"]');
     expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-calendar");
-    expect(STEAM_ENHANCED_COMPAT_CSS).toContain('[data-se-stat="play"]');
-    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-clock");
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain('[data-unifideck-stat="play"]');
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("--se-icon-hourglass");
     expect(STEAM_ENHANCED_COMPAT_CSS).toContain("[data-unifideck-cloud-stat]");
     expect(STEAM_ENHANCED_COMPAT_CSS).toContain('[data-unifideck-uninstall="desktop"]');
+    expect(STEAM_ENHANCED_COMPAT_CSS).toContain("[data-unifideck-desktop-info]");
   });
 });

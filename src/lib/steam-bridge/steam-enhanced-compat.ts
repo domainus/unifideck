@@ -53,19 +53,35 @@ export const STEAM_ENHANCED_COMPAT_CSS = `
 .unifideck-play-from {
   border-radius: var(--se-radius-lg, 8px) !important;
 }
-/* Steam-Enhanced Desktop play-bar stat icons, cloud status block & spacing */
-[data-unifideck-stats] [data-se-stat="space"]:not(#se-none) {
+/* Steam-Enhanced Desktop play-bar stat icons, cloud status block & spacing.
+ * Uses data-unifideck-stat (never overwritten by Steam-Enhanced's placeStatKinds). */
+[data-unifideck-stats] [data-unifideck-stat="size"]:not(#se-none) {
+  --se-stat-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg fill='white' fill-opacity='.32' stroke='none'%3E%3Crect x='3.5' y='13' width='17' height='6' rx='2'/%3E%3C/g%3E%3Crect x='3.5' y='13' width='17' height='6' rx='2'/%3E%3Cpath d='M5 13l2.5-7h9L19 13'/%3E%3Cpath d='M16.5 16h.01'/%3E%3C/svg%3E") !important;
+}
+[data-unifideck-stats] [data-unifideck-stat="space"]:not(#se-none) {
   --se-stat-icon: var(--se-icon-drive-download) !important;
 }
-[data-unifideck-stats] [data-se-stat="last"]:not(#se-none) {
+[data-unifideck-stats] [data-unifideck-stat="last"]:not(#se-none) {
   --se-stat-icon: var(--se-icon-calendar) !important;
 }
-[data-unifideck-stats] [data-se-stat="play"]:not(#se-none) {
-  --se-stat-icon: var(--se-icon-clock) !important;
+[data-unifideck-stats] [data-unifideck-stat="play"]:not(#se-none) {
+  --se-stat-icon: var(--se-icon-hourglass, var(--se-icon-clock)) !important;
 }
-[data-unifideck-stats] [data-se-stat="cloud"]:not(#se-none),
+[data-unifideck-stats] [data-unifideck-stat="cloud"]:not(#se-none),
 [data-unifideck-cloud-stat]:not(#se-none) {
   --se-stat-icon: var(--se-icon-cloud, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg fill='%23000' fill-opacity='.32' stroke='none'%3E%3Cpath d='M7 18.5a4.2 4.2 0 0 1-.6-8.4A5.6 5.6 0 0 1 17.2 9a4.7 4.7 0 0 1 .3 9.5z'/%3E%3C/g%3E%3Cpath d='M7 18.5a4.2 4.2 0 0 1-.6-8.4A5.6 5.6 0 0 1 17.2 9a4.7 4.7 0 0 1 .3 9.5z'/%3E%3C/svg%3E")) !important;
+}
+/* Strip stock Steam section chrome around our Desktop Game Info card under Steam-Enhanced */
+:is(div, section):has(> [data-unifideck-desktop-info]):not(#se-none),
+:is(div, section):has(> * > [data-unifideck-desktop-info]):not(#se-none) {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+[data-unifideck-desktop-info]:not(#se-none) {
+  background: var(--se-glass-bar, var(--se-surface, rgba(255, 255, 255, 0.04))) !important;
+  box-shadow: inset 0 0 0 1px var(--se-hairline, rgba(255, 255, 255, 0.08)), var(--se-shadow-md, none) !important;
+  border-radius: var(--se-radius-lg, 14px) !important;
 }
 [data-unifideck-cloud-stat] .unifideck-cloud-stat-icon {
   display: none !important;
@@ -392,7 +408,14 @@ interface PopupManagerLike {
 }
 
 function injectStyleIntoDocument(doc: Document | null | undefined): void {
-  if (!doc?.head || doc.getElementById(STYLE_ID)) return;
+  if (!doc?.head) return;
+  const existing = doc.getElementById(STYLE_ID);
+  if (existing) {
+    if (existing.textContent !== STEAM_ENHANCED_COMPAT_CSS) {
+      existing.textContent = STEAM_ENHANCED_COMPAT_CSS;
+    }
+    return;
+  }
   const style = doc.createElement("style");
   style.id = STYLE_ID;
   style.textContent = STEAM_ENHANCED_COMPAT_CSS;
