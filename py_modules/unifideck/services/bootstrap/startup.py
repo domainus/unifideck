@@ -90,6 +90,10 @@ async def start_async_services(container: ServiceContainer) -> None:
             await _self_heal_auth_shortcuts(container.shortcut)
         except Exception as e:
             logger.warning("[Startup] failed to run self-heal auth shortcuts: %s", e)
+        try:
+            await container.shortcut.sync_desktop_entries()
+        except Exception as e:
+            logger.warning("[Startup] failed to sync desktop entries: %s", e)
 
     _self_heal_executable_bits()
 

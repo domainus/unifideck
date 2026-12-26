@@ -16,12 +16,14 @@ and three loaders that pair ``_loaded`` flags with
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from unifideck.event_bus.event_bus_devex import auto_wire
 
+from .desktop_entries import sync_desktop_entries as _sync_desktop_entries
 from .events import EventsMixin
 from .games_map import GameMapEntry, generate_app_id
 from .games_map_mixin import UNIFIDECK_TAG, _GamesMapMixin
@@ -118,7 +120,7 @@ class ShortcutService(
     async def stop(self) -> None:
         """Unsubscribe from EventBus events and persist pending changes."""
         self._bus.unsubscribe_all(self)
-        await self._save_all()
+        await self._save_all(sync_desktop=False)
 
     @staticmethod
     def generate_app_id(launcher: str, identity: str) -> int:
@@ -164,7 +166,10 @@ class ShortcutService(
         self._games_map_loaded = True
 
     async def _save_all(
-        self, *, allow_foreign_drops: frozenset[int] = frozenset(),
+        self,
+        *,
+        allow_foreign_drops: frozenset[int] = frozenset(),
+        sync_desktop: bool = True,
     ) -> None:
         """Persist shortcuts.vdf + games.map atomically.
 
@@ -208,6 +213,50 @@ class ShortcutService(
 
             if self._games_map_loaded:
                 await write_games_map(self._games_map_path, self._games_map)
+
+        if (
+            sync_desktop
+            and self._shortcuts_loaded
+            and self._games_map_loaded
+            and not self._shortcuts_unreadable
+        ):
+            await self._sync_desktop_entries_best_effort()
+
+    async def sync_desktop_entries(
+        self,
+        *,
+        shortcuts: dict[str, Any] | None = None,
+        app_dir: Path | None = None,
+        refresh_cache: bool = True,
+    ) -> dict[str, int]:
+        """Sync Linux Start Menu ``.desktop`` entries for installed games."""
+        if shortcuts is None:
+            await self._load_shortcuts()
+            if self._shortcuts_unreadable:
+                return {"written": 0, "removed": 0}
+            shortcuts = self._shortcuts
+        await self._load_games_map()
+        grid_dir = (
+            Path(self._shortcuts_path).parent / "grid"
+            if self._shortcuts_path
+            else None
+        )
+        return await asyncio.to_thread(
+            _sync_desktop_entries,
+            shortcuts,
+            self._games_map,
+            grid_dir=grid_dir,
+            launcher_path=self._launcher_path,
+            app_dir=app_dir,
+            refresh_cache=refresh_cache,
+        )
+
+    async def _sync_desktop_entries_best_effort(self) -> None:
+        """Best-effort desktop entry sync after shortcut/games.map writes."""
+        try:
+            await self.sync_desktop_entries()
+        except Exception:
+            logger.exception("[ShortcutService] failed to sync desktop entries")
 
     async def _save_shortcuts(
         self, allow_foreign_drops: frozenset[int],
