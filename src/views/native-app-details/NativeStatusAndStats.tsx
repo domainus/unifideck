@@ -43,6 +43,8 @@ import type { DownloadItem } from "../../types/downloads";
 interface Props {
   appId: number;
   overview: object;
+  /** Desktop Steam PlayBar sits directly beside the action button. */
+  desktop?: boolean;
 }
 
 /** One stat, in Steam's `GameStat` markup. */
@@ -145,7 +147,7 @@ const IconAndName: FC<{ overview: object; name: string }> = ({
   );
 };
 
-const StatusAndStats: FC<Props> = ({ appId, overview }) => {
+const StatusAndStats: FC<Props> = ({ appId, overview, desktop }) => {
   const { t } = useTranslation();
   const c = getNativeClasses().playBar;
   const state = usePlaySection(appId);
@@ -165,7 +167,11 @@ const StatusAndStats: FC<Props> = ({ appId, overview }) => {
     (stats.steamLastPlayed ? formatLastPlayed(stats.steamLastPlayed) : null);
 
   return (
-    <div className={c.StatusAndStats} data-unifideck-stats="">
+    <div
+      className={c.StatusAndStats}
+      data-unifideck-stats=""
+      style={desktop ? { marginInlineStart: 20 } : undefined}
+    >
       {statusFor(state, t)}
       <div className={c.StatusNameContainer}>
         <div className={c.GameStatsSection}>

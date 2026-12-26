@@ -83,11 +83,14 @@ export const STEAM_ENHANCED_COMPAT_CSS = `
   box-shadow: inset 0 0 0 1px var(--se-hairline, rgba(255, 255, 255, 0.08)), var(--se-shadow-md, none) !important;
   border-radius: var(--se-radius-lg, 14px) !important;
 }
+[data-unifideck-stats]:not(#se-none) {
+  margin-inline-start: var(--se-space-5, 24px) !important;
+}
 [data-unifideck-cloud-stat] .unifideck-cloud-stat-icon {
   display: none !important;
 }
 [data-unifideck-cloud-stat]:not(#se-none) {
-  margin-inline-start: var(--se-space-2, 8px) !important;
+  margin-inline-start: calc(var(--se-space-5, 24px) - var(--se-space-2, 8px)) !important;
   padding-inline: var(--se-space-2, 8px) !important;
   border-radius: var(--se-radius-sm, 6px) !important;
   transition: background 140ms ease !important;
@@ -102,8 +105,8 @@ export const STEAM_ENHANCED_COMPAT_CSS = `
   background: var(--se-warning, #f5a623) !important;
 }
 [data-unifideck-uninstall="desktop"]:not(#se-none) {
-  margin-inline-start: var(--se-space-2, 8px) !important;
-  margin-inline-end: var(--se-space-1, 4px) !important;
+  margin-inline-start: calc(var(--se-space-5, 24px) - var(--se-space-2, 8px)) !important;
+  margin-inline-end: 0 !important;
 }
 /* Native Steam-Enhanced duotone icons for Unifideck game context menu items */
 [data-se-lib-menu] .unifideck-se-menu-item {
