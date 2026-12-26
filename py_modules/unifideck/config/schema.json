@@ -360,6 +360,10 @@
           "enum": ["all", "fallback"],
           "description": "Whether iroh sync handles all stores ('all') or only stores/games without vendor cloud saves ('fallback')."
         },
+        "iroh_playtime_sync": {
+          "type": "boolean",
+          "description": "Sync per-game playtime totals and recently-played timestamps across paired iroh devices. Default true when iroh is active."
+        },
         "tolerance_seconds": {
           "$ref": "#/$defs/positiveInt"
         },

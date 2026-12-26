@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING, Any
 from unifideck.core.types import Events
 from unifideck.event_bus.event_bus_devex import auto_wire, subscribe
 
-from .db import ActivityDatabase
+from .db import ActivityDatabase, newer_iso
+from .iroh_sync import IrohPlaytimeSync, merge_playtime_rows
 from .stats_mixin import PlaytimeStatsMixin
 
 if TYPE_CHECKING:
@@ -41,12 +42,23 @@ class PlaytimeService(PlaytimeStatsMixin):
     (``stats_mixin.py``); this module owns event wiring + session lifecycle.
     """
 
-    def __init__(self, bus: EventBus, db_path: str) -> None:
+    def __init__(
+        self,
+        bus: EventBus,
+        db_path: str,
+        *,
+        config: Any = None,
+        iroh_client: Any = None,
+    ) -> None:
         """Store refs, init empty ``_active`` map, and auto_wire."""
         self._bus = bus
         self._db_path = db_path
+        self._config = config
+        self._iroh_client = iroh_client
         self._db: ActivityDatabase | None = None
+        self._iroh_sync: IrohPlaytimeSync | None = None
         self._active: dict[str, dict[str, Any]] = {}
+        self._bg_tasks: set[asyncio.Task[Any]] = set()
         self._heartbeat_task: asyncio.Task[Any] | None = None
 
         # ``auto_wire(self, bus)`` walks ``self``'s methods
@@ -58,6 +70,23 @@ class PlaytimeService(PlaytimeStatsMixin):
         # subscription was lost (caught and silenced upstream).
         auto_wire(self, self._bus)
 
+    def _spawn_bg(self, coro: Any) -> None:
+        task = asyncio.create_task(coro)
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
+
+    def _init_iroh_sync(self) -> None:
+        if self._db is None or self._iroh_sync is not None:
+            return
+        client = self._iroh_client
+        if client is None:
+            from unifideck.services.cloud_save.iroh_client import IrohClient
+            client = IrohClient(config=self._config)
+            self._iroh_client = client
+        self._iroh_sync = IrohPlaytimeSync(
+            self._db, client, bus=self._bus, config=self._config,
+        )
+
     async def start(self) -> None:
         """Open the DB, recover any crash-orphaned sessions, start heartbeat."""
         if self._db is None:
@@ -66,6 +95,9 @@ class PlaytimeService(PlaytimeStatsMixin):
             # Close sessions left open by a previous crash/force-kill BEFORE
             # any new sessions start, so the recovery can't race a relaunch.
             self._reconcile_orphans()
+        self._init_iroh_sync()
+        if self._iroh_sync is not None and self._iroh_sync.is_enabled():
+            self._spawn_bg(self._iroh_sync.sync_once())
         if self._heartbeat_task is None:
             self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
 
@@ -78,6 +110,9 @@ class PlaytimeService(PlaytimeStatsMixin):
             except asyncio.CancelledError:
                 pass
             self._heartbeat_task = None
+        for task in list(self._bg_tasks):
+            if not task.done():
+                task.cancel()
         if self._db is not None:
             # End all active sessions
             keys = list(self._active.keys())
@@ -87,6 +122,7 @@ class PlaytimeService(PlaytimeStatsMixin):
 
             self._db.close()
             self._db = None
+        self._iroh_sync = None
 
     @staticmethod
     def _provisional_duration(session: dict[str, Any]) -> int:
@@ -111,7 +147,7 @@ class PlaytimeService(PlaytimeStatsMixin):
         return max(0, int(time.monotonic() - session["started_monotonic"]))
 
     async def _heartbeat_loop(self) -> None:
-        """Persist a provisional duration for active sessions every tick."""
+        """Persist active session checkpoints and pull peer playtime updates."""
         try:
             while True:
                 await asyncio.sleep(_HEARTBEAT_SECONDS)
@@ -122,6 +158,14 @@ class PlaytimeService(PlaytimeStatsMixin):
                         "[PlaytimeService] heartbeat checkpoint failed",
                         exc_info=True,
                     )
+                if self._iroh_sync is not None and self._iroh_sync.is_enabled():
+                    try:
+                        await self._iroh_sync.pull_peers()
+                    except Exception:
+                        logger.debug(
+                            "[PlaytimeService] iroh peer playtime pull failed",
+                            exc_info=True,
+                        )
         except asyncio.CancelledError:
             pass
 
@@ -305,24 +349,26 @@ class PlaytimeService(PlaytimeStatsMixin):
             (store, game_id)
         )
 
+        peer_secs, peer_sessions, peer_last = self._db.get_peer_playtime(store, game_id)
+
         if row:
             return {
-                "total_seconds": row["total_secs"],
+                "total_seconds": int(row["total_secs"] or 0) + peer_secs,
                 # Store's authoritative cross-device total (None until first
                 # synced). The frontend prefers this over ``total_seconds``.
                 "store_total_secs": row["store_total_secs"],
-                "session_count": row["total_sessions"],
-                "last_played": row["last_played_at"],
+                "session_count": int(row["total_sessions"] or 0) + peer_sessions,
+                "last_played": newer_iso(row["last_played_at"], peer_last),
                 "current_streak": row["current_streak_days"],
                 "longest_streak": row["longest_streak_days"],
                 "is_active": is_active,
             }
 
         return {
-            "total_seconds": 0,
+            "total_seconds": peer_secs,
             "store_total_secs": None,
-            "session_count": 0,
-            "last_played": None,
+            "session_count": peer_sessions,
+            "last_played": peer_last,
             "current_streak": 0,
             "longest_streak": 0,
             "is_active": is_active,
@@ -375,7 +421,11 @@ class PlaytimeService(PlaytimeStatsMixin):
                 "longest_streak": row["longest_streak_days"],
                 "is_active": key in self._active,
             })
-        return result
+        return merge_playtime_rows(
+            result,
+            self._db.get_all_peer_playtimes(),
+            set(self._active.keys()),
+        )
 
     async def _end_session(self, store: str, game_id: str, end_reason: str = "normal") -> None:
         """Record completed session + update totals."""
@@ -418,7 +468,11 @@ class PlaytimeService(PlaytimeStatsMixin):
             self._db._require_conn().commit()
 
         logger.info("[PlaytimeService] Session ended: %s (%ds)", session["title"], duration_secs)
+        await self._after_session_ended(store, game_id, duration_secs)
 
+    async def _after_session_ended(
+        self, store: str, game_id: str, duration_secs: int,
+    ) -> None:
         if self._bus:
             await self._bus.emit(
                 Events.PLAYTIME_UPDATED,
@@ -426,3 +480,5 @@ class PlaytimeService(PlaytimeStatsMixin):
                 game_id=game_id,
                 duration_secs=duration_secs,
             )
+        if self._iroh_sync is not None and self._iroh_sync.is_enabled():
+            self._spawn_bg(self._iroh_sync.push_local())

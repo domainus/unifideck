@@ -447,3 +447,23 @@ class EventsMixin:
             return
         logger.info("[ShortcutService] artwork phase done — updating icons")
         await _update_icons_from_grid(self)
+
+    @subscribe(Events.PLAYTIME_UPDATED)
+    async def _on_playtime_updated(self, **_kwargs: Any) -> None:
+        """Persist newer local or peer ``LastPlayTime`` timestamps to shortcuts.vdf."""
+        from .reconcile_helpers import sync_last_play_times_to_vdf
+
+        shortcuts_path = getattr(self, "_shortcuts_path", None)
+        if not shortcuts_path:
+            return
+        updated = await sync_last_play_times_to_vdf(
+            shortcuts_path,
+            _data_dir_of(self),
+            getattr(self, "_launcher_path", "") or "",
+        )
+        if updated > 0 and hasattr(self, "_shortcuts_loaded"):
+            self._shortcuts_loaded = False
+            logger.info(
+                "[ShortcutService] synced LastPlayTime for %d shortcut(s)",
+                updated,
+            )

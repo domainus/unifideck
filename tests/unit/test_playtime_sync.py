@@ -119,7 +119,7 @@ def _service(db_path: str, stores: dict[str, Any]) -> PlaytimeSyncService:
 
 def test_migration_v2_schema(tmp_path):
     db = ActivityDatabase(str(tmp_path / "p.db"))
-    assert db.open() == 2
+    assert db.open() >= 2
     cols = [r[1] for r in db.query("PRAGMA table_info(play_sessions)")]
     tbls = [r[0] for r in db.query(
         "SELECT name FROM sqlite_master WHERE type='table'")]

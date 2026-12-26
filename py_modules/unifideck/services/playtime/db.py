@@ -69,6 +69,11 @@ def run_migrations(conn: sqlite3.Connection) -> int:
         conn.commit()
         current_version = 2
 
+    if current_version < 3:
+        _migrate_to_v3(cursor)
+        conn.commit()
+        current_version = 3
+
     return current_version
 
 
@@ -161,6 +166,31 @@ def _migrate_to_v2(cursor: sqlite3.Cursor) -> None:
             );
         """)
     cursor.execute("PRAGMA user_version = 2")
+
+
+def _migrate_to_v3(cursor: sqlite3.Cursor) -> None:
+    """v3: cross-device playtime & recently-played snapshots synced via iroh.
+
+    Keyed by ``(device_id, store, store_game_id)`` so remote play history can
+    land before a game has ever been launched locally (no ``games`` row yet),
+    and so re-pulling a peer's snapshot is idempotent without double-counting.
+    """
+    cursor.executescript("""
+            CREATE TABLE IF NOT EXISTS peer_playtime (
+                device_id TEXT NOT NULL,
+                store TEXT NOT NULL,
+                store_game_id TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                total_secs INTEGER NOT NULL DEFAULT 0,
+                total_sessions INTEGER NOT NULL DEFAULT 0,
+                last_played_at TEXT,
+                updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                PRIMARY KEY(device_id, store, store_game_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_peer_playtime_game
+                ON peer_playtime(store, store_game_id);
+        """)
+    cursor.execute("PRAGMA user_version = 3")
 
 # --- Database ---
 class ActivityDatabase:
@@ -311,3 +341,170 @@ class ActivityDatabase:
             (game_id, store_total_secs),
         )
         conn.commit()
+
+    # -- peer playtime sync over iroh (schema v3) --------------------------
+
+    def export_local_playtimes(self) -> dict[str, dict[str, Any]]:
+        """Export this device's own ``game_stats`` (never peer rows)."""
+        rows = self.query(
+            """SELECT g.store, g.store_game_id, g.title,
+                      gs.total_secs, gs.total_sessions, gs.last_played_at
+               FROM games g
+               JOIN game_stats gs ON g.id = gs.game_id
+               WHERE gs.total_secs > 0 OR gs.last_played_at IS NOT NULL""",
+        )
+        out: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            store = str(row["store"] or "").strip()
+            game_id = str(row["store_game_id"] or "").strip()
+            if not store or not game_id:
+                continue
+            out[f"{store}:{game_id}"] = {
+                "store": store,
+                "game_id": game_id,
+                "title": str(row["title"] or ""),
+                "total_secs": max(0, int(row["total_secs"] or 0)),
+                "total_sessions": max(0, int(row["total_sessions"] or 0)),
+                "last_played_at": row["last_played_at"],
+            }
+        return out
+
+    def _load_device_peer_map(
+        self, device_id: str,
+    ) -> dict[tuple[str, str], tuple[int, int, str | None]]:
+        rows = self.query(
+            "SELECT store, store_game_id, total_secs, total_sessions, last_played_at "
+            "FROM peer_playtime WHERE device_id = ?",
+            (device_id,),
+        )
+        return {
+            (str(r["store"]), str(r["store_game_id"])): (
+                int(r["total_secs"] or 0),
+                int(r["total_sessions"] or 0),
+                r["last_played_at"],
+            )
+            for r in rows
+        }
+
+    def upsert_peer_playtimes(
+        self,
+        device_id: str,
+        games: dict[str, dict[str, Any]],
+    ) -> list[tuple[str, str]]:
+        """Merge a peer device's snapshot monotonically. Returns changed keys."""
+        if not device_id or not games:
+            return []
+        existing = self._load_device_peer_map(device_id)
+        changed: list[tuple[str, str]] = []
+        for entry in games.values():
+            parsed = _normalize_peer_entry(entry)
+            if parsed is None:
+                continue
+            store, game_id, title, secs, sessions, last_str = parsed
+            prev = existing.get((store, game_id))
+            merged = _merge_peer_tuple(prev, secs, sessions, last_str)
+            if prev == merged:
+                continue
+            self._write_peer_row(device_id, store, game_id, title, merged)
+            changed.append((store, game_id))
+        if changed:
+            self._require_conn().commit()
+        return changed
+
+    def _write_peer_row(
+        self,
+        device_id: str,
+        store: str,
+        game_id: str,
+        title: str,
+        merged: tuple[int, int, str | None],
+    ) -> None:
+        self.execute(
+            """INSERT INTO peer_playtime
+               (device_id, store, store_game_id, title, total_secs, total_sessions, last_played_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(device_id, store, store_game_id) DO UPDATE SET
+                   title = CASE WHEN excluded.title != '' THEN excluded.title ELSE peer_playtime.title END,
+                   total_secs = excluded.total_secs,
+                   total_sessions = excluded.total_sessions,
+                   last_played_at = excluded.last_played_at,
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')""",
+            (device_id, store, game_id, title, merged[0], merged[1], merged[2]),
+        )
+
+    def get_peer_playtime(
+        self, store: str, store_game_id: str,
+    ) -> tuple[int, int, str | None]:
+        """Return ``(sum_secs, sum_sessions, max_last_played)`` across peers."""
+        row = self.query_one(
+            """SELECT COALESCE(SUM(total_secs), 0) AS total_secs,
+                      COALESCE(SUM(total_sessions), 0) AS total_sessions,
+                      MAX(last_played_at) AS last_played_at
+               FROM peer_playtime
+               WHERE store = ? AND store_game_id = ?""",
+            (store, store_game_id),
+        )
+        if not row:
+            return (0, 0, None)
+        return (
+            int(row["total_secs"] or 0),
+            int(row["total_sessions"] or 0),
+            row["last_played_at"],
+        )
+
+    def get_all_peer_playtimes(self) -> dict[tuple[str, str], dict[str, Any]]:
+        """Aggregate peer playtime per ``(store, store_game_id)``."""
+        rows = self.query(
+            """SELECT store, store_game_id,
+                      MAX(title) AS title,
+                      COALESCE(SUM(total_secs), 0) AS total_secs,
+                      COALESCE(SUM(total_sessions), 0) AS total_sessions,
+                      MAX(last_played_at) AS last_played_at
+               FROM peer_playtime
+               GROUP BY store, store_game_id""",
+        )
+        return {
+            (str(r["store"]), str(r["store_game_id"])): {
+                "title": str(r["title"] or ""),
+                "total_secs": int(r["total_secs"] or 0),
+                "total_sessions": int(r["total_sessions"] or 0),
+                "last_played_at": r["last_played_at"],
+            }
+            for r in rows
+        }
+
+
+def newer_iso(a: str | None, b: str | None) -> str | None:
+    """Return the chronologically newer ISO-8601 UTC string (or whichever is set)."""
+    if not a:
+        return b
+    if not b:
+        return a
+    return a if a >= b else b
+
+
+def _normalize_peer_entry(
+    entry: dict[str, Any],
+) -> tuple[str, str, str, int, int, str | None] | None:
+    store = str(entry.get("store") or "").strip()
+    game_id = str(entry.get("game_id") or "").strip()
+    if not store or not game_id:
+        return None
+    secs = max(0, int(entry.get("total_secs") or 0))
+    sessions = max(0, int(entry.get("total_sessions") or 0))
+    last_played = entry.get("last_played_at")
+    last_str = str(last_played) if isinstance(last_played, str) and last_played else None
+    if secs <= 0 and not last_str:
+        return None
+    return store, game_id, str(entry.get("title") or ""), secs, sessions, last_str
+
+
+def _merge_peer_tuple(
+    prev: tuple[int, int, str | None] | None,
+    secs: int,
+    sessions: int,
+    last_str: str | None,
+) -> tuple[int, int, str | None]:
+    if prev is None:
+        return (secs, sessions, last_str)
+    return (max(prev[0], secs), max(prev[1], sessions), newer_iso(prev[2], last_str))

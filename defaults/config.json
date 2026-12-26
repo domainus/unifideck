@@ -216,6 +216,7 @@
     "auto_push_on_stop": true,
     "iroh_enabled": false,
     "iroh_scope": "all",
+    "iroh_playtime_sync": true,
     "tolerance_seconds": 2,
     "sync_wait_timeout_seconds": 5,
     "failure_behavior": {

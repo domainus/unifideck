@@ -33,6 +33,11 @@ from unifideck.services.metadata_steam_mixin import (
     CACHE_NAMESPACE,
     _SteamMetadataMixin,
 )
+from unifideck.services.metadata_store_native import (
+    fetch_store_native,
+    merge_metadata_layers,
+    needs_store_native_topup,
+)
 
 if TYPE_CHECKING:
     from unifideck.config import ConfigManager
@@ -135,55 +140,17 @@ class MetadataService(_SteamMetadataMixin):
 
     @subscribe(Events.SYNC_COMPLETE)
     async def _on_sync_complete(self, **kwargs: Any) -> None:
-        """Schedule enrichment as a background task and return immediately.
-
-        Critical: the enrichment loop hits 3 HTTP APIs per game and
-        sequentially-paces the Steam ``appdetails`` fetch (~0.25s
-        per non-Steam game) — for 500+ games that's 5-15 minutes
-        of work. Awaiting it inside this handler would block
-        :meth:`asyncio.gather` in ``bus.emit(SYNC_COMPLETE, ...)``,
-        which in turn blocks :meth:`SyncService._finalize_sync`,
-        which holds ``SyncService._lock`` the entire time. The
-        net effect on the user: "sync_all called while another
-        sync is running — rejected" for the next 10+ minutes, and
-        the frontend's ``await startMut.mutate()`` never resolves
-        so the cooldown timer never starts.
-
-        Solution: spawn the loop as a fire-and-forget task. The
-        ``SYNC_COMPLETE`` emit returns immediately, the sync lock
-        releases, the frontend gets its RPC response, and the
-        enrichment quietly progresses in the background.
-        """
+        """Schedule enrichment as a background task so SYNC_COMPLETE returns immediately."""
         # Only the stores this run covers (``core/sync_scope.py``); the
         # payload's ``games`` is always the whole library.
         games = scoped_games(kwargs.get("games", []), kwargs)
-        # Cancel any prior enrichment still running. Two syncs
-        # back-to-back (or a sync that was cancelled mid-enrich)
-        # would otherwise leave the old task ticking
-        # ``SyncProgress.*_synced`` on the same tracker the new
-        # run just reset to 0 — the user sees a numerator larger
-        # than the library size (e.g. "1089 / 563" with 563
-        # games actually synced). Cancel is fire-and-forget: we
-        # must NOT await it here (this handler runs inside
-        # ``bus.emit(SYNC_COMPLETE)`` which is awaited by
-        # ``SyncService._finalize_sync`` while holding the sync
-        # lock; awaiting would re-introduce the multi-minute
-        # lock-up that the fire-and-forget pattern fixed).
+        # Cancel any prior enrichment task without awaiting (we're inside
+        # ``bus.emit(SYNC_COMPLETE)`` while SyncService holds its lock).
         prior = self._enrichment_task
         if prior is not None and not prior.done():
             prior.cancel()
-        # Schedule unconditionally — even with games=[] the task
-        # must run so its ``finally`` clause fires the phase-done
-        # event. SyncService gates ``mark_complete`` on receiving
-        # one POST_SYNC_PHASE_CHANGED per pending phase; a missing
-        # signal leaves the run open until the run tracker's watchdog.
-        #
-        # Stash the SYNC_COMPLETE kwargs so the phase-done emit can
-        # forward them to downstream services (ArtworkService /
-        # CompatibilityService) which now wait on this phase
-        # instead of subscribing to SYNC_COMPLETE directly. This
-        # serialises three previously-parallel pipelines that
-        # were colliding on Steam's storesearch rate-limit.
+        # Schedule unconditionally so ``finally`` always emits
+        # POST_SYNC_PHASE_CHANGED and forwards SYNC_COMPLETE kwargs downstream.
         self._sync_kwargs = dict(kwargs)
         is_force = bool(kwargs.get("is_force"))
         self._enrichment_task = asyncio.create_task(
@@ -495,7 +462,11 @@ class MetadataService(_SteamMetadataMixin):
         if not isinstance(cached, dict) or not cached:
             return None
         if cached.get("_negative"):
+            if needs_store_native_topup(game.store, cached):
+                return None
             return None if metadata_negative_stale(cached, game.title) else {}
+        if needs_store_native_topup(game.store, cached):
+            return None
         return await self._served_from_cache(game, cached, cache_key)
 
     async def enrich(
@@ -525,16 +496,16 @@ class MetadataService(_SteamMetadataMixin):
                 game.title, config=self._config, session=session,
             ),
             metadata_sources.fetch_unifidb(game, config=self._config),
+            fetch_store_native(game, config=self._config, session=session),
             return_exceptions=True,
         )
 
         steam_data = results[0] if isinstance(results[0], dict) else {}
         unifidb_data = results[1] if isinstance(results[1], dict) else {}
+        native_data = results[2] if isinstance(results[2], dict) else {}
 
-        # Merge (Steam > UnifiDB)
-        merged: dict[str, Any] = {}
-        merged.update(unifidb_data)
-        merged.update(steam_data)
+        # Merge (Steam > UnifiDB > Store-native), preserving non-empty fields.
+        merged = merge_metadata_layers(native_data, unifidb_data, steam_data)
 
         try:
             payload = merged if merged else negative_marker(game.title)

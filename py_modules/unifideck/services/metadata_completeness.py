@@ -16,6 +16,7 @@ from unifideck.services.metadata_steam_mixin import (
     STEAM_REAL_APPID_NS,
     steam_appid_miss_stale,
 )
+from unifideck.services.metadata_store_native import needs_store_native_topup
 
 if TYPE_CHECKING:
     from unifideck.core.cache_manager import CacheManager
@@ -41,7 +42,11 @@ def has_complete_metadata(cache: CacheManager, game: Game) -> bool:
     #    only for the title it was recorded against.
     try:
         cached = cache.get(CACHE_NAMESPACE, cache_key)
-        if cached is None or metadata_negative_stale(cached, game.title):
+        if (
+            cached is None
+            or metadata_negative_stale(cached, game.title)
+            or needs_store_native_topup(game.store, cached)
+        ):
             return False
     except Exception:
         return False

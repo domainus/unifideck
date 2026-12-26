@@ -1,0 +1,324 @@
+"""Unit tests for DLsite, JAST USA, and FANZA/DMM Steam metadata enrichment."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from unifideck.core.store_urls import store_game_url
+from unifideck.core.types import Game
+from unifideck.rpc.mixins._library_facets import build_enrichment_map
+from unifideck.rpc.mixins._metadata_display import build_game_from_info, build_payload
+from unifideck.services.metadata_completeness import has_complete_metadata
+from unifideck.services.metadata_service import MetadataService
+from unifideck.services.metadata_store_native import (
+    STORE_NATIVE_SCHEMA,
+    STORE_NATIVE_SCHEMA_KEY,
+    clean_description,
+    fetch_store_native,
+    map_genres_to_steam_ids,
+    merge_metadata_layers,
+    normalize_release_date,
+    vndb_rating_to_steam_review,
+)
+from unifideck.stores.dlsite.library import DlsiteLibraryReader
+from unifideck.stores.dmm.library import _build_dlsoft_game, _build_doujin_game
+from unifideck.stores.jastusa.library import JastUsaLibraryReader
+
+
+class _MemStore:
+    def __init__(self, data: dict[str, Any] | None = None) -> None:
+        self._data: dict[str, Any] = dict(data or {})
+
+
+class _MemCache:
+    def __init__(self, initial: dict[str, dict[str, Any]] | None = None) -> None:
+        self._stores: dict[str, _MemStore] = {
+            ns: _MemStore(vals) for ns, vals in (initial or {}).items()
+        }
+
+    def get(self, namespace: str, key: str) -> Any:
+        store = self._stores.get(namespace)
+        return store._data.get(key) if store else None
+
+    def set(self, namespace: str, key: str, value: Any, *, flush: bool = True) -> None:
+        del flush
+        self._stores.setdefault(namespace, _MemStore())._data[key] = value
+
+
+def test_normalize_release_date_and_clean_description() -> None:
+    assert normalize_release_date("2024-03-15") == "15 Mar, 2024"
+    assert normalize_release_date("2024/11/05") == "5 Nov, 2024"
+    assert normalize_release_date("2023年7月2日") == "2 Jul, 2023"
+    assert normalize_release_date("2022-08") == "1 Aug, 2022"
+    assert normalize_release_date("2021") == "1 Jan, 2021"
+
+    cleaned = clean_description(
+        "<p>Hero [b]explores[/b] the [url=https://ex.com]forest[/url]."
+        "[spoiler]Secret ending[/spoiler]<br>Second line.</p>",
+    )
+    assert cleaned == "Hero explores the forest.\nSecond line."
+
+
+def test_map_genres_to_steam_ids_and_vndb_review_scale() -> None:
+    tags, cats = map_genres_to_steam_ids(["RPG", "Fantasy"], "dlsite", "RPG")
+    assert 3 in tags  # RPG
+    assert 23 in tags  # Indie
+    assert cats == [2]  # Single-player
+
+    jast_tags, jast_cats = map_genres_to_steam_ids([], "jastusa")
+    assert 25 in jast_tags  # Adventure / VN
+    assert jast_cats == [2]
+
+    assert vndb_rating_to_steam_review(86.4, 250) == (8, 86)
+    assert vndb_rating_to_steam_review(96.0, 20) == (9, 96)
+    assert vndb_rating_to_steam_review(90.0, 2) == (None, None)
+
+
+def test_store_game_url_builds_direct_product_links() -> None:
+    assert (
+        store_game_url("dlsite", "RJ259845", "Red Hood's Woods")
+        == "https://www.dlsite.com/home/work/=/product_id/RJ259845.html"
+    )
+    assert (
+        store_game_url("dmm", "doujin:d_123456", "Doujin Title")
+        == "https://www.dmm.co.jp/dc/doujin/-/detail/=/cid=d_123456/"
+    )
+    assert (
+        store_game_url("dmm", "dlsoft:abc_001", "DLsoft Title")
+        == "https://dlsoft.dmm.co.jp/detail/abc_001/"
+    )
+    assert (
+        store_game_url(
+            "jastusa", "79", "STEINS;GATE",
+            {"product_code": "jast-01", "slug": "steins-gate"},
+        )
+        == "https://jastusa.com/games/jast-01/steins-gate"
+    )
+
+
+def test_extra_store_library_builders_capture_metadata() -> None:
+    dlsite_game, _ = DlsiteLibraryReader._build_game(
+        {
+            "workno": "RJ259845",
+            "name": {"ja_JP": "赤ずきんの森"},
+            "maker": {"name": {"ja_JP": "サークル森"}},
+            "intro": {"ja_JP": "森を冒険するRPG"},
+            "work_type": "RPG",
+            "regist_date": "2023-05-01",
+            "tags": [{"name": "ファンタジー"}],
+        },
+        "RJ259845",
+        None,
+        None,
+    )
+    assert dlsite_game.metadata["description"] == "森を冒険するRPG"
+    assert dlsite_game.metadata["release_date"] == "2023-05-01"
+    assert dlsite_game.metadata["maker"] == "サークル森"
+
+    jast_parsed = JastUsaLibraryReader._parse_product(
+        {
+            "game": {"translations": {"en_US": {"id": 10}}},
+            "variant": {
+                "gameId": 79,
+                "productCode": "steins-gate",
+                "productName": "STEINS;GATE",
+                "productUrlSlugs": {"en_US": "steins-gate-pc"},
+                "shortDescription": "<p>Time travel sci-fi VN.</p>",
+                "developer": "5pb. / Nitroplus",
+                "releaseDate": "2014-03-31",
+                "tags": [{"name": "Visual Novel"}, {"name": "Sci-Fi"}],
+            },
+        },
+        {},
+    )
+    assert jast_parsed is not None
+    jast_game, _ = jast_parsed
+    assert jast_game.metadata["developer"] == "5pb. / Nitroplus"
+    assert jast_game.metadata["publisher"] == "JAST USA"
+    assert jast_game.metadata["slug"] == "steins-gate-pc"
+    assert jast_game.metadata["tags"] == ["Visual Novel", "Sci-Fi"]
+
+    doujin_built = _build_doujin_game(
+        {
+            "contentId": "d_999",
+            "title": "テスト作品",
+            "makerName": "同人サークル",
+            "genre": "RPG",
+            "comment": "説明文テスト",
+            "releaseDate": "2024/01/20",
+        },
+        None,
+    )
+    assert doujin_built is not None
+    assert doujin_built[0].metadata["description"] == "説明文テスト"
+    assert doujin_built[0].metadata["release_date"] == "2024/01/20"
+
+    dlsoft_built = _build_dlsoft_game(
+        {
+            "productId": "soft_1",
+            "title": "ソフト作品",
+            "brand": {"name": "テストブランド"},
+            "deliveryBeginDate": "2024-06-10",
+            "description": "詳細テキスト",
+            "tagArray": [{"displayName": "ADV"}],
+        },
+        None,
+    )
+    assert dlsoft_built is not None
+    assert dlsoft_built[0].metadata["description"] == "詳細テキスト"
+
+
+@pytest.mark.asyncio
+async def test_fetch_store_native_translates_and_uses_vndb_fallback() -> None:
+    game = Game(
+        app_id=2147483700,
+        store="dlsite",
+        store_game_id="RJ259845",
+        title="Red Hood's Woods",
+        original_title="赤ずきんの森",
+        metadata={
+            "maker": "サークル森",
+            "work_type": "RPG",
+            "release_date": "2023-05-01",
+            "tags": ["ファンタジー"],
+        },
+    )
+
+    vndb_hit = {
+        "description": "A dark fairy-tale RPG set in the woods.",
+        "review_score": 8,
+        "review_percentage": 88,
+    }
+    translations = {
+        "サークル森": "Circle Forest",
+        "ファンタジー": "Fantasy",
+    }
+
+    with (
+        patch(
+            "unifideck.services.metadata_store_native.fetch_vndb_fallback",
+            new=AsyncMock(return_value=vndb_hit),
+        ),
+        patch(
+            "unifideck.services.metadata_store_native.translate_text_fields",
+            new=AsyncMock(return_value=translations),
+        ),
+    ):
+        result = await fetch_store_native(game, config=None)
+
+    assert result["developer"] == "Circle Forest"
+    assert result["publisher"] == "Circle Forest"
+    assert result["release_date"] == "1 May, 2023"
+    assert result["description"] == "A dark fairy-tale RPG set in the woods."
+    assert result["genres"] == ["RPG", "Fantasy"]
+    assert result["original_title"] == "赤ずきんの森"
+    assert result["review_score"] == 8
+    assert result["review_percentage"] == 88
+    assert 3 in result["store_tags"]
+    assert result["store_categories"] == [2]
+    assert result[STORE_NATIVE_SCHEMA_KEY] == STORE_NATIVE_SCHEMA
+
+
+@pytest.mark.asyncio
+async def test_metadata_service_enriches_and_replaces_stale_negative_cache() -> None:
+    cache = _MemCache({
+        "metadata": {
+            "dlsite:RJ259845": {"_negative": True, "title": "Red Hood's Woods"},
+        },
+        "steam_real_appid": {"2147483700": -1},
+        "steam_appid_miss": {"2147483700": "Red Hood's Woods"},
+    })
+    game = Game(
+        app_id=2147483700,
+        store="dlsite",
+        store_game_id="RJ259845",
+        title="Red Hood's Woods",
+        original_title="赤ずきんの森",
+        metadata={
+            "maker": "Circle Forest",
+            "description": "Explore the woods.",
+            "work_type": "RPG",
+            "release_date": "2023-05-01",
+            "tags": ["Fantasy"],
+        },
+    )
+
+    # Pre-store-native negative marker triggers re-enrichment automatically.
+    assert has_complete_metadata(cache, game) is False  # type: ignore[arg-type]
+
+    svc = MetadataService(bus=SimpleNamespace(), cache=cache)  # type: ignore[arg-type]
+    with (
+        patch(
+            "unifideck.services.metadata_sources.fetch_steam_store",
+            new=AsyncMock(return_value={}),
+        ),
+        patch(
+            "unifideck.services.metadata_sources.fetch_unifidb",
+            new=AsyncMock(return_value={"description": None, "genres": []}),
+        ),
+        patch(
+            "unifideck.services.metadata_store_native.translate_text_fields",
+            new=AsyncMock(return_value={}),
+        ),
+    ):
+        enriched = await svc.enrich(game)
+
+    assert enriched["description"] == "Explore the woods."
+    assert enriched["developer"] == "Circle Forest"
+    assert enriched["genres"] == ["RPG", "Fantasy"]
+    assert has_complete_metadata(cache, game) is True  # type: ignore[arg-type]
+
+
+def test_metadata_display_and_library_facets_surface_store_native_data() -> None:
+    rebuilt = build_game_from_info(
+        {
+            "app_id": 2147483700,
+            "store": "dlsite",
+            "store_game_id": "RJ259845",
+            "title": "Red Hood's Woods",
+            "original_title": "赤ずきんの森",
+            "metadata": {"work_type": "RPG"},
+        },
+        2147483700,
+    )
+    assert rebuilt.original_title == "赤ずきんの森"
+
+    enriched = {
+        "developer": "Circle Forest",
+        "publisher": "Circle Forest",
+        "release_date": "1 May, 2023",
+        "description": "Explore the woods.",
+        "genres": ["RPG", "Fantasy"],
+        "original_title": "赤ずきんの森",
+        "store_tags": [3, 23],
+        "store_categories": [2],
+        "review_score": 8,
+        "review_percentage": 88,
+        STORE_NATIVE_SCHEMA_KEY: STORE_NATIVE_SCHEMA,
+    }
+    payload = build_payload(rebuilt, enriched, 0, {}, {})
+    assert payload["original_title"] == "赤ずきんの森"
+    assert payload["developer"] == "Circle Forest"
+    assert payload["release_date"] == "1 May, 2023"
+    assert payload["genres"] == ["RPG", "Fantasy"]
+    assert payload["store_url"] == "https://www.dlsite.com/home/work/=/product_id/RJ259845.html"
+
+    # Facets fall back to store-native release_date, tags, categories, and reviews!
+    cache = _MemCache({"metadata": {"dlsite:RJ259845": enriched}})
+    facets = build_enrichment_map(cache, [rebuilt])
+    rec = facets["2147483700"]
+    assert rec["release_date"] == "1 May, 2023"
+    assert rec["store_tag"] == [3, 23]
+    assert rec["store_category"] == [2]
+    assert rec["review_score"] == 8
+    assert rec["review_percentage"] == 88
+
+    # merge_metadata_layers never lets None/empty wipe populated lower layers.
+    assert merge_metadata_layers(
+        {"description": "Keep me", "genres": ["RPG"]},
+        {"description": None, "genres": [], "developer": "UnifiDB Dev"},
+    ) == {"description": "Keep me", "genres": ["RPG"], "developer": "UnifiDB Dev"}

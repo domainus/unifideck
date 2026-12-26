@@ -855,6 +855,7 @@
     "labels": {
       "store": "商店:",
       "name": "名称:",
+      "originalTitle": "原名：",
       "size": "大小:",
       "developer": "开发商:",
       "publisher": "发行商:",

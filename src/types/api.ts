@@ -53,6 +53,8 @@ export interface GameMetadata {
   /** Third-party store landing URL — used when no Steam page exists. */
   store_url: string;
   title: string;
+  /** Original store-native title when the Steam display title was translated. */
+  original_title?: string;
   developer: string;
   publisher: string;
   release_date: string;

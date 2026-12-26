@@ -855,6 +855,7 @@
     "labels": {
       "store": "Winkel:",
       "name": "Naam:",
+      "originalTitle": "Originele titel:",
       "size": "Grootte:",
       "developer": "Ontwikkelaar:",
       "publisher": "Uitgever:",

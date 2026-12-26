@@ -162,3 +162,45 @@ def store_search_url(store: str, title: str) -> str:
     if store == "dmm":
         return f"https://www.dmm.co.jp/search/=/searchstr={encoded}/"
     return ""
+
+
+def _dmm_game_url(gid: str) -> str:
+    if gid.startswith("doujin:"):
+        cid = urllib.parse.quote(gid.removeprefix("doujin:"), safe="")
+        return f"https://www.dmm.co.jp/dc/doujin/-/detail/=/cid={cid}/"
+    if gid.startswith("dlsoft:"):
+        pid = urllib.parse.quote(gid.removeprefix("dlsoft:"), safe="")
+        return f"https://dlsoft.dmm.co.jp/detail/{pid}/"
+    return ""
+
+
+def _jastusa_game_url(meta: dict[str, object]) -> str:
+    code = str(meta.get("product_code") or "").strip()
+    slug = str(meta.get("slug") or "").strip()
+    if not (code and slug):
+        return ""
+    return (
+        f"https://jastusa.com/games/"
+        f"{urllib.parse.quote(code, safe='')}/{urllib.parse.quote(slug, safe='')}"
+    )
+
+
+def store_game_url(
+    store: str,
+    store_game_id: str,
+    title: str,
+    metadata: dict[str, object] | None = None,
+) -> str:
+    """Direct product page URL when deterministic, else ``store_search_url``."""
+    gid = (store_game_id or "").strip()
+    if store == "dlsite" and gid:
+        return f"https://www.dlsite.com/home/work/=/product_id/{urllib.parse.quote(gid, safe='')}.html"
+    if store == "jastusa" and isinstance(metadata, dict):
+        url = _jastusa_game_url(metadata)
+        if url:
+            return url
+    if store == "dmm" and gid:
+        url = _dmm_game_url(gid)
+        if url:
+            return url
+    return store_search_url(store, title)

@@ -855,6 +855,7 @@
     "labels": {
       "store": "Store:",
       "name": "Name:",
+      "originalTitle": "Original Title:",
       "size": "Size:",
       "developer": "Developer:",
       "publisher": "Publisher:",

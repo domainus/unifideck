@@ -204,6 +204,16 @@ def _load_playtime_last_played(
                 "FROM games g JOIN game_stats gs ON g.id = gs.game_id "
                 "WHERE gs.last_played_at IS NOT NULL"
             ).fetchall()
+            try:
+                peer_rows = conn.execute(
+                    "SELECT store, store_game_id, NULL, MAX(last_played_at) "
+                    "FROM peer_playtime "
+                    "WHERE last_played_at IS NOT NULL "
+                    "GROUP BY store, store_game_id"
+                ).fetchall()
+                rows.extend(peer_rows)
+            except sqlite3.OperationalError:
+                pass  # Pre-v3 playtime.db has no peer_playtime table yet.
         finally:
             conn.close()
     except sqlite3.Error:
@@ -299,3 +309,61 @@ def preserve_playtime_and_sanitize_icons(
     for entry in root.values():
         if isinstance(entry, dict) and is_ours(entry, launcher_path):
             _sanitize_one_shortcut(entry, disk_last, by_key, by_app, grid_dir)
+
+
+def _advance_shortcut_last_play(
+    entry: dict[str, Any],
+    by_key: dict[str, int],
+    by_app: dict[int, int],
+) -> bool:
+    aid = entry.get("appid")
+    unsigned = aid & 0xFFFFFFFF if isinstance(aid, int) else 0
+    launch = entry.get("LaunchOptions", "")
+    full_id = (get_full_id(launch) or "") if isinstance(launch, str) else ""
+    raw_last = entry.get("LastPlayTime")
+    cur_last = raw_last if isinstance(raw_last, int) else 0
+    best_last = max(cur_last, by_app.get(unsigned, 0), by_key.get(full_id, 0))
+    if best_last > cur_last:
+        entry["LastPlayTime"] = best_last
+        return True
+    return False
+
+
+async def sync_last_play_times_to_vdf(
+    shortcuts_path: str,
+    data_dir: str,
+    launcher_path: str,
+) -> int:
+    """Monotonically advance ``LastPlayTime`` in ``shortcuts.vdf`` from playtime.db.
+
+    Only writes when at least one Unifideck shortcut's on-disk ``LastPlayTime``
+    lags behind the merged local + iroh peer timestamp, so Steam's Home
+    "Recent Games" shelf reflects cross-device play across restarts.
+    """
+    from .persistence import vdf_write_lock, write_vdf
+    from .vdf_read import VdfStatus, read_vdf_checked
+    from .write_guard import is_ours
+
+    if not shortcuts_path or not data_dir:
+        return 0
+    by_key, by_app = _load_playtime_last_played(data_dir)
+    if not by_key and not by_app:
+        return 0
+
+    async with vdf_write_lock():
+        disk = await read_vdf_checked(shortcuts_path)
+        if disk.status is VdfStatus.UNREADABLE:
+            return 0
+        root = disk.data.get("shortcuts")
+        if not isinstance(root, dict):
+            return 0
+        updated = sum(
+            1
+            for entry in root.values()
+            if isinstance(entry, dict)
+            and is_ours(entry, launcher_path)
+            and _advance_shortcut_last_play(entry, by_key, by_app)
+        )
+        if updated > 0:
+            await write_vdf(shortcuts_path, disk.data, data_dir)
+        return updated

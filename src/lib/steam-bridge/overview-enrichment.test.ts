@@ -32,7 +32,7 @@ vi.mock("../library-filters", () => ({
 }));
 
 import { call } from "@decky/api";
-import { unifideckGameCache } from "../library-filters";
+import { resolveAppIdFromStoreGame, unifideckGameCache } from "../library-filters";
 import { loadFacets, __resetFacetsForTest } from "../library-facets";
 import { enrichAllShortcuts, enrichPlaytime, startOverviewEnrichment } from "./overview-enrichment";
 
@@ -387,6 +387,45 @@ describe("overview enrichment — playtime from Unifideck playtime.db", () => {
 
     expect(ov.minutes_playtime_forever).toBe(1);
     expect(ov.rt_last_time_played).toBe(1797807411);
+    expect(ov.TriggerChange).toHaveBeenCalledTimes(1);
+    delete (window as unknown as { SteamClient?: unknown }).SteamClient;
+  });
+
+  it("resolves peer-only cross-device playtimes with null app_id via store:game_id", async () => {
+    const ov = {
+      ...makeOverview(APPID, 0),
+      minutes_playtime_forever: 0,
+      rt_last_time_played: 0,
+      TriggerChange: vi.fn(),
+    };
+    installAppStore([ov]);
+    vi.mocked(resolveAppIdFromStoreGame).mockReturnValueOnce(APPID);
+    (window as unknown as { SteamClient?: unknown }).SteamClient = {
+      Apps: {
+        GetPlaytime: vi.fn().mockResolvedValue({
+          nPlaytimeForever: 0,
+          rtLastTimePlayed: 0,
+        }),
+      },
+    };
+    mockCall.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          store: "dlsite",
+          game_id: "RJ259845",
+          app_id: null,
+          total_seconds: 3600,
+          store_total_secs: 600,
+          last_played: "2026-12-26T10:00:00.000000Z",
+        },
+      ],
+    });
+
+    await enrichPlaytime();
+
+    expect(ov.minutes_playtime_forever).toBe(60);
+    expect(ov.rt_last_time_played).toBe(1798279200);
     expect(ov.TriggerChange).toHaveBeenCalledTimes(1);
     delete (window as unknown as { SteamClient?: unknown }).SteamClient;
   });

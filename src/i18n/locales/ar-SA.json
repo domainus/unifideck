@@ -855,6 +855,7 @@
     "labels": {
       "store": "المتجر:",
       "name": "الاسم:",
+      "originalTitle": "العنوان الأصلي:",
       "size": "الحجم:",
       "developer": "المطور:",
       "publisher": "الناشر:",

@@ -21,7 +21,7 @@ import logging
 from typing import Any
 
 from unifideck.core.compat_bridge import appid_candidates
-from unifideck.core.store_urls import store_search_url
+from unifideck.core.store_urls import store_game_url, store_search_url
 
 from ._compat_payload import active_track, compat_block
 
@@ -48,6 +48,7 @@ def build_game_from_info(info: dict[str, Any], app_id: int) -> Any:
         store=info.get("store", ""),
         store_game_id=info.get("store_game_id", ""),
         title=info.get("title", ""),
+        original_title=info.get("original_title"),
         installed=info.get("installed", False),
         install_path=info.get("install_path"),
         exe_path=info.get("exe_path"),
@@ -343,10 +344,21 @@ def storefront_fields(game: Any, enriched: dict[str, Any]) -> dict[str, Any]:
     (adding ``cloud_saves`` as a separate call pushed it to 11). Everything
     here answers "which store's copy is this, and what does that copy offer".
     """
+    orig = str(
+        getattr(game, "original_title", None) or enriched.get("original_title") or "",
+    ).strip()
+    if orig == str(game.title or "").strip():
+        orig = ""
     return {
         "store": game.store,
-        "store_url": store_search_url(game.store, game.title),
+        "store_url": store_game_url(
+            game.store,
+            getattr(game, "store_game_id", "") or "",
+            game.title,
+            getattr(game, "metadata", None),
+        ),
         "title": game.title,
+        "original_title": orig,
         "cloud_saves": pick_cloud_saves(
             enriched, game.store, getattr(game, "store_game_id", "") or "",
         ),

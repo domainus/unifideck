@@ -166,9 +166,13 @@ class DlsiteLibraryReader:
             metadata={
                 "revision": revision,
                 "maker": maker,
+                "description": pick_work_title(
+                    work.get("intro") or work.get("summary") or work.get("description"),
+                    "",
+                ),
                 "work_type": str(work.get("work_type") or ""),
                 "age": str(work.get("age") or ""),
-                "release_date": work.get("release_date"),
+                "release_date": work.get("release_date") or work.get("regist_date"),
                 "sales_date": (sale or {}).get("sales_date") or work.get("sales_date"),
                 "tags": _extract_tags(work),
                 "cover_url": cover_url,
