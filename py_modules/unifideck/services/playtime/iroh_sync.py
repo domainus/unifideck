@@ -287,13 +287,13 @@ class IrohPlaytimeSync:
     async def _notify_updated(self, changed: list[tuple[str, str]]) -> None:
         if self._bus is None or not changed:
             return
-        store, game_id = changed[0]
-        await self._bus.emit(
-            Events.PLAYTIME_UPDATED,
-            store=store,
-            game_id=game_id,
-            duration_secs=0,
-        )
+        for store, game_id in changed:
+            await self._bus.emit(
+                Events.PLAYTIME_UPDATED,
+                store=store,
+                game_id=game_id,
+                duration_secs=0,
+            )
 
     async def sync_once(self) -> dict[str, Any]:
         """Push local changes and pull peer snapshots."""

@@ -140,7 +140,7 @@ class IrohClient:
 
     async def is_daemon_healthy(self) -> bool:
         try:
-            res = await self._request("GET", "/health", timeout_s=2.0)
+            res = await self._request("GET", "/health", timeout_s=3.0)
             return bool(res.get("ok"))
         except Exception:
             return False
@@ -153,6 +153,15 @@ class IrohClient:
         async with _start_lock_for(sock):
             if await self.is_daemon_healthy():
                 return True
+            if self._proc is not None and self._proc.poll() is None:
+                await asyncio.sleep(_HEALTH_WAIT_INTERVAL_S)
+                if await self.is_daemon_healthy():
+                    return True
+                logger.warning(
+                    "%s existing daemon pid=%s unresponsive; restarting",
+                    _LOG_PREFIX, self._proc.pid,
+                )
+                await self.stop_daemon()
             binary = self.binary_path()
             if binary is None:
                 logger.warning("%s binary unifideck-iroh not found", _LOG_PREFIX)
@@ -166,6 +175,7 @@ class IrohClient:
                 if await self.is_daemon_healthy():
                     return True
             logger.warning("%s daemon failed to become healthy on %s", _LOG_PREFIX, sock)
+            await self.stop_daemon()
             return False
 
     def _spawn_daemon(

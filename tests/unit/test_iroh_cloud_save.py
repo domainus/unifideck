@@ -702,4 +702,68 @@ async def test_iroh_playtime_sync_handles_closed_db_without_raising(tmp_path: Pa
     assert await sync.pull_peers() == []
 
 
+@pytest.mark.asyncio
+async def test_iroh_ensure_daemon_stops_unresponsive_child_before_respawn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ensure_daemon() must terminate a live unresponsive child instead of leaking copies."""
+    import unifideck.services.cloud_save.iroh_client as ic
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setattr(ic, "_HEALTH_WAIT_INTERVAL_S", 0.0)
+    monkeypatch.setattr(ic, "_HEALTH_WAIT_ATTEMPTS", 2)
+
+    fake_bin = tmp_path / "unifideck-iroh"
+    fake_bin.write_bytes(b"bin")
+
+    old_proc = MagicMock()
+    old_proc.pid = 1111
+    old_proc.poll.return_value = None
+
+    new_proc = MagicMock()
+    new_proc.pid = 2222
+    new_proc.poll.return_value = None
+
+    client = ic.IrohClient()
+    client._proc = old_proc
+    client.binary_path = lambda: fake_bin  # type: ignore[method-assign]
+
+    stopped: list[int] = []
+    healthy = False
+
+    async def _stop() -> None:
+        if client._proc is not None:
+            stopped.append(client._proc.pid)
+        client._proc = None
+
+    async def _is_healthy() -> bool:
+        return healthy
+
+    def _spawn(*_args: object) -> None:
+        nonlocal healthy
+        client._proc = new_proc
+        healthy = True
+
+    client.stop_daemon = _stop  # type: ignore[method-assign]
+    client.is_daemon_healthy = _is_healthy  # type: ignore[method-assign]
+    client._spawn_daemon = _spawn  # type: ignore[method-assign]
+
+    assert await client.ensure_daemon() is True
+    assert stopped == [1111]
+    assert client._proc is new_proc
+
+    # If a newly spawned child never becomes healthy, stop_daemon() cleans it up too.
+    healthy = False
+    client._proc = None
+
+    def _spawn_stuck(*_args: object) -> None:
+        client._proc = new_proc
+
+    client._spawn_daemon = _spawn_stuck  # type: ignore[method-assign]
+    assert await client.ensure_daemon() is False
+    assert stopped == [1111, 2222]
+    assert client._proc is None
+
+
+
 
