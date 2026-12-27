@@ -288,6 +288,22 @@ def _apply_translated_title(game: Game, source: str, resolved: str) -> bool:
     return changed
 
 
+def _preserve_curated_english_title(game: Game, target_lang: str) -> tuple[bool, int]:
+    """Keep an already-English store title when ``original_title`` is also set.
+
+    Returns ``(handled, changed_delta)``.
+    """
+    if target_lang != "en" or not game.original_title:
+        return False, 0
+    cleaned_current = strip_promo_tags(game.title)
+    if not cleaned_current or has_foreign_script(cleaned_current):
+        return False, 0
+    if cleaned_current != game.title:
+        game.title = cleaned_current
+        return True, 1
+    return True, 0
+
+
 def _collect_translation_work(
     libraries: dict[str, list[Game]],
     cache: dict[str, str],
@@ -298,21 +314,24 @@ def _collect_translation_work(
     missing: list[str] = []
     seen: set[str] = set()
     changed = 0
-    for games in libraries.values():
-        for game in games:
-            source = game.original_title or game.title
-            cleaned = strip_promo_tags(source)
-            if not has_foreign_script(cleaned):
-                changed += int(_apply_translated_title(game, source, cleaned))
-                continue
-            cached = cache.get(f"{provider}:{target_lang}:{cleaned}")
-            if cached:
-                changed += int(_apply_translated_title(game, source, cached))
-                continue
-            pending.append((game, source, cleaned))
-            if cleaned not in seen:
-                seen.add(cleaned)
-                missing.append(cleaned)
+    for game in (g for games in libraries.values() for g in games):
+        handled, delta = _preserve_curated_english_title(game, target_lang)
+        if handled:
+            changed += delta
+            continue
+        source = game.original_title or game.title
+        cleaned = strip_promo_tags(source)
+        if not has_foreign_script(cleaned):
+            changed += int(_apply_translated_title(game, source, cleaned))
+            continue
+        cached = cache.get(f"{provider}:{target_lang}:{cleaned}")
+        if cached:
+            changed += int(_apply_translated_title(game, source, cached))
+            continue
+        pending.append((game, source, cleaned))
+        if cleaned not in seen:
+            seen.add(cleaned)
+            missing.append(cleaned)
     return pending, missing, changed
 
 

@@ -33,7 +33,9 @@ import { unwrapRpcEnvelope } from "../../api/useRPC";
 import { EventBusClient } from "../../api/event-bus-client";
 import { Events } from "../../types/events";
 import {
+  loadUnifideckCache,
   resolveAppIdFromStoreGame,
+  UNIFIDECK_CACHE_UPDATED_EVENT,
   unifideckGameCache,
 } from "../library-filters";
 import { toUnsignedAppId } from "./appid";
@@ -44,7 +46,10 @@ import {
   registerGameSizeCache,
 } from "../game-size-cache";
 import { desktopMainWindow } from "./kit/navigation";
-import { syncShortcutIcons } from "./shortcut-icon-sync";
+import {
+  isShortcutsPendingRestart,
+  syncShortcutIcons,
+} from "./shortcut-icon-sync";
 import {
   isNewInLibraryEnabled,
   NEW_IN_LIBRARY_ENABLED_EVENT,
@@ -62,6 +67,7 @@ interface EnrichablePerClientData {
 interface EnrichableOverview {
   appid: number;
   app_type: number;
+  display_name?: string;
   icon_data?: string | null;
   metacritic_score?: number;
   rt_original_release_date?: number;
@@ -97,6 +103,7 @@ interface AppsApiLike {
   GetPlaytime?: (
     appId: number,
   ) => Promise<{ nPlaytimeForever?: number; rtLastTimePlayed?: number } | null>;
+  SetShortcutName?: (appId: number, name: string) => void;
 }
 
 const NON_STEAM_APP_TYPE = 1073741824;
@@ -351,6 +358,66 @@ function applyEnrichment(ov: EnrichableOverview): void {
  *  `unifideckGameCache` is enough; shortcuts that are neither (the
  *  user's own) are left alone. Runs on `unifideck-game-state-changed`,
  *  which is how an install/uninstall reaches the live overview. */
+/**
+ * Push translated (or restored original) shortcut titles directly into Steam's
+ * live in-memory shortcut table via `SteamClient.Apps.SetShortcutName`.
+ *
+ * Steam holds `shortcuts.vdf` in memory and flushes it back to disk on state
+ * changes or shutdown, which otherwise overwrites disk-only title updates.
+ * Calling `SetShortcutName` updates the Steam UI immediately (no restart
+ * required) and lets Steam persist the new title itself.
+ *
+ * When `syncAll` is false (default), only shortcuts whose live `display_name`
+ * still matches `entry.originalTitle` are updated — preserving manual user
+ * renames. When `syncAll` is true (explicit language toggle in Settings),
+ * every mismatched Unifideck shortcut is synced.
+ */
+const PROMO_BRACKET_RE = /^\s*(?:【[^】]{1,48}】\s*)+/;
+
+function matchesOriginalTitle(
+  current: string,
+  originalTitle?: string,
+): boolean {
+  if (typeof originalTitle !== "string" || originalTitle.length === 0) {
+    return false;
+  }
+  if (current === originalTitle) return true;
+  const stripped = originalTitle.replace(PROMO_BRACKET_RE, "").trim();
+  return stripped.length > 0 && current === stripped;
+}
+
+export function syncShortcutDisplayNames(syncAll = false): number {
+  if (isShortcutsPendingRestart()) return 0;
+  const apps = getAppsApi();
+  if (typeof apps?.SetShortcutName !== "function") return 0;
+  let renamed = 0;
+  forEachShortcutOverview((ov) => {
+    const entry = unifideckGameCache.get(ov.appid);
+    if (!entry?.title) return;
+    const current = ov.display_name ?? "";
+    if (!current || current === entry.title) return;
+    const isUntranslatedOriginal = matchesOriginalTitle(
+      current,
+      entry.originalTitle,
+    );
+    if (!syncAll && !isUntranslatedOriginal) return;
+    try {
+      // Must be invoked as a method on `apps` — detaching a native SteamClient
+      // binding throws `TypeError: Illegal invocation` in CEF.
+      apps.SetShortcutName?.(ov.appid, entry.title);
+      renamed++;
+    } catch {
+      /* SteamClient unavailable on this surface */
+    }
+  });
+  if (renamed > 0) {
+    console.log(
+      `[Unifideck] Updated ${renamed} live Steam shortcut title(s) via SetShortcutName`,
+    );
+  }
+  return renamed;
+}
+
 export function enrichAllShortcuts(): void {
   let count = 0;
   forEachShortcutOverview((ov) => {
@@ -359,6 +426,7 @@ export function enrichAllShortcuts(): void {
       count++;
     }
   });
+  syncShortcutDisplayNames();
   if (count > 0) {
     console.log(`[Unifideck] Enriched ${count} shortcut overviews`);
   }
@@ -688,9 +756,13 @@ export function startOverviewEnrichment(): () => void {
   const onNewInLibraryToggle = (): void => {
     enrichAllShortcuts();
   };
+  const onCacheUpdated = (): void => {
+    syncShortcutDisplayNames();
+  };
   window.addEventListener("unifideck-sync-completed", onSync);
   window.addEventListener("unifideck-game-state-changed", onState);
   window.addEventListener(NEW_IN_LIBRARY_ENABLED_EVENT, onNewInLibraryToggle);
+  window.addEventListener(UNIFIDECK_CACHE_UPDATED_EVENT, onCacheUpdated);
 
   // Re-measure an app whose size was invalidated. Debounced because an
   // install completing fires more than one signal (download-complete and
@@ -732,6 +804,21 @@ export function startOverviewEnrichment(): () => void {
     },
   );
 
+  // Boot-time title translation backfill reconciles renames without a full
+  // user sync. Reload the game cache when only renames landed so live
+  // `SetShortcutName` applies them right away without restarting Steam.
+  const unsubReconcile = EventBusClient.subscribe(
+    Events.SHORTCUT_RECONCILE_COMPLETE,
+    (payload) => {
+      const added = Number(payload?.added ?? 0);
+      const removed = Number(payload?.removed ?? 0);
+      const renamed = Number(payload?.renamed ?? 0);
+      if (renamed > 0 && added === 0 && removed === 0) {
+        void loadUnifideckCache();
+      }
+    },
+  );
+
   return () => {
     stopped = true;
     started = false;
@@ -746,6 +833,7 @@ export function startOverviewEnrichment(): () => void {
       NEW_IN_LIBRARY_ENABLED_EVENT,
       onNewInLibraryToggle,
     );
+    window.removeEventListener(UNIFIDECK_CACHE_UPDATED_EVENT, onCacheUpdated);
     clearTimeout(resizeTimer);
     try {
       unsubSize();
@@ -764,6 +852,11 @@ export function startOverviewEnrichment(): () => void {
     }
     try {
       unsubBackfill?.();
+    } catch {
+      /* ignore */
+    }
+    try {
+      unsubReconcile?.();
     } catch {
       /* ignore */
     }

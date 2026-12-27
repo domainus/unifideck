@@ -301,9 +301,25 @@ class SyncStoreImpl {
         // removed nothing) — arming on it would show the restart modal
         // after literally every sync. Only added/removed/renamed change what
         // Steam needs to re-read.
-        if (added > 0 || removed > 0 || renamed > 0) {
+        if (added > 0 || removed > 0) {
           this._pendingRestart = true;
           markShortcutsPendingRestart();
+        } else if (renamed > 0) {
+          const canLiveRename =
+            !isShortcutsPendingRestart() &&
+            typeof (
+              globalThis as {
+                SteamClient?: { Apps?: { SetShortcutName?: unknown } };
+              }
+            ).SteamClient?.Apps?.SetShortcutName === "function";
+          if (!canLiveRename) {
+            this._pendingRestart = true;
+            markShortcutsPendingRestart();
+            if (!this._snapshot.isSyncing && this._pendingPhases.size === 0) {
+              this._pendingRestart = false;
+              this._showRestartModal();
+            }
+          }
         }
       }),
     );

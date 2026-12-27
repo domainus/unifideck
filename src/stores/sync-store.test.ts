@@ -306,4 +306,25 @@ describe("sync-store artwork restart prompt and live icon sync", () => {
     expect(syncShortcutIcons).not.toHaveBeenCalled();
     expect(showModal).not.toHaveBeenCalled();
   });
+
+  it("prompts Steam restart on boot title rename when SetShortcutName is unavailable", async () => {
+    delete (globalThis as unknown as { SteamClient?: unknown }).SteamClient;
+    emit("shortcut_reconcile_complete", { added: 0, removed: 0, renamed: 5 });
+    await flush();
+
+    expect(markShortcutsPendingRestart).toHaveBeenCalledTimes(1);
+    expect(showModal).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips restart latch on rename-only reconcile when SetShortcutName can apply live", async () => {
+    (globalThis as unknown as { SteamClient?: unknown }).SteamClient = {
+      Apps: { SetShortcutName: vi.fn() },
+    };
+    emit("shortcut_reconcile_complete", { added: 0, removed: 0, renamed: 5 });
+    await flush();
+
+    expect(markShortcutsPendingRestart).not.toHaveBeenCalled();
+    expect(showModal).not.toHaveBeenCalled();
+    delete (globalThis as unknown as { SteamClient?: unknown }).SteamClient;
+  });
 });

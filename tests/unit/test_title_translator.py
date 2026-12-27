@@ -103,6 +103,24 @@ async def test_translate_library_titles_caches_and_restores_original(
     assert games["gog"][0].original_title is None
     assert calls == [["借金天国", "背徳と廃墟島"]]
 
+    # Curated English titles that also carry a foreign original_title (e.g.
+    # self-hosted catalog entries) must not be overwritten by machine translation.
+    curated = {
+        "selfhosted": [
+            Game(
+                app_id=5,
+                store="selfhosted",
+                store_game_id="tenka-ran",
+                title="Tenka Ran RPG",
+                original_title="天下乱RPG",
+            ),
+        ],
+    }
+    assert await translate_library_titles(curated, cfg) == 0
+    assert curated["selfhosted"][0].title == "Tenka Ran RPG"
+    assert curated["selfhosted"][0].original_title == "天下乱RPG"
+    assert len(calls) == 1
+
     # Second run reuses on-disk cache with zero network fetches.
     games2 = {
         "dlsite": [
@@ -280,3 +298,23 @@ async def test_backfill_cached_titles_translates_and_reconciles(
     assert game.original_title == "天下乱RPG"
     saved.assert_called_once()
     reconcile.assert_awaited_once_with([game], force=False, sweep=False)
+
+
+def test_resolve_app_name_recovers_when_steam_reverts_to_original_title() -> None:
+    from unifideck.services.shortcut.user_title import resolve_app_name
+
+    # Steam flushed its in-memory shortcuts.vdf back to original_title after
+    # registry recorded the translated title — must still apply store_title.
+    assert (
+        resolve_app_name(
+            "天下乱RPG", "Chaos RPG", "Chaos RPG", original_title="天下乱RPG",
+        )
+        == "Chaos RPG"
+    )
+    # Genuine manual user rename is still preserved.
+    assert (
+        resolve_app_name(
+            "My Custom Name", "Chaos RPG", "Chaos RPG", original_title="天下乱RPG",
+        )
+        == "My Custom Name"
+    )
