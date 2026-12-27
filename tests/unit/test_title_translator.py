@@ -103,6 +103,24 @@ async def test_translate_library_titles_caches_and_restores_original(
     assert games["gog"][0].original_title is None
     assert calls == [["借金天国", "背徳と廃墟島"]]
 
+    # Curated English titles that also carry a foreign original_title (e.g.
+    # self-hosted catalog entries) must not be overwritten by machine translation.
+    curated = {
+        "selfhosted": [
+            Game(
+                app_id=5,
+                store="selfhosted",
+                store_game_id="tenka-ran",
+                title="Tenka Ran RPG",
+                original_title="天下乱RPG",
+            ),
+        ],
+    }
+    assert await translate_library_titles(curated, cfg) == 0
+    assert curated["selfhosted"][0].title == "Tenka Ran RPG"
+    assert curated["selfhosted"][0].original_title == "天下乱RPG"
+    assert len(calls) == 1
+
     # Second run reuses on-disk cache with zero network fetches.
     games2 = {
         "dlsite": [
