@@ -42,12 +42,11 @@ export interface FacetRecord {
   recommendations_total: number | null;
   review_score: number | null;
   review_percentage: number | null;
-  /** First-seen timestamp from the backend (`_stamp_date_added`).
-   *  Deliberately NOT projected onto `AppOverview.rt_purchased_time`
-   *  — Steam's Home "Recent Games" shelf ranks on that field, so doing
-   *  so pushed every freshly-synced game to the top of the shelf. Kept
-   *  here for a future self-managed Date-Added sort; do not restore
-   *  the overview write (see `steam-bridge/overview-enrichment.ts`). */
+  /** Incremental discovery timestamp from the backend (`record_sync_recency`).
+   *  0 for baseline / migrated backlogs; positive unix seconds for genuinely
+   *  newly synced games. Projected onto `AppOverview.rt_purchased_time` when
+   *  the "New to Library" setting is enabled so new additions float to the top
+   *  of Steam's Recent Games shelf without flooding it on initial sync. */
   date_added_unix: number;
   /** Filter dimensions */
   /** Rating for the device this is running on, already resolved by the

@@ -45,6 +45,10 @@ import {
 } from "../game-size-cache";
 import { desktopMainWindow } from "./kit/navigation";
 import { syncShortcutIcons } from "./shortcut-icon-sync";
+import {
+  isNewInLibraryEnabled,
+  NEW_IN_LIBRARY_ENABLED_EVENT,
+} from "../new-in-library-setting";
 
 interface EnrichablePerClientData {
   clientid: string;
@@ -158,19 +162,29 @@ function applyFacet(ov: EnrichableOverview, facet: FacetRecord): void {
     ov.rt_original_release_date = rel;
     ov.rt_steam_release_date = rel;
   }
-  // Steam's Home "Recent Games" shelf ranks its candidates by
+  // Steam's Home "Recent Games" shelf ranks candidates by
   //   max(rt_last_time_locally_played, rt_purchased_time,
   //       installed ? rt_last_time_played_or_installed : 0)
-  // over a pool that ALREADY includes every non-Steam shortcut (the
-  // LocalGames collection). Stock Steam leaves shortcuts at 0 so they
-  // sort harmlessly to the bottom. Projecting our `date_added_unix`
-  // into `rt_purchased_time` (to power the native "Date Added" sort)
-  // gave every freshly-synced game a recency of *now* and floated the
-  // whole library to the top of the shelf. Keep the field at 0.
-  // Scrubbing — rather than simply not writing — also clears values a
-  // previous build left on live overviews when the plugin is reloaded
-  // without a Steam restart.
-  if (ov.rt_purchased_time) ov.rt_purchased_time = 0;
+  // and displays the "NEW TO LIBRARY" badge when `rt_purchased_time` is
+  // recent with zero playtime. The backend records `date_added_unix > 0`
+  // ONLY for genuinely newly synced games (leaving migrated / large initial
+  // backlogs at 0), so projecting it here floats new additions to the top
+  // without flooding the shelf. Disabling the setting immediately scrubs
+  // `rt_purchased_time` back to 0.
+  const targetPurchased =
+    isNewInLibraryEnabled() &&
+    typeof facet.date_added_unix === "number" &&
+    facet.date_added_unix > 0
+      ? facet.date_added_unix
+      : 0;
+  if ((ov.rt_purchased_time ?? 0) !== targetPurchased) {
+    ov.rt_purchased_time = targetPurchased;
+    try {
+      ov.TriggerChange?.();
+    } catch {
+      /* ignore */
+    }
+  }
   // Steam's `review_score` / `review_percentage` getters read the
   // `_with_bombs` pair only when the user's store review preference is
   // "include all"; the default and "exclude" read `_without_bombs`.
@@ -616,8 +630,12 @@ export function startOverviewEnrichment(): () => void {
     enrichAllShortcuts();
     void enrichSizes();
   };
+  const onNewInLibraryToggle = (): void => {
+    enrichAllShortcuts();
+  };
   window.addEventListener("unifideck-sync-completed", onSync);
   window.addEventListener("unifideck-game-state-changed", onState);
+  window.addEventListener(NEW_IN_LIBRARY_ENABLED_EVENT, onNewInLibraryToggle);
 
   // Re-measure an app whose size was invalidated. Debounced because an
   // install completing fires more than one signal (download-complete and
@@ -669,6 +687,10 @@ export function startOverviewEnrichment(): () => void {
     clearTimeout(iconSyncTimer);
     window.removeEventListener("unifideck-sync-completed", onSync);
     window.removeEventListener("unifideck-game-state-changed", onState);
+    window.removeEventListener(
+      NEW_IN_LIBRARY_ENABLED_EVENT,
+      onNewInLibraryToggle,
+    );
     clearTimeout(resizeTimer);
     try {
       unsubSize();

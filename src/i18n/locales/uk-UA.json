@@ -250,7 +250,9 @@
     "titleLanguage": "Мова назв ігор",
     "titleLanguageEnglish": "Англійська (перекладати іноземні назви)",
     "titleLanguageOriginal": "Оригінал (зберегти назви магазину)",
-    "titleLanguageUpdated": "Оновлено ярликів: {{count}} — перезапустіть Steam"
+    "titleLanguageUpdated": "Оновлено ярликів: {{count}} — перезапустіть Steam",
+    "showNewInLibrary": "Показувати нові ігри як Нові в бібліотеці",
+    "showNewInLibraryDesc": "Виділяти щойно синхронізовані ігри вгорі Нещодавніх ігор до першого запуску."
   },
   "cleanup": {
     "title": "Очищення",

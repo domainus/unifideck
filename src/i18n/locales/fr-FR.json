@@ -250,7 +250,9 @@
     "titleLanguage": "Langue des titres de jeux",
     "titleLanguageEnglish": "Anglais (Traduire les titres étrangers)",
     "titleLanguageOriginal": "Original (Conserver les titres du magasin)",
-    "titleLanguageUpdated": "{{count}} raccourcis mis à jour — redémarrez Steam"
+    "titleLanguageUpdated": "{{count}} raccourcis mis à jour — redémarrez Steam",
+    "showNewInLibrary": "Afficher les nouveaux jeux comme Nouveaux dans la bibliothèque",
+    "showNewInLibraryDesc": "Met en avant les jeux récemment synchronisés en haut des jeux récents jusqu'au lancement."
   },
   "cleanup": {
     "title": "Nettoyage",

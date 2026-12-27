@@ -37,6 +37,37 @@ STEAM_APPID_MISS_NS = "steam_appid_miss"
 STEAM_METADATA_NS = "steam_metadata"
 STEAM_REVIEWS_NS = "steam_reviews"
 SHORTCUT_ADDED_NS = "shortcut_added"
+SHORTCUT_ADDED_SCHEMA_KEY = "_schema_v"
+SHORTCUT_ADDED_SCHEMA = 2
+BASELINE_STORES_KEY = "_baseline_stores"
+MIGRATED_STORES_KEY = "_migrated_stores"
+INITIAL_STORE_NEW_CAP = 15
+
+
+def _existing_metadata_stores(cache: Any) -> list[str]:
+    """Return sorted store names already present in the ``metadata`` cache."""
+    stores = getattr(cache, "_stores", None)
+    if not isinstance(stores, dict):
+        return []
+    raw = getattr(stores.get(CACHE_NAMESPACE), "_data", None)
+    if not isinstance(raw, dict):
+        return []
+    found: set[str] = set()
+    for key in raw:
+        if isinstance(key, str) and ":" in key:
+            store = key.split(":", 1)[0].strip()
+            if store and store != "steam":
+                found.add(store)
+    return sorted(found)
+
+
+def _group_nonsteam_by_store(games: list[Game]) -> dict[str, list[Game]]:
+    by_store: dict[str, list[Game]] = {}
+    for g in games:
+        if g.store == "steam" or not g.app_id:
+            continue
+        by_store.setdefault(g.store, []).append(g)
+    return by_store
 
 
 def steam_appid_miss_stale(
@@ -107,7 +138,6 @@ class _SteamMetadataMixin:
         self._cache_set_safely(
             STEAM_REAL_APPID_NS, str(game.app_id), steam_id,
         )
-        self._stamp_date_added(game.app_id)
         if not force:
             try:
                 existing = self._cache.get(STEAM_METADATA_NS, str(steam_id))
@@ -147,18 +177,85 @@ class _SteamMetadataMixin:
         if reviews is not None:
             self._cache_set_safely(STEAM_REVIEWS_NS, str(steam_id), reviews)
 
-    def _stamp_date_added(self, app_id: int) -> None:
-        """Record a stable first-seen timestamp for the Date-Added sort."""
+    def _ensure_recency_schema(self) -> None:
+        """One-time v1 → v2 migration for ``shortcut_added``.
+
+        Legacy builds stamped ``now`` into ``shortcut_added`` for every
+        Steam-matched game on first sync, which flooded Steam's Home
+        "Recent Games" shelf when projected into ``rt_purchased_time``.
+        Clearing legacy v1 entries and recording already-known stores in
+        ``_migrated_stores`` prevents old backlogs from flashing on upgrade
+        while letting genuinely new games appear as "New to Library".
+        """
         try:
-            if self._cache.get(SHORTCUT_ADDED_NS, str(app_id)) is not None:
+            if self._cache.get(SHORTCUT_ADDED_NS, SHORTCUT_ADDED_SCHEMA_KEY) == SHORTCUT_ADDED_SCHEMA:
                 return
-            self._cache_set_safely(
-                SHORTCUT_ADDED_NS, str(app_id), int(time.time()),
+            migrated = _existing_metadata_stores(self._cache)
+            if hasattr(self._cache, "clear"):
+                self._cache.clear(SHORTCUT_ADDED_NS)
+            self._cache.set(
+                SHORTCUT_ADDED_NS, SHORTCUT_ADDED_SCHEMA_KEY, SHORTCUT_ADDED_SCHEMA, flush=False,
             )
+            self._cache.set(SHORTCUT_ADDED_NS, BASELINE_STORES_KEY, [], flush=False)
+            self._cache.set(SHORTCUT_ADDED_NS, MIGRATED_STORES_KEY, migrated, flush=False)
+            self._cache.flush(SHORTCUT_ADDED_NS)
         except Exception:
-            logger.debug(
-                "[MetadataService] date-added stamp failed", exc_info=True,
+            logger.debug("[MetadataService] recency schema migration skipped", exc_info=True)
+
+    def _stamp_store_recency(
+        self,
+        store_games: list[Game],
+        stamp_value: int,
+    ) -> tuple[int, bool]:
+        """Stamp ``stamp_value`` for games in one store not yet recorded."""
+        newly_stamped = 0
+        dirty = False
+        for game in store_games:
+            key = str(game.app_id)
+            if self._cache.get(SHORTCUT_ADDED_NS, key) is not None:
+                continue
+            self._cache_set_safely(SHORTCUT_ADDED_NS, key, stamp_value)
+            dirty = True
+            if stamp_value > 0:
+                newly_stamped += 1
+        return newly_stamped, dirty
+
+    def _read_recency_store_set(self, key: str) -> set[str]:
+        raw = self._cache.get(SHORTCUT_ADDED_NS, key)
+        return set(raw) if isinstance(raw, list) else set()
+
+    def record_sync_recency(self, games: list[Game], *, now: int | None = None) -> int:
+        """Stamp ``now`` for newly discovered games and ``0`` for bulk baselines."""
+        self._ensure_recency_schema()
+        by_store = _group_nonsteam_by_store(games)
+        if not by_store:
+            return 0
+        stamp = int(time.time()) if now is None else int(now)
+        baseline = self._read_recency_store_set(BASELINE_STORES_KEY)
+        migrated = self._read_recency_store_set(MIGRATED_STORES_KEY)
+
+        newly_stamped = 0
+        dirty = False
+        for store, store_games in by_store.items():
+            is_first = store not in baseline
+            use_zero = is_first and (
+                store in migrated or len(store_games) > INITIAL_STORE_NEW_CAP
             )
+            if is_first:
+                baseline.add(store)
+                migrated.discard(store)
+                dirty = True
+            count, changed = self._stamp_store_recency(
+                store_games, 0 if use_zero else stamp,
+            )
+            newly_stamped += count
+            dirty = dirty or changed
+
+        if dirty:
+            self._cache_set_safely(SHORTCUT_ADDED_NS, BASELINE_STORES_KEY, sorted(baseline))
+            self._cache_set_safely(SHORTCUT_ADDED_NS, MIGRATED_STORES_KEY, sorted(migrated))
+            self._flush_deferred_caches()
+        return newly_stamped
 
     def _usable_cached_steam_id(
         self, game: Game,

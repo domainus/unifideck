@@ -250,7 +250,9 @@
     "titleLanguage": "Język tytułów gier",
     "titleLanguageEnglish": "Angielski (Tłumacz obce tytuły)",
     "titleLanguageOriginal": "Oryginalny (Zachowaj tytuły ze sklepu)",
-    "titleLanguageUpdated": "Zaktualizowano {{count}} skrótów — uruchom ponownie Steam"
+    "titleLanguageUpdated": "Zaktualizowano {{count}} skrótów — uruchom ponownie Steam",
+    "showNewInLibrary": "Pokaż nowe gry jako Nowe w bibliotece",
+    "showNewInLibraryDesc": "Wyróżniaj nowo zsynchronizowane gry na górze Ostatnich gier do pierwszego uruchomienia."
   },
   "cleanup": {
     "title": "Czyszczenie",
