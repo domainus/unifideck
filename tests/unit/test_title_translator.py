@@ -250,3 +250,33 @@ async def test_title_translator_uses_strict_certifi_ssl_connector(
     out = await _fetch_missing_translations(["天下乱RPG"], "en", ("google", "", "", ""))
     assert out == {"天下乱RPG": "Tenka Ran RPG"}
     assert seen_ssl == [ssl_ctx_strict()]
+
+
+@pytest.mark.asyncio
+async def test_backfill_cached_titles_translates_and_reconciles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unifideck.core.title_translator import backfill_cached_titles
+
+    cfg = _Cfg({"paths.games_map": str(tmp_path / "games.map")})
+    game = Game(app_id=99, store="selfhosted", store_game_id="tenka-ran", title="天下乱RPG")
+    saved = MagicMock()
+    reconcile = AsyncMock(return_value={"renamed": 1})
+    sync_svc = SimpleNamespace(_all_games={"selfhosted": [game]}, _save_library_cache=saved)
+    shortcut_svc = SimpleNamespace(reconcile=reconcile)
+
+    monkeypatch.setattr(
+        "unifideck.core.title_translator.network_reachable",
+        AsyncMock(return_value=True),
+    )
+    monkeypatch.setattr(
+        "unifideck.core.title_translator._fetch_missing_translations",
+        AsyncMock(return_value={"天下乱RPG": "Tenka Ran RPG"}),
+    )
+
+    updated = await backfill_cached_titles(sync_svc, shortcut_svc, cfg)
+    assert updated == 1
+    assert game.title == "Tenka Ran RPG"
+    assert game.original_title == "天下乱RPG"
+    saved.assert_called_once()
+    reconcile.assert_awaited_once_with([game], force=False, sweep=False)

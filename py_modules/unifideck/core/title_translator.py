@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 
 from unifideck.config.config_persistence import atomic_write_json, load_json_layer
-from unifideck.core.net.ssl_helpers import ssl_ctx_strict
+from unifideck.core.net.ssl_helpers import network_reachable, ssl_ctx_strict
 from unifideck.utils.paths import get_games_map_path
 
 if TYPE_CHECKING:
@@ -352,6 +352,45 @@ async def translate_library_titles(
             changed, target_lang, provider,
         )
     return changed
+
+
+async def backfill_cached_titles(
+    sync_service: Any,
+    shortcut_service: Any,
+    config: Any,
+) -> int:
+    """Retroactively translate untranslated foreign titles in ``library_cache``.
+
+    Handles upgrades or prior offline/TLS-failed syncs where titles were saved
+    in their original script while ``sync.title_language`` was already set to a
+    target language (default ``"en"``). Fast no-op when no foreign titles exist
+    or the network is unreachable.
+    """
+    target_lang = _target_language(config)
+    if target_lang == "original":
+        return 0
+    libraries = getattr(sync_service, "_all_games", None)
+    if not isinstance(libraries, dict) or not libraries:
+        return 0
+    needs_work = any(
+        has_foreign_script(g.title) or strip_promo_tags(g.title) != g.title
+        for games in libraries.values()
+        for g in games
+    )
+    if not needs_work:
+        return 0
+    if not await network_reachable("translate.googleapis.com", timeout_seconds=2.0):
+        return 0
+    updated = await translate_library_titles(libraries, config)
+    if updated > 0:
+        sync_service._save_library_cache()
+        if shortcut_service is not None:
+            all_games = [g for games in libraries.values() for g in games]
+            await shortcut_service.reconcile(all_games, force=False, sweep=False)
+        logger.info(
+            "[TitleTranslator] backfilled %d cached title(s) on boot", updated,
+        )
+    return updated
 
 
 async def _fetch_metadata_translations(

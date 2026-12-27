@@ -260,6 +260,26 @@ async def _boot_layer5_services(
     plugin.sync_service.resume_size_backfill()
     await start_async_services(plugin.services)
     await plugin.sync_service.resume_interrupted_sync()
+    _spawn_title_translation_backfill(plugin)
+
+
+def _spawn_title_translation_backfill(plugin: Any) -> None:
+    """Opportunistically translate cached foreign titles missed on prior syncs."""
+    async def _run() -> None:
+        try:
+            from unifideck.core.title_translator import backfill_cached_titles
+
+            shortcut_svc = getattr(getattr(plugin, "services", None), "shortcut", None)
+            await backfill_cached_titles(plugin.sync_service, shortcut_svc, plugin.config)
+        except Exception:
+            logger.debug("[TitleTranslator] boot backfill skipped", exc_info=True)
+
+    try:
+        plugin._title_backfill_task = asyncio.create_task(
+            _run(), name="title-translation-backfill",
+        )
+    except RuntimeError:
+        pass
 
 async def _boot_updater(plugin: Any, decky_plugin_dir: str) -> None:
     """Wire the self-updater service.
