@@ -29,6 +29,7 @@ import aiohttp
 
 from unifideck.config.config_persistence import atomic_write_json, load_json_layer
 from unifideck.core.net.ssl_helpers import network_reachable, ssl_ctx_strict
+from unifideck.core.title_localization import lookup_vndb_title
 from unifideck.utils.paths import get_games_map_path
 
 if TYPE_CHECKING:
@@ -40,6 +41,7 @@ _UA = "OpenAI File Downloader, XaiImageApiFetch/1.0"
 _CONCURRENCY = 4
 _TIMEOUT_SECONDS = 8.0
 _CACHE_FILENAME = "title_translation_cache.json"
+_LOC_MISS_SENTINEL = "__mt__"
 
 # Foreign scripts only (CJK, Kana, Hangul, Cyrillic, Arabic/Hebrew, Devanagari, Thai).
 # Deliberately excludes Latin diacritics and trademark/punctuation symbols.
@@ -232,12 +234,42 @@ async def _translate_openai(
     return normalize_translated_title(raw) or None if raw else None
 
 
+async def _resolve_english_localization(
+    session: aiohttp.ClientSession,
+    src: str,
+    target_lang: str,
+) -> str | None:
+    if not target_lang.lower().startswith("en"):
+        return None
+    localized = await lookup_vndb_title(session, src)
+    if localized and not has_foreign_script(localized):
+        return localized
+    return None
+
+
+async def _translate_one(
+    session: aiohttp.ClientSession,
+    src: str,
+    target_lang: str,
+    settings: tuple[str, str, str, str],
+) -> str | None:
+    provider, endpoint, model, api_key = settings
+    localized = await _resolve_english_localization(session, src, target_lang)
+    if localized:
+        return localized
+    if provider == "openai":
+        return await _translate_openai(
+            session, src, target_lang,
+            endpoint=endpoint, model=model, api_key=api_key,
+        )
+    return await _translate_google(session, src, target_lang)
+
+
 async def _fetch_missing_translations(
     missing: list[str],
     target_lang: str,
     settings: tuple[str, str, str, str],
 ) -> dict[str, str]:
-    provider, endpoint, model, api_key = settings
     sem = asyncio.Semaphore(_CONCURRENCY)
     timeout = aiohttp.ClientTimeout(total=_TIMEOUT_SECONDS)
     results: dict[str, str] = {}
@@ -247,13 +279,7 @@ async def _fetch_missing_translations(
         async def _one(src: str) -> None:
             async with sem:
                 try:
-                    if provider == "openai":
-                        out = await _translate_openai(
-                            session, src, target_lang,
-                            endpoint=endpoint, model=model, api_key=api_key,
-                        )
-                    else:
-                        out = await _translate_google(session, src, target_lang)
+                    out = await _translate_one(session, src, target_lang, settings)
                     if out:
                         results[src] = out
                 except Exception as exc:
@@ -304,6 +330,21 @@ def _preserve_curated_english_title(game: Game, target_lang: str) -> tuple[bool,
     return True, 0
 
 
+def _lookup_cached_title(
+    cache: dict[str, str],
+    provider: str,
+    target_lang: str,
+    cleaned: str,
+) -> str | None:
+    if target_lang.lower().startswith("en"):
+        loc = cache.get(f"loc:{target_lang}:{cleaned}")
+        if not loc:
+            return None
+        if loc != _LOC_MISS_SENTINEL:
+            return loc
+    return cache.get(f"{provider}:{target_lang}:{cleaned}")
+
+
 def _collect_translation_work(
     libraries: dict[str, list[Game]],
     cache: dict[str, str],
@@ -324,7 +365,7 @@ def _collect_translation_work(
         if not has_foreign_script(cleaned):
             changed += int(_apply_translated_title(game, source, cleaned))
             continue
-        cached = cache.get(f"{provider}:{target_lang}:{cleaned}")
+        cached = _lookup_cached_title(cache, provider, target_lang, cleaned)
         if cached:
             changed += int(_apply_translated_title(game, source, cached))
             continue
@@ -360,6 +401,8 @@ async def translate_library_titles(
         if fetched:
             for cleaned, translated in fetched.items():
                 cache[f"{provider}:{target_lang}:{cleaned}"] = translated
+                if target_lang.lower().startswith("en"):
+                    cache[f"loc:{target_lang}:{cleaned}"] = _LOC_MISS_SENTINEL
             await asyncio.to_thread(_save_cache, cache_file, cache)
         for game, source, cleaned in pending:
             translated = fetched.get(cleaned) or cleaned
