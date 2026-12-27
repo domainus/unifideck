@@ -17,7 +17,9 @@ caller-supplied reason for traceability.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import socket
 import ssl
 from threading import Lock
 
@@ -106,3 +108,16 @@ def ssl_ctx_permissive(reason: str) -> ssl.SSLContext:
         )
         _permissive_warned = True
     return _permissive_ctx
+
+
+async def network_reachable(host: str, timeout_seconds: float = 2.0) -> bool:
+    """Cheap DNS probe to check whether the host has network + DNS up."""
+    loop = asyncio.get_running_loop()
+    try:
+        await asyncio.wait_for(
+            loop.getaddrinfo(host, 443, type=socket.SOCK_STREAM),
+            timeout=timeout_seconds,
+        )
+    except (OSError, TimeoutError):
+        return False
+    return True
