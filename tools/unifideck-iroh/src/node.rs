@@ -13,6 +13,7 @@ use anyhow::{anyhow, Context, Result};
 use bytes::Bytes;
 use futures_lite::StreamExt;
 use iroh::address_lookup::memory::MemoryLookup;
+use iroh::dns::{DnsResolver, FallbackMode};
 use iroh::endpoint::presets;
 use iroh::protocol::Router;
 use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, SecretKey};
@@ -36,6 +37,18 @@ const BLOB_PREFIX: &str = "blob/";
 const HIST_PREFIX: &str = "hist/";
 const HBLOB_PREFIX: &str = "hblob/";
 const DEFAULT_HISTORY_LIMIT: usize = 10;
+
+/// Race public fallback resolvers (including DoH) alongside system DNS so a
+/// blackholed or VPN-restricted `/etc/resolv.conf` nameserver cannot stall
+/// discovery past iroh's 3s per-lookup timeout.
+const DNS_FALLBACK_MODE: FallbackMode = FallbackMode::Eager;
+
+pub(crate) fn build_dns_resolver() -> DnsResolver {
+    DnsResolver::builder()
+        .with_system_defaults()
+        .with_fallback_mode(DNS_FALLBACK_MODE)
+        .build()
+}
 
 fn history_limit() -> usize {
     std::env::var("UNIFIDECK_IROH_HISTORY_LIMIT")
@@ -245,6 +258,7 @@ impl IrohNode {
             let b = Endpoint::builder(presets::N0)
                 .secret_key(secret_key)
                 .relay_mode(relay_mode)
+                .dns_resolver(build_dns_resolver())
                 .address_lookup(address_lookup.clone());
             if bind_port > 0 {
                 b.bind_addr(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, bind_port))
@@ -1240,6 +1254,93 @@ mod tests {
         assert_eq!(gc.retained_games, 1);
 
         node.shutdown().await;
+        Ok(())
+    }
+
+    fn build_a_record_reply(query: &[u8], ip: Ipv4Addr) -> Option<Vec<u8>> {
+        if query.len() < 12 {
+            return None;
+        }
+        // Walk QNAME labels + QTYPE (2) + QCLASS (2)
+        let mut pos = 12;
+        while pos < query.len() {
+            let len = query[pos] as usize;
+            pos += 1;
+            if len == 0 {
+                break;
+            }
+            pos = pos.checked_add(len)?;
+        }
+        let q_end = pos.checked_add(4)?;
+        if q_end > query.len() {
+            return None;
+        }
+        let mut resp = Vec::with_capacity(q_end + 16);
+        resp.extend_from_slice(&query[..2]); // transaction ID
+        resp.extend_from_slice(&[0x81, 0x80]); // standard query response, NOERROR
+        resp.extend_from_slice(&[0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00]);
+        resp.extend_from_slice(&query[12..q_end]); // echoed question
+        resp.extend_from_slice(&[0xC0, 0x0C]); // pointer to QNAME at offset 12
+        resp.extend_from_slice(&[0x00, 0x01, 0x00, 0x01]); // TYPE=A, CLASS=IN
+        resp.extend_from_slice(&60u32.to_be_bytes()); // TTL=60s
+        resp.extend_from_slice(&[0x00, 0x04]); // RDLENGTH=4
+        resp.extend_from_slice(&ip.octets());
+        Some(resp)
+    }
+
+    #[tokio::test]
+    async fn dns_eager_fallback_resolves_when_primary_nameserver_blackholes() -> Result<()> {
+        use std::net::IpAddr;
+        use iroh::dns::NameserverConfig;
+        use tokio::net::UdpSocket;
+
+        // Primary nameserver silently drops all UDP queries (simulates VPN/filtered DNS).
+        let blackhole = UdpSocket::bind("127.0.0.1:0").await?;
+        let blackhole_addr = blackhole.local_addr()?;
+
+        // Fallback nameserver answers immediately with a deterministic A record.
+        let expected_ip = Ipv4Addr::new(198, 51, 100, 42);
+        let fallback = UdpSocket::bind("127.0.0.1:0").await?;
+        let fallback_addr = fallback.local_addr()?;
+        let server_task = tokio::spawn(async move {
+            let mut buf = [0u8; 512];
+            while let Ok((n, peer)) = fallback.recv_from(&mut buf).await {
+                if let Some(reply) = build_a_record_reply(&buf[..n], expected_ip) {
+                    let _ = fallback.send_to(&reply, peer).await;
+                }
+            }
+        });
+
+        let primary_cfg =
+            NameserverConfig::udp(IpAddr::V4(Ipv4Addr::LOCALHOST)).with_port(blackhole_addr.port());
+        let fallback_cfg =
+            NameserverConfig::udp(IpAddr::V4(Ipv4Addr::LOCALHOST)).with_port(fallback_addr.port());
+
+        // Regression baseline: Deferred stalls on the blackholed primary past the short timeout.
+        let deferred = DnsResolver::builder()
+            .add_nameserver_config(primary_cfg.clone())
+            .fallback_nameserver_configs([fallback_cfg.clone()])
+            .with_fallback_mode(FallbackMode::Deferred)
+            .build();
+        let deferred_res = deferred
+            .lookup_ipv4("dns.iroh.link", Duration::from_millis(600))
+            .await;
+        assert!(deferred_res.is_err(), "Deferred should time out against a blackholed primary");
+
+        // Fix: our configured Eager mode races the fallback immediately and succeeds.
+        let eager = DnsResolver::builder()
+            .add_nameserver_config(primary_cfg)
+            .fallback_nameserver_configs([fallback_cfg])
+            .with_fallback_mode(DNS_FALLBACK_MODE)
+            .build();
+        let ips: Vec<IpAddr> = eager
+            .lookup_ipv4("dns.iroh.link", Duration::from_secs(2))
+            .await?
+            .collect();
+        assert_eq!(ips, vec![IpAddr::V4(expected_ip)]);
+
+        server_task.abort();
+        drop(blackhole);
         Ok(())
     }
 }
