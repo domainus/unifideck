@@ -36,7 +36,10 @@ import {
 import { useIrohStore } from "../../stores/iroh-store";
 import { IrohSteamGameModal } from "../../components/modals/IrohSteamGameModal";
 import type { Game } from "../../types/api";
-import { observeFloatingCloudRow } from "./cloud-row-layout";
+import {
+  handleFloatingCloudScrollIntoView,
+  observeFloatingCloudRow,
+} from "./cloud-row-layout";
 
 /** First class of a CSS-module name, for a selector. */
 function selectorOf(name: string | undefined): string {
@@ -222,6 +225,10 @@ const CloudStatusLine: FC<{
     menuBtnSel,
     statusAndStatsSel,
   ]);
+  const handleScrollIntoView = useCallback(
+    () => handleFloatingCloudScrollIntoView(el),
+    [el],
+  );
   if (desktopStat) {
     return (
       <DesktopCloudStat
@@ -275,6 +282,10 @@ const CloudStatusLine: FC<{
       onActivate={disabled ? undefined : open}
       onClick={disabled ? undefined : open}
       noFocusRing={false}
+      {...({ fnScrollIntoViewHandler: handleScrollIntoView } as Record<
+        string,
+        unknown
+      >)}
     >
       <style>{pinned}</style>
       {body}

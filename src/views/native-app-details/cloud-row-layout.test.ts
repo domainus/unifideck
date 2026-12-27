@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { adjustFloatingCloudRowPosition } from "./cloud-row-layout";
+import { describe, expect, it, vi } from "vitest";
+import {
+  adjustFloatingCloudRowPosition,
+  handleFloatingCloudScrollIntoView,
+} from "./cloud-row-layout";
 
 type Box = readonly [x: number, y: number, width: number, height: number];
 
@@ -173,7 +176,7 @@ describe("adjustFloatingCloudRowPosition", () => {
       {},
       {
         ".MenuButton": [controller, gear],
-        "[data-unifideck-uninstall]": [uninstall],
+        "[data-unifideck-uninstall], .Focusable, button": [uninstall],
       },
     );
     const stats = makeNode([250, 431, 390, 46]);
@@ -204,5 +207,54 @@ describe("adjustFloatingCloudRowPosition", () => {
       value: "52px",
       priority: "important",
     });
+  });
+});
+
+describe("handleFloatingCloudScrollIntoView", () => {
+  it("suppresses Steam default scroll and resets the real overflow-y scroll ancestor to 0 when floating inline", () => {
+    const scrollTo = vi.fn();
+    const realScroller = {
+      scrollHeight: 1488,
+      clientHeight: 534,
+      scrollTop: 454,
+      scrollTo,
+      parentElement: null,
+      _computed: { position: "static", overflowY: "scroll" },
+    };
+    const overflowVisibleWrapper = {
+      scrollHeight: 1488,
+      clientHeight: 988,
+      scrollTop: 0,
+      scrollTo: vi.fn(),
+      parentElement: realScroller,
+      _computed: { position: "static", overflowY: "visible" },
+    };
+    const cloud = makeNode([610, 0, 48, 48], makeComputed("absolute", "208px"));
+    Object.assign(cloud, {
+      parentElement: overflowVisibleWrapper,
+      ownerDocument: {
+        defaultView: {
+          getComputedStyle: (n: { _computed?: Record<string, string> }) => n._computed ?? {},
+        },
+      },
+    });
+
+    expect(handleFloatingCloudScrollIntoView(cloud as unknown as HTMLElement)).toBe(true);
+    expect(overflowVisibleWrapper.scrollTo).not.toHaveBeenCalled();
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+  });
+
+  it("defers to Steam default scroll in vanilla non-floating layout", () => {
+    const cloud = makeNode([0, 800, 1498, 28], makeComputed("static", "auto"));
+    Object.assign(cloud, {
+      parentElement: null,
+      ownerDocument: {
+        defaultView: {
+          getComputedStyle: () => cloud._computed,
+        },
+      },
+    });
+
+    expect(handleFloatingCloudScrollIntoView(cloud as unknown as HTMLElement)).toBe(false);
   });
 });

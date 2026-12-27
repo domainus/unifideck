@@ -75,10 +75,13 @@ export function adjustFloatingCloudRowPosition(
         avoid(btn.getBoundingClientRect(), ICON_GAP_PX);
       }
     }
-    // Also clear non-MenuButton wrappers injected at the left edge (e.g. our
-    // Uninstall button's Focusable wrapper) so the cloud icon keeps a gap.
+    // Also clear any non-MenuButton focusable buttons inside AppButtons (e.g.
+    // Steam's Controller wrapper or our Uninstall button) so the cloud icon
+    // keeps a full 10px gap from whichever button sits leftmost.
     for (const child of Array.from(
-      appBtns.querySelectorAll<HTMLElement>("[data-unifideck-uninstall]"),
+      appBtns.querySelectorAll<HTMLElement>(
+        "[data-unifideck-uninstall], .Focusable, button",
+      ),
     )) {
       avoid(child.getBoundingClientRect(), ICON_GAP_PX);
     }
@@ -181,4 +184,41 @@ export function observeFloatingCloudRow(
     el.style.removeProperty("right");
     statsEl?.style.removeProperty("padding-inline-end");
   };
+}
+
+/**
+ * Custom Steam `fnScrollIntoViewHandler` for `CloudStatusRow`.
+ *
+ * When a CSS Loader theme (such as Clean Gameview) floats `CloudStatusRow`
+ * inline with the play bar (`position: absolute | fixed`), the element still
+ * sits as a sibling *after* `PlaySection` in the DOM. Steam's default
+ * `ScrollIntoView` therefore scrolls the game-details container down to the
+ * body section (~430px), pushing the hero and play bar off the top of the
+ * screen and stranding the focused cloud ring on the top status bar.
+ *
+ * Returning `true` suppresses Steam's default scroll while keeping the
+ * scroll container at `top = 0`; normal-flow rows in vanilla Steam return
+ * `false` so Steam scrolls natively.
+ */
+export function handleFloatingCloudScrollIntoView(
+  el: HTMLElement | null,
+): boolean {
+  if (!el) return false;
+  const view = el.ownerDocument.defaultView;
+  if (!view) return false;
+  const pos = view.getComputedStyle(el).position;
+  if (pos !== "absolute" && pos !== "fixed") return false;
+  let cur: HTMLElement | null = el.parentElement;
+  while (cur) {
+    const ovY = view.getComputedStyle(cur).overflowY;
+    const scrollable = ovY === "auto" || ovY === "scroll" || ovY === "overlay";
+    if (scrollable && cur.scrollHeight > cur.clientHeight + 2) {
+      if (cur.scrollTop > 0) {
+        cur.scrollTo?.({ top: 0, behavior: "smooth" });
+      }
+      break;
+    }
+    cur = cur.parentElement;
+  }
+  return true;
 }
