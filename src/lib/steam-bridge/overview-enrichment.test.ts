@@ -77,6 +77,10 @@ interface TestOverview {
   appid: number;
   app_type: number;
   rt_purchased_time?: number;
+  rt_recent_activity_time?: number;
+  rt_last_time_played?: number;
+  rt_last_time_played_or_installed?: number;
+  minutes_playtime_forever?: number;
   metacritic_score?: number;
   rt_original_release_date?: number;
   rt_steam_release_date?: number;
@@ -115,7 +119,7 @@ describe("overview enrichment — rt_purchased_time", () => {
     mockCall.mockResolvedValue({ success: true, data: { [APPID]: RECORD } });
   });
 
-  it("projects incremental date_added_unix onto rt_purchased_time when enabled", async () => {
+  it("projects incremental date_added_unix onto rt_purchased_time and rt_recent_activity_time when enabled", async () => {
     const ov = makeOverview(APPID, 0);
     installAppStore([ov]);
 
@@ -123,6 +127,7 @@ describe("overview enrichment — rt_purchased_time", () => {
     enrichAllShortcuts();
 
     expect(ov.rt_purchased_time).toBe(RECORD.date_added_unix);
+    expect(ov.rt_recent_activity_time).toBe(RECORD.date_added_unix);
   });
 
   it("keeps baseline games (date_added_unix=0) at 0 so backlogs do not flood Recent Games", async () => {
@@ -137,17 +142,38 @@ describe("overview enrichment — rt_purchased_time", () => {
     enrichAllShortcuts();
 
     expect(ov.rt_purchased_time).toBe(0);
+    expect(ov.rt_recent_activity_time).toBeUndefined();
   });
 
-  it("scrubs rt_purchased_time back to 0 when New-to-Library toggle is disabled", async () => {
+  it("scrubs rt_purchased_time and stamped rt_recent_activity_time back to 0 when New-to-Library toggle is disabled", async () => {
+    const ov = makeOverview(APPID, 0);
+    installAppStore([ov]);
+
+    await loadFacets(true);
+    enrichAllShortcuts();
+    expect(ov.rt_purchased_time).toBe(RECORD.date_added_unix);
+    expect(ov.rt_recent_activity_time).toBe(RECORD.date_added_unix);
+
     setNewInLibraryEnabled(false);
-    const ov = makeOverview(APPID, RECORD.date_added_unix);
+    enrichAllShortcuts();
+
+    expect(ov.rt_purchased_time).toBe(0);
+    expect(ov.rt_recent_activity_time).toBe(0);
+  });
+
+  it("does not stamp rt_recent_activity_time once a newly synced game has been played", async () => {
+    const ov = {
+      ...makeOverview(APPID, 0),
+      rt_last_time_played_or_installed: 1798000000,
+      rt_recent_activity_time: 1798000000,
+    };
     installAppStore([ov]);
 
     await loadFacets(true);
     enrichAllShortcuts();
 
-    expect(ov.rt_purchased_time).toBe(0);
+    expect(ov.rt_purchased_time).toBe(RECORD.date_added_unix);
+    expect(ov.rt_recent_activity_time).toBe(1798000000);
   });
 
   it("still applies every other facet field", async () => {

@@ -160,4 +160,49 @@ describe("adjustFloatingCloudRowPosition", () => {
 
     expect(cloud.inline.has("right")).toBe(false);
   });
+
+  it("reserves padding-inline-end on StatusAndStats and keeps a 10px gap from Uninstall", () => {
+    // Exact geometry measured live from Steam Deck OLED + Clean Gameview:
+    // StatusAndStats spans 250..640; Uninstall sits at 656..714 inside AppButtons (656..830).
+    // Clean Gameview starts cloud at right:152px (x=665..713).
+    const uninstall = makeNode([656, 430, 58, 48]);
+    const controller = makeNode([724, 430, 48, 48]);
+    const gear = makeNode([782, 430, 48, 48]);
+    const appBtns = makeNode(
+      [656, 430, 174, 48],
+      {},
+      {
+        ".MenuButton": [controller, gear],
+        "[data-unifideck-uninstall]": [uninstall],
+      },
+    );
+    const stats = makeNode([250, 431, 390, 46]);
+    const cloud = makeNode([665, 430, 48, 48], makeComputed("absolute", "152px"));
+    const parent = makeNode(
+      [0, 414, 854, 574],
+      {},
+      {
+        ".AppButtons": [appBtns],
+        ".CloudStatusRow": [cloud],
+        ".StatusAndStats": [stats],
+      },
+    );
+    wireEnv(cloud, parent);
+
+    adjustFloatingCloudRowPosition(cloud as unknown as HTMLElement, {
+      ...selectors,
+      statusAndStatsSel: ".StatusAndStats",
+    });
+
+    // Uninstall.left (656) - 10 = 646 → shift = 713 - 646 = 67 → right = 219px (cloud 598..646)
+    expect(cloud.inline.get("right")).toEqual({
+      value: "219px",
+      priority: "important",
+    });
+    // StatusAndStats.right (640) overlaps (598 - 10 = 588) by 52px → padding-inline-end: 52px
+    expect(stats.inline.get("padding-inline-end")).toEqual({
+      value: "52px",
+      priority: "important",
+    });
+  });
 });

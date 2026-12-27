@@ -213,3 +213,40 @@ async def test_set_title_language_rpc_applies_retroactively(
     saved.assert_called_once()
     reconcile.assert_awaited_once()
     assert reconcile.await_args.kwargs["sweep"] is False
+
+
+@pytest.mark.asyncio
+async def test_title_translator_uses_strict_certifi_ssl_connector(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import aiohttp
+
+    from unifideck.core.net.ssl_helpers import ssl_ctx_strict
+    from unifideck.core.title_translator import _fetch_missing_translations
+
+    seen_ssl: list[object] = []
+
+    def _capture_connector(*, ssl: object = None, **_kwargs: object) -> object:
+        seen_ssl.append(ssl)
+        return MagicMock()
+
+    class _DummySession:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> _DummySession:
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            pass
+
+    monkeypatch.setattr(aiohttp, "TCPConnector", _capture_connector)
+    monkeypatch.setattr(aiohttp, "ClientSession", _DummySession)
+    monkeypatch.setattr(
+        "unifideck.core.title_translator._translate_google",
+        AsyncMock(return_value="Tenka Ran RPG"),
+    )
+
+    out = await _fetch_missing_translations(["天下乱RPG"], "en", ("google", "", "", ""))
+    assert out == {"天下乱RPG": "Tenka Ran RPG"}
+    assert seen_ssl == [ssl_ctx_strict()]

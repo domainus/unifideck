@@ -281,7 +281,10 @@ class GameVaultAuth:
         logger.info("[GameVaultAuth] login POST %s (verify_ssl=%s)", url, verify_ssl)
         try:
             import aiohttp
-            connector = aiohttp.TCPConnector(ssl=verify_ssl)
+
+            from unifideck.core.net.ssl_helpers import ssl_option
+
+            connector = aiohttp.TCPConnector(ssl=ssl_option(verify_ssl))
             async with aiohttp.ClientSession(connector=connector) as session:
                 async with session.get(
                     url,

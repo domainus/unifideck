@@ -197,6 +197,7 @@ const CloudStatusLine: FC<{
   const actionButtonSel = selectorOf(native.details.ActionButtonAndStatusPanel);
   const cloudRowSel = selectorOf(c.CloudStatusRow);
   const menuBtnSel = selectorOf(c.MenuButton);
+  const statusAndStatsSel = selectorOf(c.StatusAndStats);
   useRestingColours(
     desktopStat ? null : el,
     labelSel,
@@ -210,6 +211,7 @@ const CloudStatusLine: FC<{
       actionButtonSel,
       cloudRowSel,
       menuBtnSel,
+      statusAndStatsSel,
     });
   }, [
     desktopStat,
@@ -218,6 +220,7 @@ const CloudStatusLine: FC<{
     actionButtonSel,
     cloudRowSel,
     menuBtnSel,
+    statusAndStatsSel,
   ]);
   if (desktopStat) {
     return (

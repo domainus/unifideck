@@ -110,6 +110,16 @@ def ssl_ctx_permissive(reason: str) -> ssl.SSLContext:
     return _permissive_ctx
 
 
+def ssl_option(verify_ssl: bool) -> ssl.SSLContext | bool:
+    """Return strict certifi-backed SSLContext when verifying, else False.
+
+    Decky Loader's bundled Python omits SteamOS's CA bundle when raw
+    ``aiohttp.TCPConnector(ssl=True)`` is used. Callers with a user-controlled
+    ``verify_ssl`` toggle should always pass ``ssl=ssl_option(verify_ssl)``.
+    """
+    return ssl_ctx_strict() if verify_ssl else False
+
+
 async def network_reachable(host: str, timeout_seconds: float = 2.0) -> bool:
     """Cheap DNS probe to check whether the host has network + DNS up."""
     loop = asyncio.get_running_loop()

@@ -279,7 +279,10 @@ async def _post_vndb(
     if session is not None:
         async with session.post(_VNDB_URL, json=payload, headers=headers, timeout=timeout) as resp:
             return await resp.json(content_type=None) if resp.status == 200 else {}
-    async with aiohttp.ClientSession(timeout=timeout) as client:
+    from unifideck.core.net.ssl_helpers import ssl_ctx_strict
+
+    connector = aiohttp.TCPConnector(ssl=ssl_ctx_strict())
+    async with aiohttp.ClientSession(connector=connector, timeout=timeout) as client:
         async with client.post(_VNDB_URL, json=payload, headers=headers) as resp:
             return await resp.json(content_type=None) if resp.status == 200 else {}
 

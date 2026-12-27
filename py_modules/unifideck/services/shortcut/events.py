@@ -424,7 +424,7 @@ class EventsMixin:
             run_id=run_id_of(kwargs),
         )
 
-    @subscribe(Events.POST_SYNC_PHASE_CHANGED)
+    @subscribe(Events.POST_SYNC_PHASE_CHANGED, timeout=RECONCILE_TIMEOUT_SECONDS)
     async def _on_artwork_phase_done(self, **kwargs: Any) -> None:
         """After artwork download completes, update icon paths in
         shortcuts.vdf so Steam displays the shortcut icon in the

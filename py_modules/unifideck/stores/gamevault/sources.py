@@ -165,7 +165,9 @@ class RemoteArchiveSource:
             return None
         url = f"{server_url}/api/games/{game_id}/download"
         try:
-            connector = aiohttp.TCPConnector(ssl=verify_ssl)
+            from unifideck.core.net.ssl_helpers import ssl_option
+
+            connector = aiohttp.TCPConnector(ssl=ssl_option(verify_ssl))
             async with aiohttp.ClientSession(connector=connector) as session:
                 async with session.head(
                     url,
@@ -261,7 +263,9 @@ async def _download_archive(
     fan-out cap: opening the session, naming the file, sizing it and
     streaming it are one step of that pipeline, not four.
     """
-    connector = aiohttp.TCPConnector(ssl=verify_ssl)
+    from unifideck.core.net.ssl_helpers import ssl_option
+
+    connector = aiohttp.TCPConnector(ssl=ssl_option(verify_ssl))
     async with aiohttp.ClientSession(connector=connector) as session:
         async with session.get(
             url,
