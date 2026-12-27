@@ -136,5 +136,30 @@ async def test_is_available_false_on_401_when_refresh_fails():
     tokens.clear.assert_awaited_once()
 
 
+async def test_fetch_library_returns_none_on_page_network_error():
+    """A page fetch returning None (DNS/network error) returns None, not []."""
+    tokens = _make_tokens()
+    tokens.refresh_if_stale.return_value = True
+    lib = _make_library(tokens)
+    lib._fetch_json = AsyncMock(return_value=None)  # type: ignore[method-assign]
+
+    assert await lib.fetch_library() is None
+
+
+async def test_fetch_library_returns_none_on_later_page_failure():
+    """If page 2 fails after page 1 succeeds, return None rather than truncating."""
+    tokens = _make_tokens()
+    tokens.refresh_if_stale.return_value = True
+    lib = _make_library(tokens)
+    lib._fetch_json = AsyncMock(  # type: ignore[method-assign]
+        side_effect=[
+            {"totalPages": 2, "totalGamesFound": 2, "products": [{"id": 1, "title": "One"}]},
+            None,
+        ],
+    )
+
+    assert await lib.fetch_library() is None
+
+
 if __name__ == "__main__":  # pragma: no cover
     raise SystemExit(pytest.main([__file__, "-v"]))

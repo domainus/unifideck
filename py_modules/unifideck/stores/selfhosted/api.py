@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import logging
+import ssl
 from typing import Any
 from urllib.parse import urlparse
 
 import aiohttp
+
+from unifideck.core.net.ssl_helpers import ssl_ctx_strict
 
 logger = logging.getLogger(__name__)
 
@@ -14,6 +17,18 @@ _UA = "OpenAI File Downloader, XaiImageApiFetch/1.0"
 _INFO_TIMEOUT_S = 15
 _CATALOG_TIMEOUT_S = 60
 _DOWNLOAD_TIMEOUT_S = 3600
+
+
+def _ssl_option(verify_ssl: bool) -> ssl.SSLContext | bool:
+    """Return strict certifi-backed SSLContext when verifying, else False.
+
+    Decky Loader's bundled Python does not load SteamOS's system CA bundle
+    when ``aiohttp.TCPConnector(ssl=True)`` is used directly, causing valid
+    HTTPS endpoints (e.g. Let's Encrypt) to fail with
+    ``SSLCertVerificationError``. ``ssl_ctx_strict()`` combines the system
+    trust store with the vendored ``certifi`` roots.
+    """
+    return ssl_ctx_strict() if verify_ssl else False
 
 
 class SelfHostedApiError(RuntimeError):
@@ -57,7 +72,7 @@ class SelfHostedApiClient:
         verify_ssl: bool = True,
     ) -> dict[str, Any]:
         url = f"{server_url.rstrip('/')}/api/v1/info"
-        connector = aiohttp.TCPConnector(ssl=verify_ssl)
+        connector = aiohttp.TCPConnector(ssl=_ssl_option(verify_ssl))
         timeout = aiohttp.ClientTimeout(total=_INFO_TIMEOUT_S)
         try:
             async with (
@@ -92,7 +107,7 @@ class SelfHostedApiClient:
         verify_ssl: bool = True,
     ) -> dict[str, Any]:
         url = f"{server_url.rstrip('/')}/api/v1/catalog"
-        connector = aiohttp.TCPConnector(ssl=verify_ssl)
+        connector = aiohttp.TCPConnector(ssl=_ssl_option(verify_ssl))
         timeout = aiohttp.ClientTimeout(total=_CATALOG_TIMEOUT_S)
         try:
             async with (
@@ -125,7 +140,7 @@ class SelfHostedApiClient:
         api_token: str = "",
         verify_ssl: bool = True,
     ) -> aiohttp.ClientSession:
-        connector = aiohttp.TCPConnector(ssl=verify_ssl)
+        connector = aiohttp.TCPConnector(ssl=_ssl_option(verify_ssl))
         timeout = aiohttp.ClientTimeout(total=_DOWNLOAD_TIMEOUT_S)
         return aiohttp.ClientSession(
             connector=connector,

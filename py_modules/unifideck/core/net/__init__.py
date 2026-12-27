@@ -12,6 +12,6 @@ Both factories return a fresh ``SSLContext`` per call so
 callers can mutate it without affecting siblings.
 """
 
-from .ssl_helpers import ssl_ctx_permissive, ssl_ctx_strict
+from .ssl_helpers import network_reachable, ssl_ctx_permissive, ssl_ctx_strict
 
-__all__ = ["ssl_ctx_permissive", "ssl_ctx_strict"]
+__all__ = ["network_reachable", "ssl_ctx_permissive", "ssl_ctx_strict"]

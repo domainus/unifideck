@@ -66,6 +66,7 @@ class _SyncWorkerMixin:
         self._pending_tickets: list[asyncio.Future[SyncResult]] = []
         self._work_ready = asyncio.Event()
         self._worker_task: asyncio.Task[None] | None = None
+        self._resume_wait_task: asyncio.Task[None] | None = None
         # True from the moment the worker takes a plan until its run
         # returns (fetch + finalize); the post-sync chain is the tracker's.
         self._running = False
@@ -166,12 +167,13 @@ class _SyncWorkerMixin:
 
     async def stop_worker(self) -> None:
         """Stop the background worker (plugin unload, tests)."""
-        task = self._worker_task
-        self._worker_task = None
-        if task is not None and not task.done():
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+        for attr in ("_resume_wait_task", "_worker_task"):
+            task = getattr(self, attr, None)
+            setattr(self, attr, None)
+            if task is not None and not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
 
     # ── Worker ──────────────────────────────────────────────────────
 

@@ -30,10 +30,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from unifideck.core.net import network_reachable
 from unifideck.event_bus import EventBus
 from unifideck.stores import StoreRegistry
 
@@ -60,6 +62,11 @@ logger = logging.getLogger(__name__)
 # via ``sync.cooldown_seconds`` in config.
 DEFAULT_COOLDOWN_SECONDS = 5
 DEFAULT_COOLDOWN_MS = DEFAULT_COOLDOWN_SECONDS * 1000
+
+_RESUME_PROBE_HOST = "api.steampowered.com"
+_RESUME_PROBE_TIMEOUT_SECONDS = 2.0
+_RESUME_POLL_INTERVAL_SECONDS = 3.0
+_RESUME_MAX_WAIT_SECONDS = 90.0
 
 class SyncService(
     _SyncCacheMixin, _SyncRunMixin, _SyncFinalizeMixin,
@@ -255,12 +262,52 @@ class SyncService(
             self._progress.artwork_synced = int(kwargs.get("total", 0) or 0)
         self._tracker.phase_done(run_id_of(kwargs), phase)
 
+    @staticmethod
+    async def _network_reachable() -> bool:
+        """Quick DNS probe so boot-time resume waits for Wi-Fi after reboot."""
+        return await network_reachable(
+            _RESUME_PROBE_HOST, timeout_seconds=_RESUME_PROBE_TIMEOUT_SECONDS,
+        )
+
     async def resume_interrupted_sync(self) -> None:
-        """Requeue an interrupted plan after all phase listeners are ready."""
+        """Requeue an interrupted plan once the network is ready.
+
+        After a SteamOS / Steam update reboot, plugin boot frequently runs
+        before Wi-Fi reconnects. Enqueuing immediately caused every store to
+        fail offline and cleared the checkpoint before the deck was online.
+        """
         plan = self._changes.resume_plan()
-        if not plan.is_empty:
+        if plan.is_empty:
+            return
+        if await self._network_reachable():
             logger.info("[SyncService] resuming an interrupted sync")
             await self.enqueue(plan)
+            return
+        logger.info(
+            "[SyncService] delaying interrupted sync resume until network is ready",
+        )
+        self._resume_wait_task = asyncio.create_task(
+            self._wait_and_resume(plan), name="sync-resume-wait",
+        )
+
+    async def _wait_and_resume(self, plan: Any) -> None:
+        """Poll until network comes up (up to 90s), then enqueue ``plan``."""
+        deadline = time.monotonic() + _RESUME_MAX_WAIT_SECONDS
+        while time.monotonic() < deadline:
+            await asyncio.sleep(_RESUME_POLL_INTERVAL_SECONDS)
+            if self.sync_busy() or self._changes.resume_plan().is_empty:
+                return
+            if await self._network_reachable():
+                logger.info(
+                    "[SyncService] network ready — resuming interrupted sync",
+                )
+                await self.enqueue(plan)
+                return
+        logger.info(
+            "[SyncService] network still unreachable after %ds — keeping sync "
+            "checkpoint for next boot",
+            int(_RESUME_MAX_WAIT_SECONDS),
+        )
 
     def resume_size_backfill(self) -> None:
         """Restart an interrupted size warm-up at plugin boot.

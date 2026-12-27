@@ -261,9 +261,11 @@ class EpicStore(BrowserAuthRebuildMixin, StoreBase):
     async def get_library(self, *, force: bool = False) -> list[Game] | None:
         """Get library."""
         if not self.cli_path:
-            return []
+            return None
         try:
             owned = await self._library.read_owned_games()
+            if owned is None:
+                return None
             installed = await self._library.read_installed_map()
             # Defaults throughout: legendary records ``install_path``, and
             # its installed.json can outlive the directory, so the shared
@@ -271,7 +273,7 @@ class EpicStore(BrowserAuthRebuildMixin, StoreBase):
             return merge_install_status(owned, installed)
         except Exception:
             logger.exception("[EpicStore] get_library failed")
-            return []
+            return None
 
     async def find_installed_exe(
         self, install_path: str, game_id: str | None = None,

@@ -235,3 +235,15 @@ async def test_metadata_native_supports_selfhosted_genres() -> None:
     assert 3 in enriched["store_tags"]
     assert 25 in enriched["store_tags"]
     assert json.dumps(enriched)
+
+
+def test_selfhosted_api_uses_strict_certifi_ssl_context() -> None:
+    import ssl
+
+    from unifideck.core.net.ssl_helpers import ssl_ctx_strict
+    from unifideck.stores.selfhosted.api import _ssl_option
+
+    ctx = _ssl_option(True)
+    assert isinstance(ctx, ssl.SSLContext)
+    assert ctx is ssl_ctx_strict()
+    assert _ssl_option(False) is False

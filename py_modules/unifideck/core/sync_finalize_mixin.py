@@ -92,26 +92,34 @@ class _SyncFinalizeMixin:
     def _with_unanswered_stores(
         self, libraries: dict[str, list[Game]], errors: dict[str, str],
     ) -> dict[str, list[Game]]:
-        """This run's libraries, plus the installed games of every registered
-        store that gave no answer: unavailable so never fetched (signed out
-        too), or failed with nothing. The rest of such a store's library is
-        dropped; its installed games stay listed as installed, as their
-        shortcuts already do (``shortcut/events._sweepable_stores``). A store
-        that answered with an empty library is still taken at its word.
+        """This run's libraries, plus preserved entries for stores without a
+        usable answer:
+
+        * A store that was **fetched and failed** (``name in errors`` with an
+          empty result — offline, DNS error, timeout, ``library_unreadable``)
+          keeps its full previous cached library so a transient failure does
+          not wipe non-installed games out of ``library_cache.json`` while
+          their shortcuts remain in ``shortcuts.vdf``.
+        * A store that was **not fetched** (unavailable / signed out) keeps
+          only its installed games, so a signed-out store does not keep its
+          uninstalled catalog on display.
+        * A store that answered cleanly (even ``[]``) is taken at its word.
         """
         registered = {store.store_name for store in self._registry.all()}
         kept: dict[str, list[Game]] = {}
         for name, games in self._all_games.items():
             if name not in registered:
                 continue
-            if name in libraries and not (name in errors and not libraries[name]):
+            if name in libraries:
+                if name in errors and not libraries[name] and games:
+                    kept[name] = games
                 continue
             installed = [game for game in games if game.installed]
             if installed:
                 kept[name] = installed
         if kept:
             logger.info(
-                "[SyncService] keeping the installed games of stores with no answer: %s",
+                "[SyncService] keeping cached games of stores with no answer: %s",
                 ", ".join(f"{name} ({len(games)})" for name, games in sorted(kept.items())),
             )
         return {**libraries, **kept}

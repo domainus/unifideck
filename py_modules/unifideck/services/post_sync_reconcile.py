@@ -55,10 +55,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import socket
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from unifideck.core.net import network_reachable
 from unifideck.core.types import Events
 
 if TYPE_CHECKING:
@@ -245,15 +245,9 @@ class PostSyncReconcileService:
     @staticmethod
     async def _network_reachable() -> bool:
         """Cheap DNS probe — every repair path needs the network."""
-        loop = asyncio.get_running_loop()
-        try:
-            await asyncio.wait_for(
-                loop.getaddrinfo(_PROBE_HOST, 443, type=socket.SOCK_STREAM),
-                timeout=_PROBE_TIMEOUT_SECONDS,
-            )
-        except (OSError, TimeoutError):
-            return False
-        return True
+        return await network_reachable(
+            _PROBE_HOST, timeout_seconds=_PROBE_TIMEOUT_SECONDS,
+        )
 
     def _library(self) -> list[Game]:
         """The cached library, or an empty list when unavailable."""

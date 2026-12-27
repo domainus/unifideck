@@ -170,7 +170,7 @@ class GOGLibrary:
 
         return await asyncio.to_thread(_probe_sync)
 
-    async def fetch_library(self) -> list[Game]:
+    async def fetch_library(self) -> list[Game] | None:
         """Fetch library."""
         # Refresh a stale token BEFORE the fetch loop (mirrors
         # get_game_slug). Without this, an in-memory-but-expired
@@ -198,10 +198,10 @@ class GOGLibrary:
             data = await self._fetch_json(url)
             if data is None:
                 logger.error(
-                    "[GOGLibrary] page %d failed, stopping",
+                    "[GOGLibrary] page %d failed, aborting library fetch",
                     current_page,
                 )
-                break
+                return None
             if current_page == 1:
                 total_pages = int(
                     data.get("totalPages", 1) or 1,

@@ -259,7 +259,7 @@ class AmazonStore(BrowserAuthRebuildMixin, StoreBase):
             return merge_install_status(owned, installed, path_key="path")
         except Exception:
             logger.exception("[AmazonStore] get_library failed")
-            return []
+            return None
 
     async def install_game(
         self,

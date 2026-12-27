@@ -52,13 +52,13 @@ class EpicLibraryReader:
         self._installed_cache: dict[str, dict[str, Any]] | None = None
         self._installed_cache_ts: float = 0.0
 
-    async def read_owned_games(self) -> list[Game]:
-        """Read owned games."""
+    async def read_owned_games(self) -> list[Game] | None:
+        """Read owned games, or ``None`` if ``legendary`` failed to answer."""
         if not self._cli_path:
-            return []
+            return None
         data = await self._run_legendary_json(["list", "--json"])
         if not isinstance(data, list):
-            return []
+            return None
         games: list[Game] = []
         filtered = 0
         for item in data:
