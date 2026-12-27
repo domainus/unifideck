@@ -261,6 +261,10 @@ async def test_title_translator_uses_strict_certifi_ssl_connector(
     monkeypatch.setattr(aiohttp, "TCPConnector", _capture_connector)
     monkeypatch.setattr(aiohttp, "ClientSession", _DummySession)
     monkeypatch.setattr(
+        "unifideck.core.title_translator.lookup_vndb_title",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
         "unifideck.core.title_translator._translate_google",
         AsyncMock(return_value="Tenka Ran RPG"),
     )
@@ -318,3 +322,132 @@ def test_resolve_app_name_recovers_when_steam_reverts_to_original_title() -> Non
         )
         == "My Custom Name"
     )
+
+
+@pytest.mark.asyncio
+async def test_vndb_localization_prefers_official_en_and_rejects_unrelated_hits() -> None:
+    from unifideck.core.title_localization import lookup_vndb_title
+
+    def _session_returning(results: list[dict[str, Any]]) -> Any:
+        class _Resp:
+            status = 200
+
+            async def json(self, content_type: Any = None) -> dict[str, Any]:
+                return {"results": results}
+
+            async def __aenter__(self) -> _Resp:
+                return self
+
+            async def __aexit__(self, *_args: object) -> None:
+                pass
+
+        class _Sess:
+            def post(self, *_args: object, **_kwargs: object) -> _Resp:
+                return _Resp()
+
+        return _Sess()
+
+    # 1. Official English title wins over romanized canonical title.
+    official = _session_returning([{
+        "id": "v97",
+        "title": "Saya no Uta",
+        "alttitle": "沙耶の唄",
+        "titles": [
+            {"lang": "ja", "title": "沙耶の唄", "official": True},
+            {"lang": "en", "title": "Saya no Uta ~ The Song of Saya", "official": True},
+        ],
+    }])
+    assert await lookup_vndb_title(official, "沙耶の唄") == "Saya no Uta ~ The Song of Saya"
+
+    # 2. Canonical VNDB title used when no en entry exists (with width folding).
+    canonical = _session_returning([{
+        "id": "v47866",
+        "title": "Monmusu Quest! Paradox RPG Shuushou",
+        "alttitle": "もんむす・くえすと！ ぱらどっくすRPG終章",
+        "titles": [{"lang": "ja", "title": "もんむす・くえすと！ ぱらどっくすRPG終章"}],
+    }])
+    assert (
+        await lookup_vndb_title(canonical, "もんむす・くえすと! ぱらどっくすRPG終章")
+        == "Monmusu Quest! Paradox RPG Shuushou"
+    )
+
+    # 3. Unrelated DLC/character search result must be rejected (strict equality).
+    unrelated = _session_returning([{
+        "id": "v5652",
+        "title": "Kamidori Alchemy Meister",
+        "alttitle": "神採りアルケミーマイスター",
+        "titles": [{"lang": "ja", "title": "神採りアルケミーマイスター"}],
+    }])
+    assert await lookup_vndb_title(unrelated, "ハンナさんの巡礼旅行記") is None
+
+
+@pytest.mark.asyncio
+async def test_fetch_missing_translations_prefers_vndb_before_machine_translation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import aiohttp
+
+    from unifideck.core.title_translator import _fetch_missing_translations
+
+    class _DummySession:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> _DummySession:
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            pass
+
+    async def _fake_vndb(_session: Any, src: str) -> str | None:
+        if src == "神採りアルケミーマイスター":
+            return "Kamidori Alchemy Meister"
+        return None
+
+    google_mock = AsyncMock(return_value="Immorality and Ruin Island")
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda **_kw: MagicMock())
+    monkeypatch.setattr(aiohttp, "ClientSession", _DummySession)
+    monkeypatch.setattr("unifideck.core.title_translator.lookup_vndb_title", _fake_vndb)
+    monkeypatch.setattr("unifideck.core.title_translator._translate_google", google_mock)
+
+    out = await _fetch_missing_translations(
+        ["神採りアルケミーマイスター", "背徳と廃墟島"], "en", ("google", "", "", ""),
+    )
+    assert out == {
+        "神採りアルケミーマイスター": "Kamidori Alchemy Meister",
+        "背徳と廃墟島": "Immorality and Ruin Island",
+    }
+    google_mock.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_legacy_google_cache_upgrades_to_vndb_when_loc_marker_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cache_path = tmp_path / "title_translation_cache.json"
+    cache_path.write_text(json.dumps({
+        "google:en:神採りアルケミーマイスター": "Divine Alchemy Meister",
+    }))
+    cfg = _Cfg({
+        "paths.games_map": str(tmp_path / "games.map"),
+        "sync.title_language": "en",
+    })
+    fetch_mock = AsyncMock(return_value={
+        "神採りアルケミーマイスター": "Kamidori Alchemy Meister",
+    })
+    monkeypatch.setattr(
+        "unifideck.core.title_translator._fetch_missing_translations", fetch_mock,
+    )
+
+    games = {
+        "dlsite": [
+            Game(app_id=7, store="dlsite", store_game_id="RJ7", title="神採りアルケミーマイスター"),
+        ],
+    }
+    changed = await translate_library_titles(games, cfg)
+    assert changed == 1
+    assert games["dlsite"][0].title == "Kamidori Alchemy Meister"
+    fetch_mock.assert_awaited_once()
+    saved_cache = json.loads(cache_path.read_text())
+    assert saved_cache["google:en:神採りアルケミーマイスター"] == "Kamidori Alchemy Meister"
+    assert saved_cache["loc:en:神採りアルケミーマイスター"] == "__mt__"
