@@ -831,7 +831,8 @@
     "ea": "EA",
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
-    "dmm": "FANZA / DMM"
+    "dmm": "FANZA / DMM",
+    "selfhosted": "Autoalojado"
   },
   "gameInfoPanel": {
     "loading": "Cargando información del juego...",
@@ -1615,5 +1616,16 @@
     "languageLabel": "Idioma preferido para las portadas",
     "languageDesc": "Preferir imágenes de SteamGridDB en este idioma cuando estén disponibles (usa otros idiomas si no hay).",
     "languageAny": "Cualquier idioma"
+  },
+  "selfhosted": {
+    "connectTitle": "Conectar tienda autoalojada",
+    "connect": "Conectar",
+    "connecting": "Conectando...",
+    "serverUrl": "URL del servidor",
+    "apiToken": "Token de API (opcional)",
+    "verifySsl": "Verificar certificado SSL",
+    "errorUrlRequired": "Introduce la URL del servidor de la tienda",
+    "errorInvalidToken": "Token de API no válido",
+    "errorConnection": "No se pudo conectar al servidor de la tienda"
   }
 }

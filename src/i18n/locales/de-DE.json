@@ -831,7 +831,8 @@
     "ea": "EA",
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
-    "dmm": "FANZA / DMM"
+    "dmm": "FANZA / DMM",
+    "selfhosted": "Selbst gehostet"
   },
   "gameInfoPanel": {
     "loading": "Spielinformationen werden geladen...",
@@ -1615,5 +1616,16 @@
     "languageLabel": "Bevorzugte Artwork-Sprache",
     "languageDesc": "SteamGridDB-Artwork in dieser Sprache bevorzugen, sofern verfügbar (fällt sonst auf andere Sprachen zurück).",
     "languageAny": "Beliebige Sprache"
+  },
+  "selfhosted": {
+    "connectTitle": "Selbst gehosteten Store verbinden",
+    "connect": "Verbinden",
+    "connecting": "Verbindung wird hergestellt...",
+    "serverUrl": "Server-URL",
+    "apiToken": "API-Token (optional)",
+    "verifySsl": "SSL-Zertifikat prüfen",
+    "errorUrlRequired": "Gib die Server-URL deines Stores ein",
+    "errorInvalidToken": "Ungültiges API-Token",
+    "errorConnection": "Verbindung zum Store-Server fehlgeschlagen"
   }
 }

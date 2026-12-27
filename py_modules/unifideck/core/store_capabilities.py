@@ -62,7 +62,7 @@ BROWSER_STOREFRONT_STORES = frozenset({"epic", "gog", "amazon", "microsoft", "it
 
 #: Stores whose launcher runs the games.map ``exe`` itself (through umu), so an
 #: exe override is that column (``rpc/mixins/executable.py``).
-EXE_OVERRIDE_DIRECT_STORES = frozenset({"gog", "amazon", "gamevault", "itch", "ea", "dlsite", "jastusa", "dmm"})
+EXE_OVERRIDE_DIRECT_STORES = frozenset({"gog", "amazon", "gamevault", "itch", "ea", "dlsite", "jastusa", "dmm", "selfhosted"})
 
 #: Stores where the user can pick another launch exe ("Change executable…" on
 #: the game's menu): the direct-launch stores, plus Epic, whose override is the
@@ -86,7 +86,7 @@ SUBSCRIPTION_LIBRARY_STORES = frozenset({"microsoft"})
 #: deletes partial data. Vendor-client stores are absent: the client owns
 #: the download.
 PAUSABLE_STORES = frozenset({
-    "epic", "gog", "amazon", "ea", "microsoft", "dlsite", "jastusa", "dmm",
+    "epic", "gog", "amazon", "ea", "microsoft", "dlsite", "jastusa", "dmm", "selfhosted",
 })
 
 #: Stores whose CLI, after a resume, reports progress over the REMAINING work

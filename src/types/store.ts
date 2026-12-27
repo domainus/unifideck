@@ -100,4 +100,10 @@ export const STORE_VISUALS: Record<StoreId, StoreVisual> = {
     brand_color: "#e60033",
     icon_path: "/assets/dmm.svg",
   },
+  selfhosted: {
+    id: "selfhosted",
+    display_name: "Self-Hosted",
+    brand_color: "#22a6b3",
+    icon_path: "/assets/selfhosted.svg",
+  },
 };

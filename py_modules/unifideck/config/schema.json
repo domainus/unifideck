@@ -194,6 +194,9 @@
         },
         "dmm": {
           "$ref": "#/$defs/dmmStore"
+        },
+        "selfhosted": {
+          "$ref": "#/$defs/selfhostedStore"
         }
       }
     },
@@ -1131,6 +1134,21 @@
       "additionalProperties": false,
       "properties": {
         "session_file": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "default_install_root": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "download_dir": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      }
+    },
+    "selfhostedStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_file": {
           "$ref": "#/$defs/nonEmptyString"
         },
         "default_install_root": {

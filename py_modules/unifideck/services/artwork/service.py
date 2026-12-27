@@ -26,6 +26,7 @@ from .fetcher import (
     get_missing_kinds,
     save_derived_cover_icon,
 )
+from .store_fallbacks import store_artwork_headers
 from .store_metadata import (
     fetch_store_fallback_urls,
     fetch_store_urls,
@@ -348,42 +349,33 @@ class ArtworkService(_EventHandlersMixin):
             title, "+".join(sorted(target)),
         )
         sources: dict[str, str] = {}
-        # Phase 1 — when the user has enabled SteamGridDB for this store,
-        # prefer SteamGridDB artwork over original store art for missing kinds.
+        if store == "selfhosted" and not all(result.values()):
+            await self._fill_from_store(
+                store, game_id, extras, app_id, result, sources,
+            )
         sgdb_enabled = self._sgdb_allowed_for(store)
         if sgdb_enabled and not all(result.values()):
             remaining = {k for k in target if not result.get(k)}
             await self._fill_from_sgdb(
                 title, app_id, result, sources, only_kinds=remaining or target,
             )
-        # Phase 2 — store metadata fallback for anything SGDB didn't fill
-        # (or primary source when SteamGridDB is disabled).
-        if not all(result.values()):
+        if store != "selfhosted" and not all(result.values()):
             await self._fill_from_store(
                 store, game_id, extras, app_id, result, sources,
             )
-        # Phase 3 — Steam CDN.
         if not all(result.values()):
-            await self._fill_from_steam_cdn(
-                title, app_id, result, sources,
-            )
-        # Phase 4 — the store's own last-resort art (itch.io's cover),
-        # only for kinds nothing better filled.
+            await self._fill_from_steam_cdn(title, app_id, result, sources)
         fallback = fetch_store_fallback_urls(store, extras)
         if fallback and not all(result.values()):
             await self._download_kinds(
-                fallback, app_id, result, sources, label=f"{store.upper()} fallback",
+                fallback, app_id, result, sources,
+                label=f"{store.upper()} fallback",
+                headers=store_artwork_headers(store, self._config),
             )
         if not result.get("icon") and await save_derived_cover_icon(self._grid_dir, app_id):
             result["icon"] = True
             sources["icon"] = "COVER_CROP"
-        # Record what's still missing so the next sync can skip this
-        # game iff the gaps haven't changed (genuinely-absent art).
-        # Deferred write — one per game in the batch; the batch's
-        # done-callback flushes via ``_flush_artwork_caches``.
         still_missing = sorted(k for k in _ARTWORK_KINDS if not result.get(k))
-        # Title included: it is what SGDB and the Steam CDN were asked for,
-        # so a later title makes this record inapplicable rather than final.
         self._cache.set(
             _ATTEMPTS_NAMESPACE,
             cache_key,
@@ -402,19 +394,18 @@ class ArtworkService(_EventHandlersMixin):
         result: dict[str, bool],
         sources: dict[str, str],
     ) -> None:
-        """Phase 2: pull authoritative URLs from the per-store API."""
+        """Pull authoritative URLs from the per-store API."""
         try:
             urls = await fetch_store_urls(store, game_id, extras)
         except Exception as e:
             logger.debug("[ArtworkService] store metadata failed: %s", e)
             return
-        # Staging policy: skip stores' logo for GOG/Amazon (thumbnail
-        # quality). Keep GOG/Amazon ``square_icon`` as a fallback when
-        # SteamGridDB did not already fill ``icon``.
         if store in ("gog", "amazon"):
             urls.pop("logo", None)
         await self._download_kinds(
-            urls, app_id, result, sources, label=store.upper(),
+            urls, app_id, result, sources,
+            label=store.upper(),
+            headers=store_artwork_headers(store, self._config),
         )
 
     def _effective_sgdb_api_key(self) -> str:
@@ -515,6 +506,7 @@ class ArtworkService(_EventHandlersMixin):
         sources: dict[str, str],
         *,
         label: str,
+        headers: dict[str, str] | None = None,
     ) -> None:
         """Download every URL in ``urls`` that fills a missing kind.
 
@@ -530,7 +522,7 @@ class ArtworkService(_EventHandlersMixin):
         ]
         for kind, ok in await download_many_and_save(
             self._grid_dir, app_id, pending, self._download_timeout,
-            downloader=download_and_save,
+            downloader=download_and_save, headers=headers,
         ):
             if ok:
                 result[kind] = True

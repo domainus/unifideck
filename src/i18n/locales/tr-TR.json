@@ -831,7 +831,8 @@
     "ea": "EA",
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
-    "dmm": "FANZA / DMM"
+    "dmm": "FANZA / DMM",
+    "selfhosted": "Kendi Mağazam"
   },
   "gameInfoPanel": {
     "loading": "Oyun bilgileri yükleniyor...",
@@ -1615,5 +1616,16 @@
     "languageLabel": "Tercih Edilen Görsel Dili",
     "languageDesc": "Mümkünse SteamGridDB görsellerinde bu dili tercih et (yoksa diğer dillere geçer).",
     "languageAny": "Herhangi bir dil"
+  },
+  "selfhosted": {
+    "connectTitle": "Kendi Barındırılan Mağazaya Bağlan",
+    "connect": "Bağlan",
+    "connecting": "Bağlanıyor...",
+    "serverUrl": "Sunucu URL'si",
+    "apiToken": "API Belirteci (isteğe bağlı)",
+    "verifySsl": "SSL sertifikasını doğrula",
+    "errorUrlRequired": "Mağaza sunucusunun URL'sini girin",
+    "errorInvalidToken": "Geçersiz API belirteci",
+    "errorConnection": "Mağaza sunucusuna bağlanılamadı"
   }
 }

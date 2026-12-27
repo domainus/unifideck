@@ -168,6 +168,11 @@
       "session_file": "~/.local/share/unifideck/dmm_session.json",
       "default_install_root": "~/Games/FANZA_DMM",
       "download_dir": "~/.local/share/unifideck/dmm_downloads"
+    },
+    "selfhosted": {
+      "config_file": "~/.local/share/unifideck/selfhosted_config.json",
+      "default_install_root": "~/Games/Self-Hosted",
+      "download_dir": "~/.local/share/unifideck/selfhosted_downloads"
     }
   },
   "metadata": {

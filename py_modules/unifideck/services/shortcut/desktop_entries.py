@@ -54,6 +54,7 @@ _STORE_LABELS: dict[str, str] = {
     "itch": "itch.io",
     "jastusa": "JAST USA",
     "microsoft": "Xbox",
+    "selfhosted": "Self-Hosted",
     "ubisoft": "Ubisoft",
 }
 

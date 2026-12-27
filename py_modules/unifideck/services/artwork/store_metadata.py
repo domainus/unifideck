@@ -44,6 +44,16 @@ import aiohttp
 
 from unifideck.utils.title_match import titles_match
 
+from .store_fallbacks import (
+    dlsite_fallback_urls,
+    dmm_fallback_urls,
+    fetch_store_fallback_urls,
+    itch_fallback_urls,
+    jastusa_fallback_urls,
+    selfhosted_fallback_urls,
+    selfhosted_metadata,
+)
+
 logger = logging.getLogger(__name__)
 
 _HTTP_OK = 200
@@ -448,88 +458,24 @@ async def fetch_store_urls(
     if store == "microsoft":
         payload = await microsoft_metadata(store_game_id, timeout)
         return cast("dict[str, str]", payload.get("urls", {}))
-    return {}
-
-
-def itch_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
-    """itch.io's cover, for whichever capsule kinds nothing better filled.
-
-    Every itch.io game has a cover (``coverUrl``, ~630x500), and most of the
-    long-tail indie titles have no SteamGridDB or Steam art at all (9 of 17
-    on the first test account showed Steam's grey title placeholder). An
-    animated ``.gif`` cover is swapped for itch.io's still version.
-    """
-    cover = extras.get("cover_url")
-    still = extras.get("still_cover_url")
-    if isinstance(cover, str) and cover.lower().endswith(".gif") and isinstance(still, str):
-        cover = still
-    if not isinstance(cover, str) or not cover:
-        return {}
-    return {"grid": cover, "grid_l": cover}
-
-
-def dlsite_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
-    """DLsite's main/thumb artwork for games with no SteamGridDB/Steam match."""
-    cover = extras.get("cover_url") or extras.get("thumb_url")
-    icon = extras.get("thumb_url") or cover
-    if not isinstance(cover, str) or not cover:
-        return {}
-    out = {"grid": cover, "grid_l": cover, "hero": cover}
-    if isinstance(icon, str) and icon:
-        out["icon"] = icon
-    return out
-
-
-def jastusa_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
-    """JAST USA's product artwork (portrait cover, wide grid, hero background)."""
-    out: dict[str, str] = {}
-    cover = extras.get("cover_url")
-    wide = extras.get("grid_wide_url") or cover
-    banner = extras.get("banner_url") or wide
-    if isinstance(cover, str) and cover:
-        out["grid"] = cover
-        out["icon"] = cover
-    if isinstance(wide, str) and wide:
-        out["grid_l"] = wide
-    if isinstance(banner, str) and banner:
-        out["hero"] = banner
-    return out
-
-
-def dmm_fallback_urls(extras: dict[str, Any]) -> dict[str, str]:
-    """FANZA / DMM cover art for games with no SteamGridDB/Steam match."""
-    cover = extras.get("cover_url")
-    if not isinstance(cover, str) or not cover:
-        return {}
-    return {"grid": cover, "grid_l": cover, "hero": cover, "icon": cover}
-
-
-def fetch_store_fallback_urls(store: str, extras: dict[str, Any] | None) -> dict[str, str]:
-    """Last-resort ``{kind: url}`` from the store, used after SGDB and the Steam CDN.
-
-    For art that is worse than a match elsewhere but better than nothing,
-    such as a landscape cover in a portrait slot. Unlike
-    :func:`fetch_store_urls` it never overrides another source, because the
-    artwork service only asks it for kinds that are still missing.
-    """
-    if store == "itch":
-        return itch_fallback_urls(extras or {})
-    if store == "dlsite":
-        return dlsite_fallback_urls(extras or {})
-    if store == "jastusa":
-        return jastusa_fallback_urls(extras or {})
-    if store == "dmm":
-        return dmm_fallback_urls(extras or {})
+    if store == "selfhosted":
+        return selfhosted_metadata(extras or {})
     return {}
 
 
 __all__ = [
     "amazon_metadata",
+    "dlsite_fallback_urls",
+    "dmm_fallback_urls",
     "epic_metadata",
     "fetch_store_fallback_urls",
     "fetch_store_urls",
     "gog_metadata",
+    "itch_fallback_urls",
+    "jastusa_fallback_urls",
     "microsoft_metadata",
+    "selfhosted_fallback_urls",
+    "selfhosted_metadata",
     "steam_cdn_urls",
     "steam_search_appid",
     "ubisoft_metadata",

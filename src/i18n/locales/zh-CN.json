@@ -831,7 +831,8 @@
     "ea": "EA",
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
-    "dmm": "FANZA / DMM"
+    "dmm": "FANZA / DMM",
+    "selfhosted": "自托管商店"
   },
   "gameInfoPanel": {
     "loading": "正在加载游戏信息...",
@@ -1615,5 +1616,16 @@
     "languageLabel": "首选封面语言",
     "languageDesc": "优先获取此语言的 SteamGridDB 封面和图标（若无则回退至其他语言）。",
     "languageAny": "任意语言"
+  },
+  "selfhosted": {
+    "connectTitle": "连接自托管商店",
+    "connect": "连接",
+    "connecting": "正在连接...",
+    "serverUrl": "服务器地址",
+    "apiToken": "API 令牌（可选）",
+    "verifySsl": "验证 SSL 证书",
+    "errorUrlRequired": "请输入商店服务器地址",
+    "errorInvalidToken": "API 令牌无效",
+    "errorConnection": "无法连接到商店服务器"
   }
 }

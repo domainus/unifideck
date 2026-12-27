@@ -290,7 +290,8 @@ export const InstalledGameRow: FC<Props> = ({ game, disk, onUninstalled }) => {
         {appId != null &&
           (game.store === "dlsite" ||
             game.store === "jastusa" ||
-            game.store === "dmm") && (
+            game.store === "dmm" ||
+            game.store === "selfhosted") && (
             <VerifyInstallation
               appId={appId}
               busy={busy || actions.isWorking}

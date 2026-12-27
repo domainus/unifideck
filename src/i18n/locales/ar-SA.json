@@ -831,7 +831,8 @@
     "ea": "EA",
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
-    "dmm": "FANZA / DMM"
+    "dmm": "FANZA / DMM",
+    "selfhosted": "متجر ذاتي الاستضافة"
   },
   "gameInfoPanel": {
     "loading": "جاري تحميل معلومات اللعبة...",
@@ -1615,5 +1616,16 @@
     "languageLabel": "لغة العمل الفني المفضلة",
     "languageDesc": "تفضيل أعمال SteamGridDB الفنية بهذه اللغة عند توفرها (مع الرجوع إلى اللغات الأخرى إذا لم تتوفر).",
     "languageAny": "أي لغة"
+  },
+  "selfhosted": {
+    "connectTitle": "الاتصال بمتجر ذاتي الاستضافة",
+    "connect": "اتصال",
+    "connecting": "جارٍ الاتصال...",
+    "serverUrl": "رابط الخادم",
+    "apiToken": "رمز API (اختياري)",
+    "verifySsl": "التحقق من شهادة SSL",
+    "errorUrlRequired": "أدخل رابط خادم المتجر",
+    "errorInvalidToken": "رمز API غير صالح",
+    "errorConnection": "تعذر الاتصال بخادم المتجر"
   }
 }

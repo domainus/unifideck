@@ -33,9 +33,10 @@ _LOG_PREFIX = "[launcher.proton.jp_compat]"
 
 _JP_ENGINE_SUFFIXES: tuple[str, ...] = (
     ".rgss3a", ".rgss2a", ".rgssad", ".wolf", ".xp3", ".ypf", ".pfs", ".mj",
+    ".ald", ".ain", ".afa",
 )
 _JP_ENGINE_FILES: frozenset[str] = frozenset(
-    {"data.wolf", "bgi.exe", "data01000.arc", "sysprg.arc"},
+    {"data.wolf", "bgi.exe", "data01000.arc", "sysprg.arc", "alicestart.ini"},
 )
 _JP_ENGINE_DLL_PREFIXES: tuple[str, ...] = ("rgss", "krkr")
 _JP_CHAR_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
@@ -60,6 +61,7 @@ _MARKER_SUBDIRS: dict[str, str] = {
     "dlsite": "dlsite_installed",
     "jastusa": "jastusa_installed",
     "dmm": "dmm_installed",
+    "selfhosted": "selfhosted_installed",
 }
 _WINE_FONT_REPLACEMENTS_SECTION = r"Software\\Wine\\Fonts\\Replacements"
 _JP_FONT_FAMILIES: tuple[str, ...] = (
@@ -119,6 +121,14 @@ def needs_japanese_locale(exe_path: Path, store: str) -> bool:
     return False
 
 
+def _marker_wants_jp_compat(store: str, game_id: str) -> bool:
+    subdir = _MARKER_SUBDIRS.get(store)
+    if not subdir or not game_id:
+        return False
+    marker = InstallMarkerStore(subdir, log_tag="jp_compat").load(game_id)
+    return bool(isinstance(marker, dict) and marker.get("jp_compat"))
+
+
 def apply_jp_locale_env(env: dict[str, str], plan: ProtonLaunchPlan) -> None:
     """Set ``LANG``/``LC_ALL`` to ``ja_JP.UTF-8`` when a Japanese engine needs it.
 
@@ -136,7 +146,9 @@ def apply_jp_locale_env(env: dict[str, str], plan: ProtonLaunchPlan) -> None:
         return
     if "LANG" in overrides or "LC_ALL" in overrides:
         return
-    forced = raw_flag in _TRUTHY
+    forced = raw_flag in _TRUTHY or _marker_wants_jp_compat(
+        plan.context.store, plan.context.game_id,
+    )
     if not forced and not needs_japanese_locale(
         plan.context.exe_path, plan.context.store,
     ):
@@ -187,8 +199,10 @@ def ensure_jp_font_links(plan: ProtonLaunchPlan) -> bool:
     raw_flag = (overrides.get("UNIFIDECK_JA_LOCALE") or "").strip().lower()
     if raw_flag in _FALSY:
         return False
-    if raw_flag not in _TRUTHY and not needs_japanese_locale(
-        plan.context.exe_path, plan.context.store,
+    if (
+        raw_flag not in _TRUTHY
+        and not _marker_wants_jp_compat(plan.context.store, plan.context.game_id)
+        and not needs_japanese_locale(plan.context.exe_path, plan.context.store)
     ):
         return False
     found = find_host_jp_font()

@@ -53,7 +53,8 @@ export type StoreSlug =
   | "ea"
   | "dlsite"
   | "jastusa"
-  | "dmm";
+  | "dmm"
+  | "selfhosted";
 
 export type FilterType =
   | "installed"
@@ -1026,6 +1027,7 @@ export async function loadUnifideckCache(): Promise<void> {
       dlsite: 0,
       jastusa: 0,
       dmm: 0,
+      selfhosted: 0,
     };
     for (const g of games ?? []) {
       if (g.app_id == null) continue;
