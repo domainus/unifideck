@@ -1,0 +1,20 @@
+services:
+  unifideck-store:
+    build:
+      context: ../..
+      dockerfile: deploy/selfhosted-store/Dockerfile
+    image: unifideck-store:latest
+    container_name: unifideck-store
+    restart: unless-stopped
+    ports:
+      - "9880:9880"
+    environment:
+      STORE_DATA_DIR: /data/games
+      STORE_NAME: "Self-Hosted Store"
+      STORE_PORT: "9880"
+      # Optional: set a Bearer token for API & download authentication
+      # STORE_API_TOKEN: ""
+      # Optional: set when behind a reverse proxy (e.g. https://store.nephis.cloud)
+      # STORE_PUBLIC_URL: "https://store.nephis.cloud"
+    volumes:
+      - /mnt/tank/games:/data/games

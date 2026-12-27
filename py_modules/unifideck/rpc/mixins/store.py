@@ -186,6 +186,33 @@ class StoreRPCMixin:
         )
         return result
 
+    async def connect_selfhosted(
+        self,
+        server_url: str,
+        api_token: str = "",
+        verify_ssl: bool = True,
+    ) -> Any:
+        """Connect to a self-hosted Unifideck store server."""
+        logger.info(
+            "[StoreAuth:selfhosted] connect server=%s verify_ssl=%s token=%s",
+            server_url,
+            verify_ssl,
+            "yes" if api_token else "no",
+        )
+        result = await self.registry.auth_action(
+            "selfhosted",
+            "start",
+            server_url=server_url,
+            api_token=api_token,
+            verify_ssl=verify_ssl,
+        )
+        logger.info(
+            "[StoreAuth:selfhosted] connect success=%s error=%s",
+            getattr(result, "success", None),
+            getattr(result, "error", None),
+        )
+        return result
+
     async def check_store_status(self) -> Any:
         """Probe every registered store for its current login state.
 

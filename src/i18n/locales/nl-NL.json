@@ -831,7 +831,8 @@
     "ea": "EA",
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
-    "dmm": "FANZA / DMM"
+    "dmm": "FANZA / DMM",
+    "selfhosted": "Zelfgehost"
   },
   "gameInfoPanel": {
     "loading": "Game-informatie laden...",
@@ -1615,5 +1616,16 @@
     "languageLabel": "Voorkeurstaal voor artwork",
     "languageDesc": "Geef de voorkeur aan SteamGridDB-artwork in deze taal indien beschikbaar (valt terug op andere talen).",
     "languageAny": "Elke taal"
+  },
+  "selfhosted": {
+    "connectTitle": "Zelfgehoste winkel verbinden",
+    "connect": "Verbinden",
+    "connecting": "Verbinden...",
+    "serverUrl": "Server-URL",
+    "apiToken": "API-token (optioneel)",
+    "verifySsl": "SSL-certificaat verifiëren",
+    "errorUrlRequired": "Voer de URL van je winkelserver in",
+    "errorInvalidToken": "Ongeldig API-token",
+    "errorConnection": "Kan geen verbinding maken met de winkelserver"
   }
 }

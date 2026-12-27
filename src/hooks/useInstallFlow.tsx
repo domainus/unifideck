@@ -183,7 +183,8 @@ export function useInstallFlow(bridge: SteamBridgeShape): UseInstallFlowResult {
         const allowArchive =
           game.store === "dlsite" ||
           game.store === "jastusa" ||
-          game.store === "dmm";
+          game.store === "dmm" ||
+          game.store === "selfhosted";
         let baseBytes = game.size_bytes ?? 0;
         if (baseBytes <= 0 && game.app_id && !allowArchive) {
           baseBytes = await downloadSizeBytes(game.app_id);

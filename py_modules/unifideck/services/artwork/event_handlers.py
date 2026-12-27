@@ -107,6 +107,7 @@ def _on_artwork_batch_done(
     saved = sum(1 for r in results if r == "cover-saved")
     _emit_artwork_phase_done(bus, total, sync_kwargs, saved=saved)
 
+
 # Store id → SteamGridDB title for auth shortcuts (SGDB has art for "Amazon Games", not for
 # "amazon" or "Amazon Games Sign-In"). Data, so the handler stays short and the table greppable.
 _AUTH_TITLE_FOR_LOOKUP: dict[str, str] = {
@@ -122,6 +123,7 @@ _AUTH_TITLE_FOR_LOOKUP: dict[str, str] = {
     "jastusa": "JAST USA",
     "dmm": "FANZA / DMM",
     "gamevault": "GameVault",
+    "selfhosted": "Self-Hosted",
 }
 
 

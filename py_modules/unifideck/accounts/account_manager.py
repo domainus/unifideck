@@ -59,6 +59,7 @@ _AUTH_TOKEN_FRAGMENTS: dict[str, str] = {
     "dlsite": ".local/share/unifideck/dlsite_session.json",
     "jastusa": ".local/share/unifideck/jastusa_config.json",
     "dmm": ".local/share/unifideck/dmm_session.json",
+    "selfhosted": ".local/share/unifideck/selfhosted_config.json",
     # Battle.net keeps no token file of ours — its credential lives inside
     # the auth prefix, which is also where installed games live, so the
     # prefix is deliberately NOT listed here (clearing it would delete the

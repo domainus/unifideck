@@ -314,20 +314,24 @@ async def _fetch_url_bytes(
     timeout: int,  # noqa: ASYNC109 — timeout is API value passed to underlying lib (urllib/aiohttp/subprocess), not an asyncio.timeout() wrapper
     *,
     session: Any = None,
+    headers: dict[str, str] | None = None,
 ) -> bytes | None:
     """Download ``url`` and return its body bytes, or None on failure."""
     try:
         import aiohttp
         client_timeout = aiohttp.ClientTimeout(total=timeout)
+        req_kwargs: dict[str, Any] = {"timeout": client_timeout}
+        if headers:
+            req_kwargs["headers"] = headers
         if session is not None:
-            async with session.get(url, timeout=client_timeout) as resp:
+            async with session.get(url, **req_kwargs) as resp:
                 if resp.status != 200:
                     return None
                 return bytes(await resp.read())
         connector = aiohttp.TCPConnector(ssl=False)
         async with (
             aiohttp.ClientSession(connector=connector, timeout=client_timeout) as own_session,
-            own_session.get(url, timeout=client_timeout) as resp,
+            own_session.get(url, **req_kwargs) as resp,
         ):
             if resp.status != 200:
                 return None
@@ -383,6 +387,7 @@ async def download_and_save(
     timeout: int,  # noqa: ASYNC109 — timeout is API value passed to underlying lib (urllib/aiohttp/subprocess), not an asyncio.timeout() wrapper
     *,
     session: Any = None,
+    headers: dict[str, str] | None = None,
 ) -> bool:
     """Download an artwork URL and save it to Steam's grid directory.
 
@@ -391,7 +396,7 @@ async def download_and_save(
     always renders the icon cleanly.
     """
     unsigned = to_unsigned(app_id)
-    raw = await _fetch_url_bytes(url, timeout, session=session)
+    raw = await _fetch_url_bytes(url, timeout, session=session, headers=headers)
     if raw is None:
         return False
     normalized = _normalize_artwork_payload(kind, url, raw)
@@ -424,6 +429,7 @@ async def download_many_and_save(
     timeout: int,  # noqa: ASYNC109 — timeout is API value passed to underlying lib
     *,
     downloader: Any = None,
+    headers: dict[str, str] | None = None,
 ) -> list[tuple[str, bool]]:
     """Download multiple artwork kinds concurrently over one pooled session."""
     if not items:
@@ -431,7 +437,11 @@ async def download_many_and_save(
     fn = downloader if downloader is not None else download_and_save
     if len(items) == 1:
         kind, url = items[0]
-        ok = await fn(grid_dir, app_id, kind, url, timeout)
+        ok = (
+            await fn(grid_dir, app_id, kind, url, timeout, headers=headers)
+            if fn is download_and_save
+            else await fn(grid_dir, app_id, kind, url, timeout)
+        )
         return [(kind, ok)]
     import asyncio
     if fn is not download_and_save:
@@ -445,7 +455,9 @@ async def download_many_and_save(
     client_timeout = aiohttp.ClientTimeout(total=timeout)
     async with aiohttp.ClientSession(connector=connector, timeout=client_timeout) as session:
         outcomes = await asyncio.gather(*(
-            download_and_save(grid_dir, app_id, kind, url, timeout, session=session)
+            download_and_save(
+                grid_dir, app_id, kind, url, timeout, session=session, headers=headers,
+            )
             for kind, url in items
         ))
     return [(kind, ok) for (kind, _url), ok in zip(items, outcomes, strict=True)]

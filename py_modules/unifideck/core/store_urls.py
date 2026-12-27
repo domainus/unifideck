@@ -203,4 +203,8 @@ def store_game_url(
         url = _dmm_game_url(gid)
         if url:
             return url
+    if store == "selfhosted" and isinstance(metadata, dict):
+        homepage = str(metadata.get("homepage") or metadata.get("store_url") or "").strip()
+        if homepage.startswith(("http://", "https://")):
+            return homepage
     return store_search_url(store, title)

@@ -831,7 +831,8 @@
     "ea": "EA",
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
-    "dmm": "FANZA / DMM"
+    "dmm": "FANZA / DMM",
+    "selfhosted": "セルフホスト"
   },
   "gameInfoPanel": {
     "loading": "ゲーム情報を読み込み中...",
@@ -1615,5 +1616,16 @@
     "languageLabel": "優先するアートワークの言語",
     "languageDesc": "利用可能な場合、この言語のSteamGridDBアートワークを優先します（ない場合は他の言語を使用します）。",
     "languageAny": "すべての言語"
+  },
+  "selfhosted": {
+    "connectTitle": "セルフホストストアに接続",
+    "connect": "接続",
+    "connecting": "接続中...",
+    "serverUrl": "サーバーURL",
+    "apiToken": "APIトークン（任意）",
+    "verifySsl": "SSL証明書を検証",
+    "errorUrlRequired": "ストアサーバーのURLを入力してください",
+    "errorInvalidToken": "APIトークンが無効です",
+    "errorConnection": "ストアサーバーに接続できませんでした"
   }
 }

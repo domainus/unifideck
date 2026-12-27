@@ -831,7 +831,8 @@
     "ea": "EA",
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
-    "dmm": "FANZA / DMM"
+    "dmm": "FANZA / DMM",
+    "selfhosted": "自託管商店"
   },
   "gameInfoPanel": {
     "loading": "載入遊戲資訊中…",
@@ -1615,5 +1616,16 @@
     "languageLabel": "偏好封面語言",
     "languageDesc": "優先取得此語言的 SteamGridDB 封面與圖示（若無則改用其他語言）。",
     "languageAny": "任何語言"
+  },
+  "selfhosted": {
+    "connectTitle": "連線自託管商店",
+    "connect": "連線",
+    "connecting": "正在連線...",
+    "serverUrl": "伺服器網址",
+    "apiToken": "API 權杖（選填）",
+    "verifySsl": "驗證 SSL 憑證",
+    "errorUrlRequired": "請輸入商店伺服器網址",
+    "errorInvalidToken": "API 權杖無效",
+    "errorConnection": "無法連線到商店伺服器"
   }
 }

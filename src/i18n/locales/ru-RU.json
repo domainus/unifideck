@@ -831,7 +831,8 @@
     "ea": "EA",
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
-    "dmm": "FANZA / DMM"
+    "dmm": "FANZA / DMM",
+    "selfhosted": "Свой магазин"
   },
   "gameInfoPanel": {
     "loading": "Загрузка информации об игре...",
@@ -1615,5 +1616,16 @@
     "languageLabel": "Предпочитаемый язык обложек",
     "languageDesc": "Предпочитать обложки SteamGridDB на этом языке при наличии (иначе используются другие языки).",
     "languageAny": "Любой язык"
+  },
+  "selfhosted": {
+    "connectTitle": "Подключить свой магазин",
+    "connect": "Подключить",
+    "connecting": "Подключение...",
+    "serverUrl": "URL сервера",
+    "apiToken": "API-токен (необязательно)",
+    "verifySsl": "Проверять SSL-сертификат",
+    "errorUrlRequired": "Введите URL сервера магазина",
+    "errorInvalidToken": "Неверный API-токен",
+    "errorConnection": "Не удалось подключиться к серверу магазина"
   }
 }

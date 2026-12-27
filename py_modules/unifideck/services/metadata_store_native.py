@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-EXTRA_METADATA_STORES = frozenset({"dlsite", "jastusa", "dmm", "itch"})
+EXTRA_METADATA_STORES = frozenset({"dlsite", "jastusa", "dmm", "itch", "selfhosted"})
 STORE_NATIVE_SCHEMA_KEY = "_store_native_v"
 STORE_NATIVE_SCHEMA = 2
 
@@ -343,18 +343,23 @@ def _extract_native_fields(game: Game) -> tuple[dict[str, Any], str]:
     return {k: v for k, v in candidates.items() if v}, work_type
 
 
+def _append_unique_strings(dst: list[str], values: Any) -> None:
+    if isinstance(values, str):
+        values = [values]
+    if not isinstance(values, list):
+        return
+    for item in values:
+        if isinstance(item, str) and item.strip() and item.strip() not in dst:
+            dst.append(item.strip())
+
+
 def _collect_native_genres(meta: dict[str, Any], work_type: str) -> list[str]:
     genres: list[str] = []
     if work_type and work_type in _DLSITE_WORK_TYPE_LABELS:
         genres.append(_DLSITE_WORK_TYPE_LABELS[work_type])
-    raw_genre = meta.get("genre")
-    if isinstance(raw_genre, str) and raw_genre.strip() and raw_genre.strip() not in genres:
-        genres.append(raw_genre.strip())
-    raw_tags = meta.get("tags")
-    if isinstance(raw_tags, list):
-        for tag in raw_tags:
-            if isinstance(tag, str) and tag.strip() and tag.strip() not in genres:
-                genres.append(tag.strip())
+    _append_unique_strings(genres, meta.get("genre"))
+    _append_unique_strings(genres, meta.get("genres"))
+    _append_unique_strings(genres, meta.get("tags"))
     return genres[:8]
 
 
@@ -426,7 +431,7 @@ async def fetch_store_native(
         api_meta = await _fetch_store_product_api(game, session)
         native = merge_metadata_layers(native, api_meta)
     needs_vndb = (
-        game.store != "itch"
+        game.store not in ("itch", "selfhosted")
         and (not native.get("description") or not native.get("release_date") or not native.get("developer"))
     )
     if needs_vndb:

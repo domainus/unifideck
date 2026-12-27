@@ -831,7 +831,8 @@
     "ea": "EA",
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
-    "dmm": "FANZA / DMM"
+    "dmm": "FANZA / DMM",
+    "selfhosted": "Self-Hosted"
   },
   "gameInfoPanel": {
     "loading": "Loading game information...",
@@ -1615,5 +1616,16 @@
     "fetching": "Fetching Artwork…",
     "backgroundNote": "Runs in the background — safe to close this menu.",
     "cancelFetch": "Cancel Artwork Fetch"
+  },
+  "selfhosted": {
+    "connectTitle": "Connect Self-Hosted Store",
+    "connect": "Connect",
+    "connecting": "Connecting...",
+    "serverUrl": "Server URL",
+    "apiToken": "API Token (optional)",
+    "verifySsl": "Verify SSL certificate",
+    "errorUrlRequired": "Enter your store server URL",
+    "errorInvalidToken": "Invalid API token",
+    "errorConnection": "Could not connect to store server"
   }
 }
