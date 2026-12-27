@@ -185,6 +185,13 @@ def _jastusa_game_url(meta: dict[str, object]) -> str:
     )
 
 
+def _selfhosted_game_url(meta: dict[str, object] | None) -> str:
+    if not isinstance(meta, dict):
+        return ""
+    homepage = str(meta.get("homepage") or meta.get("store_url") or "").strip()
+    return homepage if homepage.startswith(("http://", "https://")) else ""
+
+
 def store_game_url(
     store: str,
     store_game_id: str,
@@ -203,8 +210,8 @@ def store_game_url(
         url = _dmm_game_url(gid)
         if url:
             return url
-    if store == "selfhosted" and isinstance(metadata, dict):
-        homepage = str(metadata.get("homepage") or metadata.get("store_url") or "").strip()
-        if homepage.startswith(("http://", "https://")):
-            return homepage
+    if store == "selfhosted":
+        url = _selfhosted_game_url(metadata)
+        if url:
+            return url
     return store_search_url(store, title)
