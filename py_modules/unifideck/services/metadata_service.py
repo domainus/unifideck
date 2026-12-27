@@ -145,7 +145,8 @@ class MetadataService(_SteamMetadataMixin):
         # Only the stores this run covers (``core/sync_scope.py``); the
         # payload's ``games`` is always the whole library.
         games = scoped_games(kwargs.get("games", []), kwargs)
-        self.record_sync_recency(games)
+        if hasattr(self, "record_sync_recency"):
+            self.record_sync_recency(games)
         # Cancel any prior enrichment task without awaiting (we're inside
         # ``bus.emit(SYNC_COMPLETE)`` while SyncService holds its lock).
         prior = self._enrichment_task
