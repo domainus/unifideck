@@ -349,10 +349,9 @@ class ArtworkService(_EventHandlersMixin):
             title, "+".join(sorted(target)),
         )
         sources: dict[str, str] = {}
-        store_headers = store_artwork_headers(store, self._config)
         if store == "selfhosted" and not all(result.values()):
             await self._fill_from_store(
-                store, game_id, extras, app_id, result, sources, headers=store_headers,
+                store, game_id, extras, app_id, result, sources,
             )
         sgdb_enabled = self._sgdb_allowed_for(store)
         if sgdb_enabled and not all(result.values()):
@@ -362,7 +361,7 @@ class ArtworkService(_EventHandlersMixin):
             )
         if store != "selfhosted" and not all(result.values()):
             await self._fill_from_store(
-                store, game_id, extras, app_id, result, sources, headers=store_headers,
+                store, game_id, extras, app_id, result, sources,
             )
         if not all(result.values()):
             await self._fill_from_steam_cdn(title, app_id, result, sources)
@@ -370,7 +369,8 @@ class ArtworkService(_EventHandlersMixin):
         if fallback and not all(result.values()):
             await self._download_kinds(
                 fallback, app_id, result, sources,
-                label=f"{store.upper()} fallback", headers=store_headers,
+                label=f"{store.upper()} fallback",
+                headers=store_artwork_headers(store, self._config),
             )
         if not result.get("icon") and await save_derived_cover_icon(self._grid_dir, app_id):
             result["icon"] = True
@@ -393,8 +393,6 @@ class ArtworkService(_EventHandlersMixin):
         app_id: int,
         result: dict[str, bool],
         sources: dict[str, str],
-        *,
-        headers: dict[str, str] | None = None,
     ) -> None:
         """Pull authoritative URLs from the per-store API."""
         try:
@@ -405,7 +403,9 @@ class ArtworkService(_EventHandlersMixin):
         if store in ("gog", "amazon"):
             urls.pop("logo", None)
         await self._download_kinds(
-            urls, app_id, result, sources, label=store.upper(), headers=headers,
+            urls, app_id, result, sources,
+            label=store.upper(),
+            headers=store_artwork_headers(store, self._config),
         )
 
     def _effective_sgdb_api_key(self) -> str:
