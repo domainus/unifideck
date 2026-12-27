@@ -97,6 +97,7 @@ class MetadataService(_SteamMetadataMixin):
         self._bus = bus
         self._cache = cache
         self._config = config
+        self._ensure_recency_schema()
         # Background enrichment task. Held so that a new
         # SYNC_COMPLETE can cancel the prior run before
         # starting its own — otherwise overlapping tasks both
@@ -144,6 +145,7 @@ class MetadataService(_SteamMetadataMixin):
         # Only the stores this run covers (``core/sync_scope.py``); the
         # payload's ``games`` is always the whole library.
         games = scoped_games(kwargs.get("games", []), kwargs)
+        self.record_sync_recency(games)
         # Cancel any prior enrichment task without awaiting (we're inside
         # ``bus.emit(SYNC_COMPLETE)`` while SyncService holds its lock).
         prior = self._enrichment_task
@@ -516,4 +518,3 @@ class MetadataService(_SteamMetadataMixin):
             logger.warning("[MetadataService] Failed to cache metadata for %s: %s", cache_key, e)
 
         return merged
-

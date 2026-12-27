@@ -35,6 +35,7 @@ import { call } from "@decky/api";
 import { resolveAppIdFromStoreGame, unifideckGameCache } from "../library-filters";
 import { loadFacets, __resetFacetsForTest } from "../library-facets";
 import { enrichAllShortcuts, enrichPlaytime, startOverviewEnrichment } from "./overview-enrichment";
+import { setNewInLibraryEnabled } from "../new-in-library-setting";
 
 const mockCall = call as unknown as ReturnType<typeof vi.fn>;
 
@@ -110,12 +111,36 @@ describe("overview enrichment — rt_purchased_time", () => {
   beforeEach(() => {
     mockCall.mockReset();
     __resetFacetsForTest();
+    setNewInLibraryEnabled(true);
     mockCall.mockResolvedValue({ success: true, data: { [APPID]: RECORD } });
   });
 
-  it("never leaves a recency stamp on a synced shortcut", async () => {
-    // A stamp left behind by an earlier build, still on the live
-    // overview because the plugin reloaded without a Steam restart.
+  it("projects incremental date_added_unix onto rt_purchased_time when enabled", async () => {
+    const ov = makeOverview(APPID, 0);
+    installAppStore([ov]);
+
+    await loadFacets(true);
+    enrichAllShortcuts();
+
+    expect(ov.rt_purchased_time).toBe(RECORD.date_added_unix);
+  });
+
+  it("keeps baseline games (date_added_unix=0) at 0 so backlogs do not flood Recent Games", async () => {
+    mockCall.mockResolvedValue({
+      success: true,
+      data: { [APPID]: { ...RECORD, date_added_unix: 0 } },
+    });
+    const ov = makeOverview(APPID, 1784412946);
+    installAppStore([ov]);
+
+    await loadFacets(true);
+    enrichAllShortcuts();
+
+    expect(ov.rt_purchased_time).toBe(0);
+  });
+
+  it("scrubs rt_purchased_time back to 0 when New-to-Library toggle is disabled", async () => {
+    setNewInLibraryEnabled(false);
     const ov = makeOverview(APPID, RECORD.date_added_unix);
     installAppStore([ov]);
 

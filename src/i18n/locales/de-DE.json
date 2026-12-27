@@ -250,7 +250,9 @@
     "titleLanguage": "Sprache der Spieltitel",
     "titleLanguageEnglish": "Englisch (Fremdsprachige Titel übersetzen)",
     "titleLanguageOriginal": "Original (Store-Titel beibehalten)",
-    "titleLanguageUpdated": "{{count}} Verknüpfungen aktualisiert — Steam neu starten"
+    "titleLanguageUpdated": "{{count}} Verknüpfungen aktualisiert — Steam neu starten",
+    "showNewInLibrary": "Neue Spiele als Neu in der Bibliothek anzeigen",
+    "showNewInLibraryDesc": "Neu synchronisierte Spiele bis zum ersten Start oben bei Kürzlich gespielt hervorheben."
   },
   "cleanup": {
     "title": "Bereinigung",

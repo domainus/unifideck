@@ -250,7 +250,9 @@
     "titleLanguage": "لغة عناوين الألعاب",
     "titleLanguageEnglish": "الإنجليزية (ترجمة العناوين الأجنبية)",
     "titleLanguageOriginal": "الأصلية (إبقاء عناوين المتجر)",
-    "titleLanguageUpdated": "تم تحديث {{count}} اختصارًا — أعد تشغيل Steam للتطبيق"
+    "titleLanguageUpdated": "تم تحديث {{count}} اختصارًا — أعد تشغيل Steam للتطبيق",
+    "showNewInLibrary": "إظهار الألعاب الجديدة كجديدة في المكتبة",
+    "showNewInLibraryDesc": "إبراز الألعاب المتزامنة حديثًا أعلى الألعاب الأخيرة حتى يتم لعبها."
   },
   "cleanup": {
     "title": "تنظيف البيانات",

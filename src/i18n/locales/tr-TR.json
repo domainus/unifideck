@@ -250,7 +250,9 @@
     "titleLanguage": "Oyun Başlığı Dili",
     "titleLanguageEnglish": "İngilizce (Yabancı başlıkları çevir)",
     "titleLanguageOriginal": "Orijinal (Mağaza başlıklarını koru)",
-    "titleLanguageUpdated": "{{count}} kısayol güncellendi — uygulamak için Steam'i yeniden başlatın"
+    "titleLanguageUpdated": "{{count}} kısayol güncellendi — uygulamak için Steam'i yeniden başlatın",
+    "showNewInLibrary": "Yeni oyunları Kütüphanede Yeni olarak göster",
+    "showNewInLibraryDesc": "Yeni eşitlenen oyunları oynanana kadar Son Oyunlar listesinin üstünde öne çıkarır."
   },
   "cleanup": {
     "title": "Temizlik",

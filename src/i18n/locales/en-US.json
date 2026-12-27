@@ -250,7 +250,9 @@
     "titleLanguage": "Game Title Language",
     "titleLanguageEnglish": "English (Translate foreign titles)",
     "titleLanguageOriginal": "Original (Keep store titles)",
-    "titleLanguageUpdated": "Updated {{count}} shortcuts — restart Steam to apply"
+    "titleLanguageUpdated": "Updated {{count}} shortcuts — restart Steam to apply",
+    "showNewInLibrary": "Show new games as New to Library",
+    "showNewInLibraryDesc": "Highlight newly synced games at the top of Recent Games until played."
   },
   "cleanup": {
     "title": "Cleanup",

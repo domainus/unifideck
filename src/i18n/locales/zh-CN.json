@@ -250,7 +250,9 @@
     "titleLanguage": "游戏标题语言",
     "titleLanguageEnglish": "英语（翻译外语标题）",
     "titleLanguageOriginal": "原始语言（保留商店标题）",
-    "titleLanguageUpdated": "已更新 {{count}} 个快捷方式 — 请重启 Steam 生效"
+    "titleLanguageUpdated": "已更新 {{count}} 个快捷方式 — 请重启 Steam 生效",
+    "showNewInLibrary": "将新游戏显示为库中新增",
+    "showNewInLibraryDesc": "在游玩前将新同步的游戏置顶高亮显示在最近游戏中。"
   },
   "cleanup": {
     "title": "清理",

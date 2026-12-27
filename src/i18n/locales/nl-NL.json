@@ -250,7 +250,9 @@
     "titleLanguage": "Taal van gametitels",
     "titleLanguageEnglish": "Engels (Vreemde titels vertalen)",
     "titleLanguageOriginal": "Origineel (Winkeltitels behouden)",
-    "titleLanguageUpdated": "{{count}} snelkoppelingen bijgewerkt — herstart Steam"
+    "titleLanguageUpdated": "{{count}} snelkoppelingen bijgewerkt — herstart Steam",
+    "showNewInLibrary": "Nieuwe games tonen als Nieuw in bibliotheek",
+    "showNewInLibraryDesc": "Zet nieuw gesynchroniseerde games bovenaan Recente games totdat ze gespeeld zijn."
   },
   "cleanup": {
     "title": "Opruimen",

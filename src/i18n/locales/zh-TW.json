@@ -250,7 +250,9 @@
     "titleLanguage": "遊戲標題語言",
     "titleLanguageEnglish": "英語（翻譯外語標題）",
     "titleLanguageOriginal": "原始語言（保留商店標題）",
-    "titleLanguageUpdated": "已更新 {{count}} 個捷徑 — 請重新啟動 Steam 套用"
+    "titleLanguageUpdated": "已更新 {{count}} 個捷徑 — 請重新啟動 Steam 套用",
+    "showNewInLibrary": "將新遊戲顯示為收藏庫新增",
+    "showNewInLibraryDesc": "在遊玩前將新同步的遊戲置頂顯示於最近遊戲中。"
   },
   "cleanup": {
     "title": "清理",

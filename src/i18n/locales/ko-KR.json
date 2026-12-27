@@ -250,7 +250,9 @@
     "titleLanguage": "게임 제목 언어",
     "titleLanguageEnglish": "영어 (외국어 제목 번역)",
     "titleLanguageOriginal": "원본 (스토어 제목 유지)",
-    "titleLanguageUpdated": "바로가기 {{count}}개 업데이트됨 — Steam을 재시작하세요"
+    "titleLanguageUpdated": "바로가기 {{count}}개 업데이트됨 — Steam을 재시작하세요",
+    "showNewInLibrary": "새 게임을 라이브러리에 신규로 표시",
+    "showNewInLibraryDesc": "새로 동기화된 게임을 플레이하기 전까지 최근 게임 상단에 강조 표시합니다."
   },
   "cleanup": {
     "title": "정리 작업",

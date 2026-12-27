@@ -11,8 +11,8 @@
  * Progress is read from `SyncContext` reactively — the 500ms polling
  * loop inside the provider feeds ``sync.progress``.
  */
-import { FC } from "react";
-import { ButtonItem, showModal } from "@decky/ui";
+import { FC, useEffect, useState } from "react";
+import { ButtonItem, ToggleField, showModal } from "@decky/ui";
 import { PanelSection, PanelSectionRow } from "../shared/QamSection";
 import { useTranslation } from "react-i18next";
 import { FaSync } from "react-icons/fa";
@@ -20,6 +20,11 @@ import { useSync } from "../../contexts/SyncContext";
 import { useSyncCooldown } from "../../hooks/useSyncCooldown";
 import { ForceSyncModal } from "../modals/ForceSyncModal";
 import { TitleLanguageRow } from "./TitleLanguageRow";
+import {
+  isNewInLibraryEnabled,
+  NEW_IN_LIBRARY_ENABLED_EVENT,
+  setNewInLibraryEnabled,
+} from "../../lib/new-in-library-setting";
 import { STORE_VISUALS } from "../../types/store";
 import type { StoreId } from "../../types/api";
 import { UI, TEXT_MIN } from "../../lib/ui-colors";
@@ -54,6 +59,21 @@ export const LibrarySync: FC = () => {
   const isSyncing = sync.isSyncing;
   const isCancelling = sync.isCancelling;
   const progress = sync.progress;
+  const [newInLibrary, setNewInLibrary] = useState<boolean>(
+    isNewInLibraryEnabled,
+  );
+
+  useEffect(() => {
+    const onChange = (ev: Event) => {
+      const detail = (ev as CustomEvent<boolean>).detail;
+      setNewInLibrary(
+        typeof detail === "boolean" ? detail : isNewInLibraryEnabled(),
+      );
+    };
+    window.addEventListener(NEW_IN_LIBRARY_ENABLED_EVENT, onChange);
+    return () =>
+      window.removeEventListener(NEW_IN_LIBRARY_ENABLED_EVENT, onChange);
+  }, []);
 
   const onForceSync = (): void => {
     showModal(
@@ -223,6 +243,17 @@ export const LibrarySync: FC = () => {
         </div>
       )}
       <TitleLanguageRow />
+      <PanelSectionRow>
+        <ToggleField
+          label={t("librarySync.showNewInLibrary")}
+          description={t("librarySync.showNewInLibraryDesc")}
+          checked={newInLibrary}
+          onChange={(on) => {
+            setNewInLibrary(on);
+            setNewInLibraryEnabled(on);
+          }}
+        />
+      </PanelSectionRow>
       {/* Kept after the run ends: a store that failed to sync must not look
           like one that synced. The backend error text stays in the log. */}
       {failedNames.length > 0 && (

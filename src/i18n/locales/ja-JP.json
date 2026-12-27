@@ -250,7 +250,9 @@
     "titleLanguage": "ゲームタイトルの言語",
     "titleLanguageEnglish": "英語（外国語タイトルを翻訳）",
     "titleLanguageOriginal": "オリジナル（ストア表記を維持）",
-    "titleLanguageUpdated": "{{count}}件のショートカットを更新しました — Steamを再起動してください"
+    "titleLanguageUpdated": "{{count}}件のショートカットを更新しました — Steamを再起動してください",
+    "showNewInLibrary": "新しいゲームをライブラリに新着表示",
+    "showNewInLibraryDesc": "新しく同期されたゲームをプレイするまで最近のゲームの上部に表示します。"
   },
   "cleanup": {
     "title": "クリーンアップ",
