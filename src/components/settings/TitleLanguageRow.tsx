@@ -1,11 +1,14 @@
 import { FC, useEffect, useMemo, useRef, useState } from "react";
-import { Dropdown } from "@decky/ui";
+import { Dropdown, showModal } from "@decky/ui";
 import { call } from "@decky/api";
 import { useTranslation } from "react-i18next";
 import { PanelSectionRow } from "../shared/QamSection";
 import { rpcRoutes } from "../../api/rpc-routes";
 import { unwrapRpcEnvelope } from "../../api/useRPC";
+import { loadUnifideckCache } from "../../lib/library-filters";
+import { syncShortcutDisplayNames } from "../../lib/steam-bridge/overview-enrichment";
 import { markShortcutsPendingRestart } from "../../lib/steam-bridge/shortcut-icon-sync";
+import { SteamRestartModal } from "../modals/SteamRestartModal";
 import { TEXT_MIN, UI } from "../../lib/ui-colors";
 
 interface TitleLangResp {
@@ -66,9 +69,14 @@ export const TitleLanguageRow: FC = () => {
         throwing: false,
       });
       const renamed = Number(res?.renamed_count ?? 0);
-      setRenamedCount(renamed);
-      if (renamed > 0) {
+      await loadUnifideckCache();
+      const liveRenamed = syncShortcutDisplayNames(true);
+      if (renamed > 0 && liveRenamed < renamed) {
+        setRenamedCount(renamed);
         markShortcutsPendingRestart();
+        showModal(<SteamRestartModal reason="sync" />);
+      } else {
+        setRenamedCount(0);
       }
     } finally {
       setBusy(false);

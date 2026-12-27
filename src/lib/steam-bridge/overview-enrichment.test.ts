@@ -28,13 +28,25 @@ vi.mock("../../api/event-bus-client", () => ({
 }));
 vi.mock("../library-filters", () => ({
   unifideckGameCache: new Map(),
+  loadUnifideckCache: vi.fn(() => Promise.resolve()),
   resolveAppIdFromStoreGame: vi.fn(() => null),
+  UNIFIDECK_CACHE_UPDATED_EVENT: "unifideck-cache-updated",
+}));
+let mockPendingRestart = false;
+vi.mock("./shortcut-icon-sync", () => ({
+  isShortcutsPendingRestart: () => mockPendingRestart,
+  syncShortcutIcons: vi.fn(() => Promise.resolve({ applied: 0, attempted: 0, supported: true })),
 }));
 
 import { call } from "@decky/api";
 import { resolveAppIdFromStoreGame, unifideckGameCache } from "../library-filters";
 import { loadFacets, __resetFacetsForTest } from "../library-facets";
-import { enrichAllShortcuts, enrichPlaytime, startOverviewEnrichment } from "./overview-enrichment";
+import {
+  enrichAllShortcuts,
+  enrichPlaytime,
+  startOverviewEnrichment,
+  syncShortcutDisplayNames,
+} from "./overview-enrichment";
 import { setNewInLibraryEnabled } from "../new-in-library-setting";
 
 const mockCall = call as unknown as ReturnType<typeof vi.fn>;
@@ -76,6 +88,7 @@ interface TestPerClientEntry {
 interface TestOverview {
   appid: number;
   app_type: number;
+  display_name?: string;
   rt_purchased_time?: number;
   rt_recent_activity_time?: number;
   rt_last_time_played?: number;
@@ -478,6 +491,77 @@ describe("overview enrichment — playtime from Unifideck playtime.db", () => {
     expect(ov.minutes_playtime_forever).toBe(60);
     expect(ov.rt_last_time_played).toBe(1798279200);
     expect(ov.TriggerChange).toHaveBeenCalledTimes(1);
+    delete (window as unknown as { SteamClient?: unknown }).SteamClient;
+  });
+});
+
+describe("overview enrichment — live shortcut title sync via SetShortcutName", () => {
+  beforeEach(() => {
+    unifideckGameCache.clear();
+    mockPendingRestart = false;
+  });
+
+  it("calls SteamClient.Apps.SetShortcutName bound to SteamClient.Apps when live display_name matches originalTitle, preserving manual renames", () => {
+    const calls: [number, string][] = [];
+    const appsApi = {
+      SetShortcutName(this: unknown, appId: number, name: string) {
+        if (this !== appsApi) throw new TypeError("Illegal invocation");
+        calls.push([appId, name]);
+      },
+    };
+    (window as unknown as { SteamClient?: unknown }).SteamClient = {
+      Apps: appsApi,
+    };
+    const translated = { ...makeOverview(APPID, 0), display_name: "天下乱RPG" };
+    const promoStripped = {
+      ...makeOverview(APPID + 2, 0),
+      display_name: "いもおか 〜母性ロリハーレムADV〜",
+    };
+    const manual = { ...makeOverview(APPID + 1, 0), display_name: "My Custom Title" };
+    installAppStore([translated, promoStripped, manual]);
+    unifideckGameCache.set(APPID, {
+      store: "selfhosted",
+      isInstalled: true,
+      title: "Tenka Ran RPG",
+      originalTitle: "天下乱RPG",
+    });
+    unifideckGameCache.set(APPID + 2, {
+      store: "dlsite",
+      isInstalled: false,
+      title: "Imooka",
+      originalTitle: "【DLsiteアワード2022受賞作】 いもおか 〜母性ロリハーレムADV〜",
+    });
+    unifideckGameCache.set(APPID + 1, {
+      store: "selfhosted",
+      isInstalled: false,
+      title: "Demon King Rance",
+      originalTitle: "鬼畜王ランス",
+    });
+
+    expect(syncShortcutDisplayNames()).toBe(2);
+    expect(calls).toEqual([
+      [APPID, "Tenka Ran RPG"],
+      [APPID + 2, "Imooka"],
+    ]);
+    delete (window as unknown as { SteamClient?: unknown }).SteamClient;
+  });
+
+  it("skips SetShortcutName when shortcutsPendingRestart is latched (prevents VDF clobber)", () => {
+    const setShortcutName = vi.fn();
+    (window as unknown as { SteamClient?: unknown }).SteamClient = {
+      Apps: { SetShortcutName: setShortcutName },
+    };
+    mockPendingRestart = true;
+    installAppStore([{ ...makeOverview(APPID, 0), display_name: "天下乱RPG" }]);
+    unifideckGameCache.set(APPID, {
+      store: "selfhosted",
+      isInstalled: true,
+      title: "Tenka Ran RPG",
+      originalTitle: "天下乱RPG",
+    });
+
+    expect(syncShortcutDisplayNames(true)).toBe(0);
+    expect(setShortcutName).not.toHaveBeenCalled();
     delete (window as unknown as { SteamClient?: unknown }).SteamClient;
   });
 });

@@ -436,7 +436,10 @@ class _ReconcilePhasesMixin:
 
         exe_quoted = f'"{launcher}"' if launcher else '""'
         entry["AppName"] = resolve_app_name(
-            entry.get("AppName"), last_written_title, game.title,
+            entry.get("AppName"),
+            last_written_title,
+            game.title,
+            original_title=getattr(game, "original_title", None),
         )
         entry["Exe"] = exe_quoted
         entry["LaunchOptions"] = rewrite_for_sync(
@@ -474,7 +477,10 @@ class _ReconcilePhasesMixin:
         preserved = rewrite_for_sync(entry.get("LaunchOptions", ""), target)
         entry["appid"] = app_id
         entry["AppName"] = resolve_app_name(
-            entry.get("AppName"), last_written_title, game.title,
+            entry.get("AppName"),
+            last_written_title,
+            game.title,
+            original_title=getattr(game, "original_title", None),
         )
         if launcher:
             entry["Exe"] = f'"{launcher}"'

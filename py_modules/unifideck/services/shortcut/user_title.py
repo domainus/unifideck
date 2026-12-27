@@ -27,19 +27,33 @@ from __future__ import annotations
 
 from typing import Any
 
+from unifideck.core.title_translator import strip_promo_tags
+
 
 def resolve_app_name(
-    current: Any, last_written: str | None, store_title: str,
+    current: Any,
+    last_written: str | None,
+    store_title: str,
+    *,
+    original_title: str | None = None,
 ) -> str:
     """The ``AppName`` reconcile should leave on a shortcut.
 
     *current* is the entry's ``AppName`` as Steam left it, *last_written*
     the title the registry recorded on the previous pass, *store_title*
-    what the store reports now.
+    what the store reports now. If Steam flushed its in-memory copy of
+    ``shortcuts.vdf`` back over disk, ``current`` may revert to
+    ``original_title`` even though ``last_written`` already holds the
+    translated title — treat that as untranslated store text rather than
+    a manual user rename.
     """
     if not isinstance(current, str) or not current.strip():
         return store_title
     if last_written is None or current == last_written:
+        return store_title
+    if original_title and (
+        current == original_title or current == strip_promo_tags(original_title)
+    ):
         return store_title
     return current
 
@@ -61,6 +75,8 @@ def sync_shortcut_title(
     key: str,
     app_id: int,
     store_title: str,
+    *,
+    original_title: str | None = None,
 ) -> bool:
     """Update ``entry['AppName']`` when the store/translated title changed.
 
@@ -69,7 +85,12 @@ def sync_shortcut_title(
     from .registry import register
 
     current = entry.get("AppName")
-    resolved = resolve_app_name(current, get_registered_title(registry, key), store_title)
+    resolved = resolve_app_name(
+        current,
+        get_registered_title(registry, key),
+        store_title,
+        original_title=original_title,
+    )
     if resolved == current:
         return False
     entry["AppName"] = resolved
@@ -147,4 +168,11 @@ def sync_existing_shortcut_entry(
     if record_existing:
         register(registry, key, app_id, entry.get("AppName") or game.title)
         return
-    sync_shortcut_title(entry, registry, key, app_id, game.title)
+    sync_shortcut_title(
+        entry,
+        registry,
+        key,
+        app_id,
+        game.title,
+        original_title=getattr(game, "original_title", None),
+    )

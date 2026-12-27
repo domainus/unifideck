@@ -86,6 +86,7 @@ interface UnifideckCacheEntry {
   steamAppId?: number;
   storeGameId?: string;
   title?: string;
+  originalTitle?: string;
   dedupeGroupId?: string;
   editionLabel?: string;
   /** Strings that tell this copy apart from same-store siblings
@@ -429,6 +430,7 @@ export interface UnifideckGameInput {
   steamAppId?: number;
   storeGameId?: string;
   title?: string;
+  originalTitle?: string;
   dedupeGroupId?: string;
   editionLabel?: string;
   disambiguators?: string[];
@@ -532,6 +534,7 @@ export function updateUnifideckCache(games: UnifideckGameInput[]): void {
       steamAppId: g.steamAppId,
       storeGameId: g.storeGameId,
       title: g.title,
+      originalTitle: g.originalTitle,
       dedupeGroupId: g.dedupeGroupId,
       editionLabel: g.editionLabel,
       disambiguators: g.disambiguators,
@@ -862,6 +865,7 @@ interface RpcGameRow {
   store?: StoreSlug;
   store_game_id?: string;
   title?: string;
+  original_title?: string | null;
   installed?: boolean;
   metadata?: Record<string, unknown>;
   dedupe_group_id?: string | null;
@@ -1043,6 +1047,7 @@ export async function loadUnifideckCache(): Promise<void> {
         steamAppId,
         storeGameId: g.store_game_id,
         title: g.title,
+        originalTitle: g.original_title ?? undefined,
         dedupeGroupId: g.dedupe_group_id ?? undefined,
         editionLabel: g.edition_label ?? undefined,
         disambiguators: readDisambiguators(g.metadata),
