@@ -67,6 +67,7 @@ interface EnrichableOverview {
   rt_original_release_date?: number;
   rt_steam_release_date?: number;
   rt_purchased_time?: number;
+  rt_recent_activity_time?: number;
   review_score_with_bombs?: number;
   review_percentage_with_bombs?: number;
   review_score_without_bombs?: number;
@@ -74,6 +75,7 @@ interface EnrichableOverview {
   steam_hw_compat_category_packed?: number;
   minutes_playtime_forever?: number;
   rt_last_time_played?: number;
+  rt_last_time_played_or_installed?: number;
   size_on_disk?: number;
   m_setStoreCategories?: Set<number>;
   m_setStoreTags?: Set<number>;
@@ -102,6 +104,7 @@ const NON_STEAM_APP_TYPE = 1073741824;
 // Async-sourced values cached so the m_mapApps.set patch can re-apply
 // them synchronously when Steam re-sets an overview.
 const playtimeByAppId = new Map<number, { mins: number; last: number }>();
+const recentActivityStampedByAppId = new Map<number, number>();
 const sizeByAppId = new Map<number, number>();
 const sizeFetched = new Set<number>();
 
@@ -165,20 +168,55 @@ function applyFacet(ov: EnrichableOverview, facet: FacetRecord): void {
   // Steam's Home "Recent Games" shelf ranks candidates by
   //   max(rt_last_time_locally_played, rt_purchased_time,
   //       installed ? rt_last_time_played_or_installed : 0)
-  // and displays the "NEW TO LIBRARY" badge when `rt_purchased_time` is
-  // recent with zero playtime. The backend records `date_added_unix > 0`
-  // ONLY for genuinely newly synced games (leaving migrated / large initial
-  // backlogs at 0), so projecting it here floats new additions to the top
-  // without flooding the shelf. Disabling the setting immediately scrubs
-  // `rt_purchased_time` back to 0.
+  // while Steam's blue "NEW TO LIBRARY" banner (`AppOverview.BIsNewToLibrary()`)
+  // checks `!rt_last_time_played_or_installed && rt_recent_activity_time > now - 30d`.
+  // The backend records `date_added_unix > 0` ONLY for genuinely newly synced
+  // games (leaving migrated / large initial backlogs at 0), so projecting it
+  // onto both fields floats new additions to the top with the native blue
+  // ribbon until played. Disabling the setting immediately scrubs both back.
   const targetPurchased =
     isNewInLibraryEnabled() &&
     typeof facet.date_added_unix === "number" &&
     facet.date_added_unix > 0
       ? facet.date_added_unix
       : 0;
+  let recencyChanged = false;
   if ((ov.rt_purchased_time ?? 0) !== targetPurchased) {
     ov.rt_purchased_time = targetPurchased;
+    recencyChanged = true;
+  }
+  const cachedPt = playtimeByAppId.get(ov.appid);
+  const hasPlayed =
+    (ov.rt_last_time_played_or_installed ?? 0) > 0 ||
+    (ov.rt_last_time_played ?? 0) > 0 ||
+    (ov.minutes_playtime_forever ?? 0) > 0 ||
+    (cachedPt?.last ?? 0) > 0 ||
+    (cachedPt?.mins ?? 0) > 0;
+  if (targetPurchased > 0 && !hasPlayed) {
+    const nextActivity = Math.max(
+      ov.rt_recent_activity_time ?? 0,
+      targetPurchased,
+    );
+    if ((ov.rt_recent_activity_time ?? 0) !== nextActivity) {
+      ov.rt_recent_activity_time = nextActivity;
+      recencyChanged = true;
+    }
+    recentActivityStampedByAppId.set(ov.appid, nextActivity);
+  } else {
+    const stamped = recentActivityStampedByAppId.get(ov.appid);
+    if (stamped !== undefined) {
+      if (ov.rt_recent_activity_time === stamped) {
+        ov.rt_recent_activity_time = Math.max(
+          ov.rt_last_time_played_or_installed ?? 0,
+          ov.rt_last_time_played ?? 0,
+          cachedPt?.last ?? 0,
+        );
+        recencyChanged = true;
+      }
+      recentActivityStampedByAppId.delete(ov.appid);
+    }
+  }
+  if (recencyChanged) {
     try {
       ov.TriggerChange?.();
     } catch {
@@ -292,7 +330,12 @@ function applyEnrichment(ov: EnrichableOverview): void {
   const pt = playtimeByAppId.get(ov.appid);
   if (pt) {
     if (pt.mins > 0) ov.minutes_playtime_forever = pt.mins;
-    if (pt.last > 0) ov.rt_last_time_played = pt.last;
+    if (pt.last > 0) {
+      ov.rt_last_time_played = pt.last;
+      if ((ov.rt_last_time_played_or_installed ?? 0) < pt.last) {
+        ov.rt_last_time_played_or_installed = pt.last;
+      }
+    }
   }
   const sz = sizeByAppId.get(ov.appid);
   if (typeof sz === "number" && sz > 0) ov.size_on_disk = sz;
@@ -426,6 +469,18 @@ export async function enrichPlaytime(): Promise<void> {
             if (last > 0 && ov.rt_last_time_played !== last) {
               ov.rt_last_time_played = last;
               changed = true;
+            }
+            if (last > 0 && (ov.rt_last_time_played_or_installed ?? 0) < last) {
+              ov.rt_last_time_played_or_installed = last;
+              changed = true;
+            }
+            const stamped = recentActivityStampedByAppId.get(ov.appid);
+            if (stamped !== undefined && (mins > 0 || last > 0)) {
+              if (ov.rt_recent_activity_time === stamped) {
+                ov.rt_recent_activity_time = last;
+                changed = true;
+              }
+              recentActivityStampedByAppId.delete(ov.appid);
             }
             if (changed) {
               try {

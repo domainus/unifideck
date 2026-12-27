@@ -14,6 +14,8 @@ from urllib.parse import quote
 
 import aiohttp
 
+from unifideck.core.net.ssl_helpers import ssl_ctx_strict
+
 logger = logging.getLogger(__name__)
 
 _UA = "OpenAI File Downloader, XaiImageApiFetch/1.0"
@@ -38,7 +40,8 @@ async def _get_json(
     if session is not None:
         async with session.get(url, headers=headers, timeout=timeout) as resp:
             return await resp.json(content_type=None) if resp.status == 200 else None
-    async with aiohttp.ClientSession(timeout=timeout) as client:
+    connector = aiohttp.TCPConnector(ssl=ssl_ctx_strict())
+    async with aiohttp.ClientSession(connector=connector, timeout=timeout) as client:
         async with client.get(url, headers=headers) as resp:
             return await resp.json(content_type=None) if resp.status == 200 else None
 

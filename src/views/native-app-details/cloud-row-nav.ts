@@ -128,12 +128,24 @@ function leftmostAppButton(
   appBtns: HTMLElement,
   menuBtnSel: string,
 ): HTMLElement | null {
-  const raw = menuBtnSel
-    ? Array.from(appBtns.querySelectorAll<HTMLElement>(menuBtnSel)).filter(
-        (n) => hasVisibleRect(n) !== null,
-      )
-    : [];
-  const items = raw.length > 0 ? raw : leafFocusables(appBtns);
+  const seen = new Set<HTMLElement>();
+  const items: HTMLElement[] = [];
+  if (menuBtnSel) {
+    for (const n of Array.from(
+      appBtns.querySelectorAll<HTMLElement>(menuBtnSel),
+    )) {
+      if (hasVisibleRect(n) !== null && !seen.has(n)) {
+        seen.add(n);
+        items.push(n);
+      }
+    }
+  }
+  for (const n of leafFocusables(appBtns)) {
+    if (!seen.has(n)) {
+      seen.add(n);
+      items.push(n);
+    }
+  }
   let best: HTMLElement | null = null;
   let bestX = Number.POSITIVE_INFINITY;
   for (const item of items) {

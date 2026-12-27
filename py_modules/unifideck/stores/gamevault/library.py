@@ -145,7 +145,10 @@ class RemoteCatalog:
         total_pages: int | None = None
 
         import aiohttp
-        connector = aiohttp.TCPConnector(ssl=verify_ssl)
+
+        from unifideck.core.net.ssl_helpers import ssl_option
+
+        connector = aiohttp.TCPConnector(ssl=ssl_option(verify_ssl))
         async with aiohttp.ClientSession(connector=connector) as session:
             while True:
                 url = (

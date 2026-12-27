@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 
 from unifideck.config.config_persistence import atomic_write_json, load_json_layer
+from unifideck.core.net.ssl_helpers import ssl_ctx_strict
 from unifideck.utils.paths import get_games_map_path
 
 if TYPE_CHECKING:
@@ -241,7 +242,8 @@ async def _fetch_missing_translations(
     timeout = aiohttp.ClientTimeout(total=_TIMEOUT_SECONDS)
     results: dict[str, str] = {}
 
-    async with aiohttp.ClientSession(timeout=timeout) as session:
+    connector = aiohttp.TCPConnector(ssl=ssl_ctx_strict())
+    async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
         async def _one(src: str) -> None:
             async with sem:
                 try:
@@ -255,7 +257,7 @@ async def _fetch_missing_translations(
                     if out:
                         results[src] = out
                 except Exception as exc:
-                    logger.debug("[TitleTranslator] skipped %r: %s", src, exc)
+                    logger.warning("[TitleTranslator] skipped %r: %s", src, exc)
 
         await asyncio.gather(*(_one(text) for text in missing))
     return results
@@ -388,7 +390,10 @@ async def _fetch_metadata_translations(
     if session is not None:
         await _run_with(session)
         return results
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=_TIMEOUT_SECONDS)) as client:
+    connector = aiohttp.TCPConnector(ssl=ssl_ctx_strict())
+    async with aiohttp.ClientSession(
+        connector=connector, timeout=aiohttp.ClientTimeout(total=_TIMEOUT_SECONDS),
+    ) as client:
         await _run_with(client)
     return results
 
