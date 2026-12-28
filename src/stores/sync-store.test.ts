@@ -18,6 +18,7 @@ vi.mock("../components/modals/SteamRestartModal", () => ({
 vi.mock("../hooks/useSyncCooldown", () => ({ setSyncCooldownMs: vi.fn() }));
 let pendingRestartFlag = false;
 vi.mock("../lib/steam-bridge/shortcut-icon-sync", () => ({
+  SHORTCUTS_PENDING_RESTART_EVENT: "unifideck-shortcuts-pending-restart",
   syncShortcutIcons: vi.fn().mockResolvedValue({
     applied: 0,
     attempted: 0,
@@ -291,6 +292,32 @@ describe("sync-store artwork restart prompt and live icon sync", () => {
     expect(markShortcutsPendingRestart).toHaveBeenCalledTimes(1);
     expect(syncShortcutIcons).not.toHaveBeenCalled();
     expect(showModal).toHaveBeenCalledTimes(1);
+    expect(syncStore.getSnapshot().restartRequired).toBe(true);
+  });
+
+  it("keeps restartRequired latched across a subsequent zero-delta sync", async () => {
+    emit("sync_started", { registered_phases: ["artwork"], run_id: 14 });
+    emit("shortcut_reconcile_complete", { added: 3, removed: 0, run_id: 14 });
+    emit("post_sync_phase_changed", {
+      phase: "artwork",
+      active: false,
+      saved: 0,
+      run_id: 14,
+    });
+    await flush();
+    expect(syncStore.getSnapshot().restartRequired).toBe(true);
+
+    // Subsequent sync finds all games already in shortcuts.vdf (added=0).
+    emit("sync_started", { registered_phases: ["artwork"], run_id: 15 });
+    emit("shortcut_reconcile_complete", { added: 0, removed: 0, run_id: 15 });
+    emit("post_sync_phase_changed", {
+      phase: "artwork",
+      active: false,
+      saved: 0,
+      run_id: 15,
+    });
+    await flush();
+    expect(syncStore.getSnapshot().restartRequired).toBe(true);
   });
 
   it("does not prompt restart when artwork saves zero images and no shortcuts changed", async () => {

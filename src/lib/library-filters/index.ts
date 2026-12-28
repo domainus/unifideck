@@ -906,6 +906,29 @@ export function isUnifideckCacheLoaded(): boolean {
   return cacheLoaded;
 }
 
+/**
+ * Count distinct synced Unifideck shortcuts that exist in ``unifideckGameCache``
+ * (written to ``shortcuts.vdf`` on disk) but are not yet present in Steam's
+ * live in-memory ``appStore.m_mapApps``. Non-zero means Steam has not been
+ * restarted since those games were synced.
+ */
+export function countUnloadedSyncedShortcuts(): number {
+  if (!cacheLoaded || unifideckGameCache.size === 0) return 0;
+  const appMap = (
+    globalThis as { appStore?: { m_mapApps?: Map<number, unknown> } }
+  ).appStore?.m_mapApps;
+  if (!appMap || appMap.size === 0) return 0;
+  const seen = new Set<number>();
+  let missing = 0;
+  for (const id of unifideckGameCache.keys()) {
+    const unsigned = id >>> 0;
+    if (seen.has(unsigned)) continue;
+    seen.add(unsigned);
+    if (!appMap.has(unsigned)) missing += 1;
+  }
+  return missing;
+}
+
 /** Fired on `window` after every SUCCESSFUL ``loadUnifideckCache``. Anything
  *  derived from the cache (the `[Unifideck]` collections) rebuilds on this
  *  rather than on `unifideck-sync-completed`, which fires before the reload

@@ -252,7 +252,11 @@
     "titleLanguageOriginal": "Original (Conserver les titres du magasin)",
     "titleLanguageUpdated": "{{count}} raccourcis mis à jour — redémarrez Steam",
     "showNewInLibrary": "Afficher les nouveaux jeux comme Nouveaux dans la bibliothèque",
-    "showNewInLibraryDesc": "Met en avant les jeux récemment synchronisés en haut des jeux récents jusqu'au lancement."
+    "showNewInLibraryDesc": "Met en avant les jeux récemment synchronisés en haut des jeux récents jusqu'au lancement.",
+    "restartPendingTitle": "Redémarrage de Steam requis",
+    "restartPendingBody": "Les modifications récentes de la bibliothèque ou des jaquettes attendent un redémarrage de Steam.",
+    "restartPendingBodyCount": "{{count}} jeux récemment synchronisés attendent un redémarrage de Steam pour apparaître.",
+    "restartSteamNow": "Redémarrer Steam"
   },
   "cleanup": {
     "title": "Nettoyage",

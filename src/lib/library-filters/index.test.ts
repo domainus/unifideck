@@ -48,6 +48,7 @@ import {
   validThirdPartyCache,
   loadUnifideckCache,
   isUnifideckCacheLoaded,
+  countUnloadedSyncedShortcuts,
   updateUnifideckCache,
   updateSingleGameStatus,
   isHiddenDuplicate,
@@ -1042,5 +1043,45 @@ describe("rank decides among same-store group members", () => {
     ]);
     expect(isHiddenDuplicate(2)).toBe(false);
     expect(isHiddenDuplicate(1)).toBe(true);
+  });
+});
+
+describe("countUnloadedSyncedShortcuts", () => {
+  it("counts distinct unsigned synced shortcuts absent from live Steam appStore", async () => {
+    const signedA = -1257823946; // 3037143350 unsigned
+    const signedB = -1657504575; // 2637462721 unsigned
+    mockCall.mockResolvedValueOnce([
+      {
+        app_id: signedA,
+        store: "selfhosted",
+        store_game_id: "tenka-ran",
+        title: "Tenka Ran RPG",
+        installed: false,
+      },
+      {
+        app_id: signedB,
+        store: "selfhosted",
+        store_game_id: "kichikuou-rance",
+        title: "Kichikuou Rance",
+        installed: false,
+      },
+    ]);
+    await loadUnifideckCache();
+
+    // Only one of the two shortcuts is loaded in Steam's live appStore.
+    (globalThis as unknown as { appStore?: unknown }).appStore = {
+      m_mapApps: new Map<number, unknown>([[signedA >>> 0, {}]]),
+    };
+    expect(countUnloadedSyncedShortcuts()).toBe(1);
+
+    // Once Steam restarts and loads both, missing count drops to 0.
+    (globalThis as unknown as { appStore?: unknown }).appStore = {
+      m_mapApps: new Map<number, unknown>([
+        [signedA >>> 0, {}],
+        [signedB >>> 0, {}],
+      ]),
+    };
+    expect(countUnloadedSyncedShortcuts()).toBe(0);
+    delete (globalThis as unknown as { appStore?: unknown }).appStore;
   });
 });

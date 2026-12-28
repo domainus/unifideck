@@ -252,7 +252,11 @@
     "titleLanguageOriginal": "Origineel (Winkeltitels behouden)",
     "titleLanguageUpdated": "{{count}} snelkoppelingen bijgewerkt — herstart Steam",
     "showNewInLibrary": "Nieuwe games tonen als Nieuw in bibliotheek",
-    "showNewInLibraryDesc": "Zet nieuw gesynchroniseerde games bovenaan Recente games totdat ze gespeeld zijn."
+    "showNewInLibraryDesc": "Zet nieuw gesynchroniseerde games bovenaan Recente games totdat ze gespeeld zijn.",
+    "restartPendingTitle": "Steam opnieuw opstarten vereist",
+    "restartPendingBody": "Recente bibliotheek- of artworkwijzigingen wachten op een herstart van Steam.",
+    "restartPendingBodyCount": "{{count}} nieuw gesynchroniseerde games wachten op een herstart van Steam.",
+    "restartSteamNow": "Steam opnieuw opstarten"
   },
   "cleanup": {
     "title": "Opruimen",

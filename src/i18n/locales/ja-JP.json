@@ -252,7 +252,11 @@
     "titleLanguageOriginal": "オリジナル（ストア表記を維持）",
     "titleLanguageUpdated": "{{count}}件のショートカットを更新しました — Steamを再起動してください",
     "showNewInLibrary": "新しいゲームをライブラリに新着表示",
-    "showNewInLibraryDesc": "新しく同期されたゲームをプレイするまで最近のゲームの上部に表示します。"
+    "showNewInLibraryDesc": "新しく同期されたゲームをプレイするまで最近のゲームの上部に表示します。",
+    "restartPendingTitle": "Steamの再起動が必要です",
+    "restartPendingBody": "最近のライブラリやアートワークの変更を反映するにはSteamの再起動が必要です。",
+    "restartPendingBodyCount": "新しく同期された{{count}}件のゲームを表示するにはSteamの再起動が必要です。",
+    "restartSteamNow": "Steamを再起動"
   },
   "cleanup": {
     "title": "クリーンアップ",

@@ -252,7 +252,11 @@
     "titleLanguageOriginal": "Оригинал (оставить названия магазина)",
     "titleLanguageUpdated": "Обновлено ярлыков: {{count}} — перезапустите Steam",
     "showNewInLibrary": "Отмечать новые игры как Новые в библиотеке",
-    "showNewInLibraryDesc": "Показывать недавно синхронизированные игры вверху Недавних до первого запуска."
+    "showNewInLibraryDesc": "Показывать недавно синхронизированные игры вверху Недавних до первого запуска.",
+    "restartPendingTitle": "Требуется перезапуск Steam",
+    "restartPendingBody": "Недавние изменения библиотеки или обложек появятся после перезапуска Steam.",
+    "restartPendingBodyCount": "{{count}} новых синхронизированных игр появятся после перезапуска Steam.",
+    "restartSteamNow": "Перезапустить Steam"
   },
   "cleanup": {
     "title": "Очистка",

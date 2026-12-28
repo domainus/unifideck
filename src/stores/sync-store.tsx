@@ -28,6 +28,7 @@ import { SteamRestartModal } from "../components/modals/SteamRestartModal";
 import {
   isShortcutsPendingRestart,
   markShortcutsPendingRestart,
+  SHORTCUTS_PENDING_RESTART_EVENT,
   syncShortcutIcons,
 } from "../lib/steam-bridge/shortcut-icon-sync";
 import { showToast } from "../services/show-toast";
@@ -59,6 +60,10 @@ export interface SyncSnapshot {
   progress: SyncProgress | null;
   isSyncing: boolean;
   isCancelling: boolean;
+  /** True once a sync, artwork save, or non-live shortcut rename requires a
+   *  Steam restart to appear in Steam's library. Persists for the rest of the
+   *  Steam session even if the restart modal is missed or dismissed. */
+  restartRequired: boolean;
   /** Stores whose sync failed in the current (or last) run. Kept after the
    *  run ends, so the QAM can say which stores did not sync instead of a
    *  failed run looking like a successful one. Cleared by the next run. */
@@ -74,6 +79,7 @@ class SyncStoreImpl {
     progress: null,
     isSyncing: false,
     isCancelling: false,
+    restartRequired: false,
     failedStores: [],
   };
   private _listeners = new Set<Listener>();
@@ -109,6 +115,27 @@ class SyncStoreImpl {
     // Restore state — a sync may already be in flight from
     // before the frontend loaded.
     void this._pollOnce();
+
+    if (typeof window !== "undefined") {
+      const onPendingRestart = (): void => {
+        if (!this._snapshot.restartRequired) {
+          this._update({ restartRequired: true });
+        }
+      };
+      window.addEventListener(
+        SHORTCUTS_PENDING_RESTART_EVENT,
+        onPendingRestart,
+      );
+      this._unsubs.push(() =>
+        window.removeEventListener(
+          SHORTCUTS_PENDING_RESTART_EVENT,
+          onPendingRestart,
+        ),
+      );
+      if (isShortcutsPendingRestart() && !this._snapshot.restartRequired) {
+        this._update({ restartRequired: true });
+      }
+    }
 
     this._unsubs.push(
       EventBusClient.subscribe("sync_started", (payload) => {
@@ -199,6 +226,9 @@ class SyncStoreImpl {
           );
           if (saved > 0) {
             this._pendingRestart = true;
+            if (!this._snapshot.restartRequired) {
+              this._update({ restartRequired: true });
+            }
             // Only push live SetShortcutIcon updates when shortcuts.vdf has no
             // pending additions/removals — calling SetShortcutIcon while Steam
             // holds a stale shortcut list flushes Steam's old in-memory list
@@ -304,6 +334,9 @@ class SyncStoreImpl {
         if (added > 0 || removed > 0) {
           this._pendingRestart = true;
           markShortcutsPendingRestart();
+          if (!this._snapshot.restartRequired) {
+            this._update({ restartRequired: true });
+          }
         } else if (renamed > 0) {
           const canLiveRename =
             !isShortcutsPendingRestart() &&
@@ -315,6 +348,9 @@ class SyncStoreImpl {
           if (!canLiveRename) {
             this._pendingRestart = true;
             markShortcutsPendingRestart();
+            if (!this._snapshot.restartRequired) {
+              this._update({ restartRequired: true });
+            }
             if (!this._snapshot.isSyncing && this._pendingPhases.size === 0) {
               this._pendingRestart = false;
               this._showRestartModal();

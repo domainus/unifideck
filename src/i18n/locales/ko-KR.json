@@ -252,7 +252,11 @@
     "titleLanguageOriginal": "원본 (스토어 제목 유지)",
     "titleLanguageUpdated": "바로가기 {{count}}개 업데이트됨 — Steam을 재시작하세요",
     "showNewInLibrary": "새 게임을 라이브러리에 신규로 표시",
-    "showNewInLibraryDesc": "새로 동기화된 게임을 플레이하기 전까지 최근 게임 상단에 강조 표시합니다."
+    "showNewInLibraryDesc": "새로 동기화된 게임을 플레이하기 전까지 최근 게임 상단에 강조 표시합니다.",
+    "restartPendingTitle": "Steam 재시작 필요",
+    "restartPendingBody": "최근 라이브러리 또는 아트워크 변경 사항을 적용하려면 Steam을 재시작하세요.",
+    "restartPendingBodyCount": "새로 동기화된 게임 {{count}}개를 표시하려면 Steam을 재시작하세요.",
+    "restartSteamNow": "Steam 재시작"
   },
   "cleanup": {
     "title": "정리 작업",

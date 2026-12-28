@@ -33,6 +33,8 @@ interface SyncContextValue {
   progress: SyncProgress | null;
   isSyncing: boolean;
   isCancelling: boolean;
+  /** True when shortcut or artwork changes are waiting for a Steam restart. */
+  restartRequired: boolean;
   /** Stores that failed in the current or last run (SyncSnapshot). */
   failedStores: string[];
   /** Sync every store, using each store's library cache (Library Sync). */
@@ -60,7 +62,7 @@ const Ctx = createContext<SyncContextValue | null>(null);
  * around RPC mutations that also notify the store.
  */
 export const SyncProvider: FC<{ children: ReactNode }> = ({ children }) => {
-  const { progress, isSyncing, isCancelling, failedStores } =
+  const { progress, isSyncing, isCancelling, restartRequired, failedStores } =
     useSyncExternalStore(syncStore.subscribe, syncStore.getSnapshot);
 
   // Every sync RPC queues its request and returns at once; progress
@@ -154,6 +156,7 @@ export const SyncProvider: FC<{ children: ReactNode }> = ({ children }) => {
     progress,
     isSyncing,
     isCancelling,
+    restartRequired,
     failedStores,
     startSync,
     forceSync,
