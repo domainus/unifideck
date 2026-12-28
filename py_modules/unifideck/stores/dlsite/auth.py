@@ -32,7 +32,10 @@ from unifideck.stores.shared.browser_auth_rebuild import (
     steer_auth_tab,
 )
 
-from .api import DlsiteApiClient, DlsiteSessionStore, filter_cdp_cookies
+from unifideck.stores.shared.ardia import cli_path
+
+from . import ardia
+from .api import DlsiteApiClient, DlsiteSessionStore, filter_cdp_cookies, parse_customer_id
 
 logger = logging.getLogger(__name__)
 
@@ -92,12 +95,13 @@ class DlsiteAuthFlow:
         self._sessions = session_store
         self._api = api
         self._edge = edge
+        self._desktop_task: asyncio.Task[None] | None = None
         self._steer_task: asyncio.Task[None] | None = None
 
     @audit_auth_flow(store=STORE, method="oauth_cli")
     async def start_auth(self) -> AuthResult:
         """Reuse a still-valid saved session, else open the Edge sign-in flow."""
-        if self._sessions.has_session():
+        if self._sessions.cookies:
             cid = await self._api.validate_session()
             if cid:
                 logger.info("[dlsite] saved session still valid; skipping sign-in")
@@ -105,6 +109,61 @@ class DlsiteAuthFlow:
                 return AuthResult(success=True, store=STORE, tokens_cached=True)
             logger.info("[dlsite] saved session expired; starting fresh sign-in")
 
+        await self.cancel_desktop()
+        if not await asyncio.to_thread(cli_path):
+            return await self._start_browser()
+        self._orch.cancel_background()
+        self._stop_steering()
+        await self._bus.emit(Events.STORE_AUTH_STARTED, store=STORE)
+        self._desktop_task = asyncio.create_task(self._desktop_sign_in())
+        return AuthResult(success=True, store=STORE, metadata={"pending": True, "browser_managed": True})
+
+    async def cancel_desktop(self) -> None:
+        task, self._desktop_task = self._desktop_task, None
+        if task and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def _desktop_sign_in(self) -> None:
+        try:
+            reply = await ardia.query("verify")
+            if isinstance(reply, dict) and reply.get("cancelled"):
+                await self._bus.emit(Events.STORE_AUTH_FAILED, store=STORE, error="cancelled")
+                return
+            account = parse_customer_id(reply)
+            if account:
+                self._sessions.use_ardia(account)
+                await self._bus.emit(Events.STORE_AUTH_COMPLETE, store=STORE)
+                return
+            if await self._launch_browser():
+                return
+        except Exception as exc:
+            logger.warning("[dlsite] Browser handoff failed (%s)", type(exc).__name__)
+        await self._bus.emit(Events.STORE_AUTH_FAILED, store=STORE, error="browser_launch_failed")
+
+    async def _launch_browser(self) -> bool:
+        result = await self._start_browser()
+        if not result.success:
+            return False
+        try:
+            if await asyncio.to_thread(self._edge().launch_auth, LOGIN_URL):
+                return True
+        except Exception as exc:
+            logger.warning("[dlsite] Launch failed (%s)", type(exc).__name__)
+        self._orch.cancel_background()
+        self._stop_steering()
+        return False
+
+    async def prepare_download(self) -> bool:
+        """The native downloader needs its own verified session for this account."""
+        if not self._sessions.uses_ardia:
+            return True
+        if not await self._launch_browser():
+            return False
+        await self._orch.wait_for_completion()
+        return bool(self._sessions.cookies)
+
+    async def _start_browser(self) -> AuthResult:
         result = await self._orch.run_flow(
             get_url=self._login_url,
             allowed_uris=[],
@@ -119,6 +178,7 @@ class DlsiteAuthFlow:
 
     async def logout(self) -> Result:
         """Cancel any active sign-in flow and delete saved DLsite cookies."""
+        await self.cancel_desktop()
         return logout_browser_session_auth(
             self._stop_steering, self._orch, self._sessions, STORE,
         )
@@ -152,6 +212,8 @@ class DlsiteAuthFlow:
                 success=False, error="dlsite_session_validation_failed", store=STORE,
             )
 
+        if self._sessions.uses_ardia and customer_id != self._sessions.customer_id:
+            return AuthResult(success=False, store=STORE, error="dlsite_account_mismatch")
         self._sessions.save(filtered, customer_id)
         logger.info("[dlsite] signed in (customer_id=%s)", customer_id)
         return AuthResult(success=True, store=STORE, tokens_cached=True)

@@ -80,6 +80,7 @@ interface AuthEventPayload {
  *  callers ; we call `call()` directly here, so the wrapper
  *  envelope is left intact and unwrapped manually). */
 interface StoreAuthResponse {
+  metadata?: { pending?: boolean; browser_managed?: boolean };
   success?: boolean;
   data?: AuthResult;
   url?: string;
@@ -413,12 +414,10 @@ class AuthDispatcherImpl {
       route: rpcRoutes.storeAuth,
       throwing: false,
     });
-    console.log(`[AuthDispatcher:${store}] store_auth returned:`, startResult);
-    if (
-      startResult?.success === true &&
-      !(startResult as { metadata?: { pending?: boolean } } | null)?.metadata
-        ?.pending
-    ) {
+    if (startResult?.success && startResult.metadata?.pending && startResult.metadata.browser_managed) {
+      return { early: null };
+    }
+    if (startResult?.success === true && !startResult.metadata?.pending) {
       console.log(
         `[AuthDispatcher:${store}] backend reports already-authed, ` +
           `resolving without shortcut launch`,

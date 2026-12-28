@@ -177,6 +177,7 @@ class GOGStore(BrowserAuthRebuildMixin, StoreBase):
         return GOGBrowserAuth(
             bus=self._bus,
             orchestrator=orchestrator,
+            browser=self._edge,
             tokens=self._tokens,
             config=self._gog_config,
         )

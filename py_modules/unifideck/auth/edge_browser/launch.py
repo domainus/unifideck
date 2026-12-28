@@ -101,8 +101,7 @@ def _spawn_edge_process(
     if env is None:
         env = clean_env()
     logger.info(
-        "[Edge] Launching %s browser: %s...",
-        label.lower(), " ".join(args[:7]),
+        "[Edge] Launching %s browser: %s", label.lower(), args[0],
     )
     logger.info(
         "[Edge] %s browser env DISPLAY=%s "

@@ -20,6 +20,25 @@ afterEach(() => {
 });
 
 describe("SteamRestartModal", () => {
+  it.each([true, false])("waits for Mac restart preparation (ready=%s)", async (ready) => {
+    const shutdown = vi.fn();
+    const restart = vi.fn();
+    const prepare = vi.fn().mockResolvedValue(ready);
+    vi.stubGlobal("window", {
+      __UNIFIDECK_PREPARE_STEAM_RESTART__: prepare,
+      SteamClient: { User: { StartRestart: restart, StartShutdown: shutdown } },
+    });
+    const el = SteamRestartModal({ reason: "sync" }) as {
+      props: { onOK: () => Promise<void> };
+    };
+    const done = el.props.onOK();
+    expect(shutdown).not.toHaveBeenCalled();
+    await done;
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(shutdown).toHaveBeenCalledTimes(ready ? 1 : 0);
+    expect(restart).not.toHaveBeenCalled();
+  });
+
   it("calls SteamClient.User.StartRestart(false) when available instead of StartShutdown", () => {
     const startRestart = vi.fn();
     const startShutdown = vi.fn();

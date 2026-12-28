@@ -92,6 +92,11 @@ class DlsiteStore(BrowserSessionStoreMixin, ArchiveStoreMixin, StoreBase):
             edge=lambda: self._edge,
         )
 
+    async def shutdown(self) -> None:
+        if self._auth is not None:
+            await self._auth.cancel_desktop()
+        await super().shutdown()
+
     async def get_library(self, *, force: bool = False) -> list[Game] | None:
         try:
             games = await self._library_reader.get_library(force=force)
@@ -112,6 +117,9 @@ class DlsiteStore(BrowserSessionStoreMixin, ArchiveStoreMixin, StoreBase):
         progress_cb: ProgressCallback | None = None,
         **kwargs: Any,
     ) -> InstallResult:
+        if self._sessions.uses_ardia and not kwargs.get("local_archive"):
+            if not self._auth or not await self._auth.prepare_download():
+                return InstallResult(success=False, store=STORE_NAME, error="DLsite download sign-in required")
         result = await self._installer.install_game(
             game_id,
             install_path=base_path or kwargs.get("install_path"),

@@ -1,12 +1,4 @@
-/**
- * SteamRestartModal — prompts the user to restart Steam.
- *
- * Shown after a flow that writes to shortcuts.vdf : Steam
- * caches the file at startup, so changes only become visible
- * post-restart. The modal explains why and offers a
- * SteamClient.User.StartShutdown call (Steam's own restart
- * path). Restart-on-demand: never restart automatically.
- */
+/** Restart on explicit confirmation after Steam shortcut changes. */
 import { FC } from "react";
 import { ConfirmModal } from "@decky/ui";
 import { useTranslation } from "react-i18next";
@@ -48,11 +40,10 @@ export const SteamRestartModal: FC<Props> = ({ closeModal, store, reason }) => {
       strDescription={description}
       strOKButtonText={t("restart.confirm")}
       strCancelButtonText={t("restart.later")}
-      onOK={() => {
-        // Prefer StartRestart(false) so Desktop Steam (Linux/macOS/Windows)
-        // actually relaunches; StartShutdown(false) only restarts under
-        // SteamOS Gaming Mode's gamescope-session supervisor and otherwise
-        // exits Steam cleanly without restarting.
+      onOK={async () => {
+        const prepareRestart = (window as {
+          __UNIFIDECK_PREPARE_STEAM_RESTART__?: () => Promise<boolean>;
+        }).__UNIFIDECK_PREPARE_STEAM_RESTART__;
         const user = (
           window as {
             SteamClient?: {
@@ -63,7 +54,12 @@ export const SteamRestartModal: FC<Props> = ({ closeModal, store, reason }) => {
             };
           }
         ).SteamClient?.User;
-        if (user?.StartRestart) {
+        if (prepareRestart && (user?.StartShutdown || user?.StartRestart)) {
+          // The Mac daemon survives Steam and reopens it after this PID exits.
+          if (!(await prepareRestart())) return;
+          if (user.StartShutdown) user.StartShutdown(false);
+          else user.StartRestart?.(false);
+        } else if (user?.StartRestart) {
           user.StartRestart(false);
         } else {
           user?.StartShutdown?.(false);

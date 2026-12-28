@@ -21,8 +21,11 @@ import json
 import logging
 import os
 import secrets
+import select
 import signal
+import subprocess
 import sys
+from contextlib import closing
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
@@ -237,21 +240,20 @@ def _read_desktop_launch_url(store: str, action: str) -> str:
 def _launch_desktop_auth_browser(
     plugin: Any, store: str, action: str,
 ) -> dict[str, Any]:
-    """Open the CDP auth/storefront browser directly on Desktop Steam.
-
-    Bypasses the Gaming Mode Steam-shortcut ``RunGame`` detour: Desktop Steam
-    on Linux (Bazzite/KDE/GNOME) and macOS has a normal window manager, so the
-    daemon can spawn the windowed Chromium directly while ``OAuthBrowserMonitor``
-    captures OAuth codes / HttpOnly cookies / API keys over CDP port 9222.
-    """
-    browser = _resolve_desktop_browser(plugin)
-    if not getattr(browser, "is_installed", False):
-        return {"success": False, "error": "edge_not_installed"}
+    """Use the Mac default browser when it supports UniFiDeck's sign-in monitor."""
     try:
         url = _read_desktop_launch_url(store, action)
     except Exception as exc:
         logger.warning("[DesktopAuth:%s] failed to read %s URL: %s", store, action, exc)
         return {"success": False, "error": str(exc), "_status": 400}
+    browser = _resolve_desktop_browser(plugin)
+    if not getattr(browser, "is_installed", False):
+        return {"success": False, "error": "edge_not_installed"}
+    if sys.platform == "darwin" and store in {"dlsite", "itch", "gog", "epic", "amazon", "ea", "dmm"}:
+        from unifideck.auth.edge_browser.mac_store import launch_default
+
+        if launch_default(browser, store, action, url):
+            return {"success": True}
     launcher = (
         browser.launch_storefront if action == "storefront" else browser.launch_auth
     )
@@ -260,6 +262,17 @@ def _launch_desktop_auth_browser(
         return {"success": False, "error": "edge_auth_launch_failed"}
     logger.info("[DesktopAuth:%s] launched %s browser window directly", store, action)
     return {"success": True}
+
+
+def _reopen_steam_after_exit(watcher: select.kqueue) -> None:
+    """Bound the wait so cancelling a restart cannot affect a later normal quit."""
+    with closing(watcher):
+        if not watcher.control(None, 1, 60):
+            logger.info("Steam restart expired without an exit")
+            return
+    # Launch Services reuses an existing instance if Steam already relaunched.
+    result = subprocess.run(["/usr/bin/open", "-a", "Steam"], check=False)
+    logger.info("Steam relaunch requested (status %d)", result.returncode)
 
 
 class UnifideckDaemonServer:
@@ -283,6 +296,9 @@ class UnifideckDaemonServer:
         self.version = version
         os.environ.setdefault("UNIFIDECK_RUNTIME", "millennium")
         self.methods = _discover_rpc_methods(plugin)
+        self._restart_waiter: asyncio.Task[None] | None = None
+        if sys.platform == "darwin":
+            self.methods["prepare_steam_restart"] = self._prepare_steam_restart
         self.info_path = runtime_dir / "daemon.json"
         self.bound_port: int | None = None
         self._runner: web.AppRunner | None = None
@@ -316,6 +332,28 @@ class UnifideckDaemonServer:
         app.router.add_post("/fs/list", self._handle_fs_list)
         app.router.add_post("/auth/launch", self._handle_auth_launch)
         return app
+
+    async def _prepare_steam_restart(self) -> dict[str, bool]:
+        """Register for the running client's exit before the UI requests shutdown."""
+        if self._restart_waiter and not self._restart_waiter.done():
+            return {"success": True}
+        pid = int(subprocess.check_output(
+            ["/usr/bin/pgrep", "-x", "-u", str(os.getuid()), "steam_osx"],
+        ).strip())
+        watcher = select.kqueue()
+        try:
+            event = select.kevent(pid, filter=select.KQ_FILTER_PROC,
+                                  flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                                  fflags=select.KQ_NOTE_EXIT)
+            watcher.control([event], 0, 0)
+        except Exception:
+            watcher.close()
+            raise
+        self._restart_waiter = asyncio.create_task(
+            asyncio.to_thread(_reopen_steam_after_exit, watcher),
+        )
+        logger.info("Watching Steam PID %d for requested restart", pid)
+        return {"success": True}
 
     async def _handle_health(self, _request: web.Request) -> web.Response:
         return web.json_response(

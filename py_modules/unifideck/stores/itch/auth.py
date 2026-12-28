@@ -47,6 +47,9 @@ from unifideck.event_bus.event_bus import EventBus
 from unifideck.security import audit_auth_flow
 from unifideck.stores.shared.browser_auth_rebuild import steer_auth_tab
 
+from unifideck.stores.shared import ardia
+
+from .mac_sign_in import request_key
 from .butlerd import ButlerDaemon, ButlerdError
 
 logger = logging.getLogger(__name__)
@@ -117,6 +120,7 @@ class ItchAuthFlow:
         self._orch = orchestrator
         self._daemon = daemon
         self._edge = edge
+        self._desktop_task: asyncio.Task[None] | None = None
         self._steer_task: asyncio.Task[None] | None = None
 
     @audit_auth_flow(store=STORE, method="oauth_cli")
@@ -128,6 +132,43 @@ class ItchAuthFlow:
             logger.info("[itch] saved login still valid; skipping sign-in")
             await self._bus.emit(Events.STORE_AUTH_COMPLETE, store=STORE)
             return AuthResult(success=True, store=STORE)
+        await self.cancel_desktop()
+        cli = await asyncio.to_thread(ardia.cli_path)
+        if cli:
+            self._orch.cancel_background()
+            self._stop_steering()
+            await self._bus.emit(Events.STORE_AUTH_STARTED, store=STORE)
+            self._desktop_task = asyncio.create_task(self._desktop_sign_in(cli))
+            return AuthResult(success=True, store=STORE, metadata={"pending": True, "browser_managed": True})
+        return await self._browser_sign_in()
+
+    async def cancel_desktop(self) -> None:
+        task, self._desktop_task = self._desktop_task, None
+        if task and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def _desktop_sign_in(self, cli: str) -> None:
+        try:
+            key = await request_key(cli)
+            if key is None:
+                await self._bus.emit(Events.STORE_AUTH_FAILED, store=STORE, error="cancelled")
+                return
+            if key and (await self._login_with_key(key)).success:
+                await self._bus.emit(Events.STORE_AUTH_COMPLETE, store=STORE)
+                return
+            result = await self._browser_sign_in()
+            if not result.success:
+                return
+            if await asyncio.to_thread(self._edge().launch_auth, LOGIN_URL):
+                return
+        except Exception as exc:
+            logger.warning("[itch] Browser handoff failed (%s)", type(exc).__name__)
+        self._orch.cancel_background()
+        self._stop_steering()
+        await self._bus.emit(Events.STORE_AUTH_FAILED, store=STORE, error="browser_launch_failed")
+
+    async def _browser_sign_in(self) -> AuthResult:
         result = await self._orch.run_flow(
             get_url=self._login_url,
             allowed_uris=[],
@@ -142,6 +183,8 @@ class ItchAuthFlow:
 
     async def logout(self) -> Result:
         """Forget every butler profile; the key stays valid on itch.io."""
+        await self.cancel_desktop()
+        self._orch.cancel_background()
         self._stop_steering()
         try:
             listed = await self._daemon.call("Profile.List")
@@ -180,8 +223,8 @@ class ItchAuthFlow:
                 await self._daemon.call("Profile.Forget", {"profileId": profile["id"]})
                 limited = True
             except ButlerdError as e:
-                logger.warning("[itch] key %d of %d rejected: %s", index, len(keys), e)
-                error = f"itch_login_failed: {e}"
+                logger.warning("[itch] key %d of %d rejected (HTTP %s)", index, len(keys), e.api_status)
+                error = "itch_login_failed"
         return AuthResult(success=False, store=STORE, error=KEY_LIMITED if limited else error)
 
     async def _saved_login_valid(self) -> bool:
