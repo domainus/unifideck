@@ -1169,6 +1169,17 @@ export function startUnifideckCacheAutoload(): () => void {
       if (typeof store !== "string") return;
       if (typeof installed !== "boolean") return;
       if (!isNonSteamStore(store as StoreSlug)) return;
+      const plan = kw.notproton as
+        | { exe: string; directory: string; tool: string; options?: string }
+        | undefined;
+      const apps = window.SteamClient?.Apps;
+      if (plan && apps?.SetShortcutExe && apps.SetShortcutStartDir) {
+        const id = appId >>> 0;
+        apps.SetShortcutExe(id, `"${plan.exe}"`);
+        apps.SetShortcutStartDir(id, `"${plan.directory}"`);
+        apps.SetShortcutLaunchOptions(id, plan.options ?? "");
+        apps.SpecifyCompatTool(id, plan.tool);
+      }
       updateSingleGameStatus({
         appId,
         store: store as Exclude<StoreSlug, "steam">,

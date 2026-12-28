@@ -276,6 +276,14 @@ def _classify(full: str, fname: str) -> str | None:
     lowered = fname.lower()
     if lowered.endswith(".exe"):
         return _KIND_WINDOWS
+    if sys.platform == "darwin" and os.getenv("UNIFIDECK_RUNTIME") == "millennium":
+        if "." in lowered or not os.access(full, os.X_OK):
+            return None
+        try:
+            with open(full, "rb") as stream:
+                return _KIND_NATIVE if is_macho_header(stream.read(4)) else None
+        except OSError:
+            return None
     if lowered.endswith((".sh", ".appimage", ".x86_64", ".x86")):
         return _KIND_NATIVE
     if "." in lowered:

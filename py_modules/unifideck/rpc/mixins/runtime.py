@@ -26,7 +26,11 @@ class RuntimeRPCMixin:
         if not row or not row.get("installed") or not row.get("install_path"):
             return {"status": "missing"}
         store, game_id = DownloadRPCMixin._validate_pair(row["store"], row["store_game_id"])
-        if platform.system() != "Linux" or is_wrapper_store(store):
+        from unifideck.services.shortcut import notproton
+        mac = notproton.mac_millennium()
+        if mac and not await asyncio.to_thread(notproton.repair_tool, app_id):
+            return {"status": "unsupported"}
+        if (not mac and platform.system() != "Linux") or is_wrapper_store(store):
             return {"status": "unsupported"}
         root = Path(row["install_path"])
         if not await asyncio.to_thread(root.is_dir):
@@ -41,7 +45,9 @@ class RuntimeRPCMixin:
             if edition and packages:
                 result["packages"] = packages
             return result
-        if await asyncio.to_thread(prefix_wine_pids, game_prefix_root(game_id)):
+        busy = (await asyncio.to_thread(notproton.prefix_busy, app_id) if mac
+                else await asyncio.to_thread(prefix_wine_pids, game_prefix_root(game_id)))
+        if busy:
             return {"status": "busy"}
         await protect_saves(store, game_id, title=row.get("title", ""), config=getattr(self, "config", None),
                             cache=getattr(self, "cache", None), install_path=str(root))

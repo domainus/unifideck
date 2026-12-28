@@ -33,6 +33,7 @@ from unifideck.core.types import InstallResult, Result
 from unifideck.stores.shared.install_target import install_target
 
 from .butlerd import ButlerDaemon, ButlerdConnection, ButlerdError
+from .uploads import native_platform
 from .exe import resolve_launch_target, upload_platform
 from .library import STORE, ItchLibraryReader
 from .progress import ProgressCallback, ProgressTracker
@@ -311,7 +312,7 @@ class ItchInstaller:
             )
         rel = _relative_launch_path(exe, folder)
         await write_manifest(folder, STORE, game_id, title, rel,
-                             platform="linux" if exe and not exe.endswith(".exe") else "windows")
+                             platform=native_platform() if exe and not exe.lower().endswith(".exe") else "windows")
         logger.info("[itch] installed %s (%s upload) → %s, launch %s",
                     title, platform, folder, rel or "<none>")
         return InstallResult(

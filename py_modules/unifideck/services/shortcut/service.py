@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -153,6 +154,10 @@ class ShortcutService(
             self._shortcuts_loaded = False
             return
 
+        if sys.platform == "darwin":
+            from .notproton import restore
+            await self._load_games_map()
+            restore(result.data, self._games_map, self._launcher_path)
         self._shortcuts = result.data
         self._shortcuts_unreadable = False
         self._shortcuts_loaded = True
@@ -263,6 +268,9 @@ class ShortcutService(
     ) -> None:
         """Merge, check, then write shortcuts.vdf — see :meth:`_save_all`."""
         disk = await read_vdf_checked(self._shortcuts_path)
+        if sys.platform == "darwin":
+            from .notproton import restore
+            restore(disk.data, await read_games_map(self._games_map_path), self._launcher_path)
         merge_foreign_shortcuts(
             self._shortcuts, disk.data, self._launcher_path,
             allow_foreign_drops,
@@ -282,8 +290,12 @@ class ShortcutService(
             await self._emit_write_refused(verdict.reason)
             return
 
+        output = self._shortcuts
+        if sys.platform == "darwin":
+            from .notproton import render
+            output = await asyncio.to_thread(render, output, self._games_map, self._launcher_path)
         await write_vdf(
-            self._shortcuts_path, self._shortcuts, self._data_dir,
+            self._shortcuts_path, output, self._data_dir,
         )
         # The path is logged, not just the census, because the failure it
         # exposes is invisible otherwise: the backend resolves the Steam user

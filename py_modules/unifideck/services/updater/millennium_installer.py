@@ -181,7 +181,12 @@ async def _update_darwin_iroh_binary(
 
 def _should_copy_binary(src: Path, dst: Path) -> bool:
     """Avoid overwriting a native macOS Mach-O binary with a Linux ELF binary."""
-    return not (platform.system() == "Darwin" and _is_elf_binary(src) and dst.is_file())
+    if platform.system() == "Darwin":
+        from unifideck.core.binaries.mac_tools import TOOLS
+        # Linux zipapps also carry architecture-specific shared libraries.
+        if src.name in TOOLS or (_is_elf_binary(src) and dst.is_file()):
+            return False
+    return True
 
 
 def _replace_tree(src: Path, dst: Path) -> None:

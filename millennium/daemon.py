@@ -510,6 +510,7 @@ async def run_daemon(
     verbose: bool = False,
 ) -> None:
     """Boot ``main.Plugin``, serve loopback RPCs, and shut down cleanly on signal."""
+    os.environ["UNIFIDECK_RUNTIME"] = "millennium"
     os.environ["DECKY_PLUGIN_DIR"] = str(plugin_dir)
     os.environ["DECKY_PLUGIN_RUNTIME_DIR"] = str(runtime_dir)
 

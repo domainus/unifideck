@@ -208,6 +208,9 @@ if [ "${OS}" = "Darwin" ] && [ -x "${REPO_ROOT}/tools/unifideck-iroh/target/rele
 fi
 [ -f "${APP_DIR}/bin/unifideck-iroh" ] && chmod +x "${APP_DIR}/bin/unifideck-iroh"
 
+if [ "${OS}" = "Darwin" ]; then
+    python3 "${APP_DIR}/py_modules/unifideck/core/binaries/mac_tools.py" "${APP_DIR}/bin"
+fi
 if [ "${OS}" = "Linux" ] && [ "${ARCH}" = "x86_64" ]; then
     python3 - "${APP_DIR}/package.json" "${APP_DIR}/bin" <<'PY'
 import hashlib, json, pathlib, stat, sys, urllib.request

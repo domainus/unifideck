@@ -226,6 +226,8 @@ declare global {
         ): Promise<number>;
         RemoveShortcut(appId: number): void;
         SpecifyCompatTool(appId: number, tool: string): void;
+        SetShortcutExe(appId: number, exe: string): void;
+        SetShortcutStartDir(appId: number, directory: string): void;
         SetShortcutLaunchOptions(appId: number, opts: string): void;
         GetPlaytime(appId: number): Promise<{
           nPlaytimeForever: number;

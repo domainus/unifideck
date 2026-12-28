@@ -319,8 +319,12 @@ class _GamesMapMixin(_ReconcilePhasesMixin):
         if not self._bus:
             return
         from unifideck.core.types.events import Events
+        from .notproton import target
+        key = f"{store}:{store_game_id}"
+        plan = target(key, self._games_map[key], self._launcher_path)
         await self._bus.emit(
             Events.SHORTCUT_INSTALL_STATE_CHANGED,
+            **({"notproton": plan} if plan else {}),
             store=store,
             store_game_id=store_game_id,
             app_id=app_id,
@@ -411,8 +415,9 @@ class _GamesMapMixin(_ReconcilePhasesMixin):
             )
             return None
 
-        self._games_map.pop(target_launch, None)
-
+        from .notproton import managed_game
+        row = self._games_map.pop(target_launch, None)
+        reset = row and managed_game(target_launch, row, self._launcher_path)
         await self._save_all()
 
         if self._bus:
@@ -423,6 +428,8 @@ class _GamesMapMixin(_ReconcilePhasesMixin):
                 store_game_id=store_game_id,
                 app_id=existing_app_id,
                 installed=False,
+                **({"notproton": {"exe": self._launcher_path, "directory": "", "tool": "",
+                                   "options": target_launch}} if reset else {}),
                 exe_path="",
                 install_path="",
             )

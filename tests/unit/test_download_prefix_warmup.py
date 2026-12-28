@@ -38,7 +38,8 @@ def _item(store):
 
 @pytest.mark.parametrize("store", ["gog", "epic", "amazon"])
 @pytest.mark.asyncio
-async def test_warmup_runs_for_prefix_stores(tmp_path, store):
+async def test_warmup_runs_for_prefix_stores(tmp_path, store, monkeypatch):
+    monkeypatch.setattr("sys.platform", "linux")
     svc, bus = _service(tmp_path)
     hook = AsyncMock()
     svc.set_prefix_warmup(hook)
@@ -194,3 +195,12 @@ async def test_warmup_reaches_prefix_setup_with_the_install_proton(tmp_path, mon
     await warmup_mod.warmup_install_prefix("gog", "g1", str(tmp_path), proton_tool="GE-Proton11-12")
 
     assert seen == {"proton_tool": "GE-Proton11-12"}
+
+
+@pytest.mark.parametrize("store", ["dlsite", "itch", "gog"])
+def test_macos_notproton_skips_linux_warmup(monkeypatch, store):
+    from unifideck.services.download.worker_helpers import prefix_warmup_supported
+
+    monkeypatch.setattr("sys.platform", "darwin")
+    monkeypatch.setenv("UNIFIDECK_RUNTIME", "millennium")
+    assert not prefix_warmup_supported(_item(store))

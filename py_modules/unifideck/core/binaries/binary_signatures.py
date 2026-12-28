@@ -132,6 +132,10 @@ def verify_bundled_binary(
 
     """
     expected = _KNOWN_HASHES.get(tool_name, "")
+    if sys.platform == "darwin":
+        from .mac_tools import TOOLS, asset
+        if tool_name in TOOLS:
+            expected = asset(tool_name)[1]
     if tool_name == "butler" and sys.platform == "darwin":
         expected = _MAC_BUTLER_HASHES.get(platform.machine(), "")
     if not expected:

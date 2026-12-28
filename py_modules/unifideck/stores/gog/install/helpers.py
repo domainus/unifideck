@@ -50,11 +50,13 @@ class _InstallHelpers:
         self, game_id: str,
     ) -> tuple[str, str | None, list[str], dict[str, Any]]:
         """Probe the platform, folder name, languages and per-language sizes."""
-        platform = "linux"
+        from unifideck.services.shortcut.notproton import mac_millennium
+        platforms = ("windows",) if mac_millennium() else ("linux", "windows")
+        platform = platforms[0]
         folder_name: str | None = None
         languages: list[str] = []
         size_info: dict[str, Any] = {}
-        for trial_platform in ("linux", "windows"):
+        for trial_platform in platforms:
             env, creds_path, _gogdl_cleanup = await self._parent._tokens.acquire_gogdl_creds()
             cmd = [
                 self._parent._gogdl_bin,
