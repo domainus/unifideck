@@ -164,3 +164,92 @@ def test_checkpoint_writes_progress_without_finalizing() -> None:
     assert 118 <= row["duration_secs"] <= 122      # ~120s elapsed
     # Open row must NOT be sync-eligible.
     assert svc._db.get_unreported_sessions(("gog", "epic")) == []
+
+
+def test_game_stopped_recovers_orphaned_session_after_plugin_restart() -> None:
+    """GAME_STOPPED recovers full duration when plugin_loader restarted mid-game."""
+    import asyncio
+
+    svc = _new_service()
+    start = datetime.now(UTC) - timedelta(minutes=50)
+    game_id, sess_id = _open_session(
+        svc._db, "selfhosted", "tenka-ran", "Tenka Ran RPG",
+        started=start, duration_secs=None, updated=None,
+    )
+    # Simulate plugin_loader restarting 15s after launch before the first heartbeat.
+    svc._reconcile_orphans()
+    orphan = svc._db.query_one(
+        "SELECT duration_secs, end_reason FROM play_sessions WHERE id = ?",
+        (sess_id,),
+    )
+    assert orphan["duration_secs"] == 0
+    assert orphan["end_reason"] == "orphaned"
+
+    # 50 minutes later the game exits cleanly and GAME_STOPPED fires.
+    asyncio.run(svc._on_game_stopped(store="selfhosted", game_id="tenka-ran"))
+
+    row = svc._db.query_one(
+        "SELECT duration_secs, end_reason FROM play_sessions WHERE id = ?",
+        (sess_id,),
+    )
+    assert row["end_reason"] == "normal"
+    assert 2990 <= row["duration_secs"] <= 3010
+
+    stats = svc._db.query_one(
+        "SELECT total_secs, total_sessions FROM game_stats WHERE game_id = ?",
+        (game_id,),
+    )
+    assert stats["total_sessions"] == 1
+    assert 2990 <= stats["total_secs"] <= 3010
+
+    # A duplicate GAME_STOPPED must be a no-op (row is already 'normal').
+    asyncio.run(svc._on_game_stopped(store="selfhosted", game_id="tenka-ran"))
+    stats2 = svc._db.query_one(
+        "SELECT total_secs, total_sessions FROM game_stats WHERE game_id = ?",
+        (game_id,),
+    )
+    assert stats2["total_sessions"] == 1
+    assert stats2["total_secs"] == stats["total_secs"]
+
+
+def test_game_stopped_recovers_plugin_unload_without_double_counting() -> None:
+    """Recovery upgrades partial plugin_unload credit cleanly in game_stats & daily_stats."""
+    import asyncio
+
+    svc = _new_service()
+    start = datetime.now(UTC) - timedelta(minutes=30)
+    game_id, sess_id = _open_session(
+        svc._db, "selfhosted", "tenka-ran", "Tenka Ran RPG",
+        started=start, duration_secs=None, updated=None,
+    )
+    svc._active["selfhosted:tenka-ran"] = {
+        "game_db_id": game_id,
+        "title": "Tenka Ran RPG",
+        "started_at": start,
+        "db_row_id": sess_id,
+        "started_monotonic": time.monotonic() - 600,
+    }
+    # Clean plugin_loader unload after 10 minutes while game keeps running.
+    asyncio.run(svc._end_session("selfhosted", "tenka-ran", end_reason="plugin_unload"))
+    partial = svc._db.query_one(
+        "SELECT duration_secs, end_reason FROM play_sessions WHERE id = ?",
+        (sess_id,),
+    )
+    assert partial["end_reason"] == "plugin_unload"
+    assert 595 <= partial["duration_secs"] <= 605
+
+    # Game exits 20 minutes later (30 minutes total since launch).
+    asyncio.run(svc._on_game_stopped(store="selfhosted", game_id="tenka-ran"))
+    final = svc._db.query_one(
+        "SELECT duration_secs, end_reason FROM play_sessions WHERE id = ?",
+        (sess_id,),
+    )
+    assert final["end_reason"] == "normal"
+    assert 1790 <= final["duration_secs"] <= 1810
+
+    daily = svc._db.query_one(
+        "SELECT SUM(total_secs) AS secs, SUM(session_count) AS cnt FROM daily_stats WHERE game_id = ?",
+        (game_id,),
+    )
+    assert daily["cnt"] == 1
+    assert daily["secs"] == final["duration_secs"]

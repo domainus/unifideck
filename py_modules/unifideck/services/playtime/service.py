@@ -34,6 +34,10 @@ _MIN_SESSION_SECONDS = 5
 # game per tick.
 _HEARTBEAT_SECONDS = 60
 
+# Maximum elapsed wall-clock window for recovering an interrupted session when
+# ``GAME_STOPPED`` arrives after one or more ``plugin_loader`` restarts.
+_MAX_RECOVERY_WINDOW_SECONDS = 24 * 3600
+
 
 class PlaytimeService(PlaytimeStatsMixin):
     """SQLite-backed playtime tracker wired to the EventBus.
@@ -437,6 +441,8 @@ class PlaytimeService(PlaytimeStatsMixin):
         key = f"{store}:{game_id}"
         session = self._active.pop(key, None)
         if not session:
+            if end_reason == "normal":
+                await self._recover_restarted_session(store, game_id)
             return
 
         now = datetime.now(UTC)
@@ -445,6 +451,18 @@ class PlaytimeService(PlaytimeStatsMixin):
         duration_secs = self._provisional_duration(session)
 
         if duration_secs < _MIN_SESSION_SECONDS:
+            if end_reason == "plugin_unload" and session["db_row_id"]:
+                # Keep the row (0s, not counted) so a later GAME_STOPPED after
+                # plugin reload can still recover the full running session.
+                self._db.execute(
+                    """UPDATE play_sessions
+                       SET ended_at = ?, duration_secs = 0, end_reason = 'plugin_unload',
+                           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                       WHERE id = ?""",
+                    (now_iso, session["db_row_id"]),
+                )
+                self._db._require_conn().commit()
+                return
             logger.debug("[PlaytimeService] Discarding short session (%ds) for %s", duration_secs, session["title"])
             if session["db_row_id"]:
                 self._db.execute("DELETE FROM play_sessions WHERE id = ?", (session["db_row_id"],))
@@ -471,6 +489,23 @@ class PlaytimeService(PlaytimeStatsMixin):
 
         logger.info("[PlaytimeService] Session ended: %s (%ds)", session["title"], duration_secs)
         await self._after_session_ended(store, game_id, duration_secs)
+
+    async def _recover_restarted_session(self, store: str, game_id: str) -> None:
+        """Recover a session closed as ``orphaned``/``plugin_unload`` mid-game."""
+        recovered = self._upgrade_interrupted_session(
+            store,
+            game_id,
+            min_secs=_MIN_SESSION_SECONDS,
+            max_window_secs=_MAX_RECOVERY_WINDOW_SECONDS,
+        )
+        if recovered is None:
+            return
+        title, recovered_secs, prev_secs = recovered
+        logger.info(
+            "[PlaytimeService] Recovered session across plugin restart: %s (%ds, was %ds)",
+            title, recovered_secs, prev_secs,
+        )
+        await self._after_session_ended(store, game_id, recovered_secs)
 
     async def _after_session_ended(
         self, store: str, game_id: str, duration_secs: int,
