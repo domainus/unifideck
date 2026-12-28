@@ -252,7 +252,11 @@
     "titleLanguageOriginal": "Oryginalny (Zachowaj tytuły ze sklepu)",
     "titleLanguageUpdated": "Zaktualizowano {{count}} skrótów — uruchom ponownie Steam",
     "showNewInLibrary": "Pokaż nowe gry jako Nowe w bibliotece",
-    "showNewInLibraryDesc": "Wyróżniaj nowo zsynchronizowane gry na górze Ostatnich gier do pierwszego uruchomienia."
+    "showNewInLibraryDesc": "Wyróżniaj nowo zsynchronizowane gry na górze Ostatnich gier do pierwszego uruchomienia.",
+    "restartPendingTitle": "Wymagane ponowne uruchomienie Steam",
+    "restartPendingBody": "Ostatnie zmiany w bibliotece lub okładkach wymagają ponownego uruchomienia Steam.",
+    "restartPendingBodyCount": "{{count}} nowo zsynchronizowanych gier czeka na ponowne uruchomienie Steam.",
+    "restartSteamNow": "Uruchom ponownie Steam"
   },
   "cleanup": {
     "title": "Czyszczenie",

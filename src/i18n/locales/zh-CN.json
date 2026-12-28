@@ -252,7 +252,11 @@
     "titleLanguageOriginal": "原始语言（保留商店标题）",
     "titleLanguageUpdated": "已更新 {{count}} 个快捷方式 — 请重启 Steam 生效",
     "showNewInLibrary": "将新游戏显示为库中新增",
-    "showNewInLibraryDesc": "在游玩前将新同步的游戏置顶高亮显示在最近游戏中。"
+    "showNewInLibraryDesc": "在游玩前将新同步的游戏置顶高亮显示在最近游戏中。",
+    "restartPendingTitle": "需要重启 Steam",
+    "restartPendingBody": "最近的库或封面更改需要重启 Steam 才能显示。",
+    "restartPendingBodyCount": "{{count}} 款新同步的游戏需要重启 Steam 才能显示。",
+    "restartSteamNow": "重启 Steam"
   },
   "cleanup": {
     "title": "清理",

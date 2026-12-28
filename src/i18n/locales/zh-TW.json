@@ -252,7 +252,11 @@
     "titleLanguageOriginal": "原始語言（保留商店標題）",
     "titleLanguageUpdated": "已更新 {{count}} 個捷徑 — 請重新啟動 Steam 套用",
     "showNewInLibrary": "將新遊戲顯示為收藏庫新增",
-    "showNewInLibraryDesc": "在遊玩前將新同步的遊戲置頂顯示於最近遊戲中。"
+    "showNewInLibraryDesc": "在遊玩前將新同步的遊戲置頂顯示於最近遊戲中。",
+    "restartPendingTitle": "需要重啟 Steam",
+    "restartPendingBody": "最近的遊戲庫或封面變更需要重啟 Steam 才能顯示。",
+    "restartPendingBodyCount": "{{count}} 款新同步的遊戲需要重啟 Steam 才能顯示。",
+    "restartSteamNow": "重啟 Steam"
   },
   "cleanup": {
     "title": "清理",

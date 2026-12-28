@@ -15,11 +15,16 @@ import { FC, useEffect, useState } from "react";
 import { ButtonItem, ToggleField, showModal } from "@decky/ui";
 import { PanelSection, PanelSectionRow } from "../shared/QamSection";
 import { useTranslation } from "react-i18next";
-import { FaSync } from "react-icons/fa";
+import { FaExclamationTriangle, FaSync } from "react-icons/fa";
 import { useSync } from "../../contexts/SyncContext";
 import { useSyncCooldown } from "../../hooks/useSyncCooldown";
 import { ForceSyncModal } from "../modals/ForceSyncModal";
+import { SteamRestartModal } from "../modals/SteamRestartModal";
 import { TitleLanguageRow } from "./TitleLanguageRow";
+import {
+  countUnloadedSyncedShortcuts,
+  UNIFIDECK_CACHE_UPDATED_EVENT,
+} from "../../lib/library-filters";
 import {
   isNewInLibraryEnabled,
   NEW_IN_LIBRARY_ENABLED_EVENT,
@@ -62,6 +67,9 @@ export const LibrarySync: FC = () => {
   const [newInLibrary, setNewInLibrary] = useState<boolean>(
     isNewInLibraryEnabled,
   );
+  const [unloadedCount, setUnloadedCount] = useState<number>(
+    countUnloadedSyncedShortcuts,
+  );
 
   useEffect(() => {
     const onChange = (ev: Event) => {
@@ -70,10 +78,23 @@ export const LibrarySync: FC = () => {
         typeof detail === "boolean" ? detail : isNewInLibraryEnabled(),
       );
     };
+    const refreshUnloaded = () => {
+      setUnloadedCount(countUnloadedSyncedShortcuts());
+    };
     window.addEventListener(NEW_IN_LIBRARY_ENABLED_EVENT, onChange);
-    return () =>
+    window.addEventListener(UNIFIDECK_CACHE_UPDATED_EVENT, refreshUnloaded);
+    refreshUnloaded();
+    return () => {
       window.removeEventListener(NEW_IN_LIBRARY_ENABLED_EVENT, onChange);
-  }, []);
+      window.removeEventListener(
+        UNIFIDECK_CACHE_UPDATED_EVENT,
+        refreshUnloaded,
+      );
+    };
+  }, [isSyncing, sync.restartRequired]);
+
+  const showRestartNotice =
+    !isSyncing && (sync.restartRequired || unloadedCount > 0);
 
   const onForceSync = (): void => {
     showModal(
@@ -96,6 +117,56 @@ export const LibrarySync: FC = () => {
       {/* The spin lives here: this section renders in the QAM's own
           document, where the play-section stylesheet is not loaded. */}
       <style>{SPIN_CSS}</style>
+      {showRestartNotice && (
+        <>
+          <PanelSectionRow>
+            <div
+              role="status"
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 8,
+                padding: "8px 10px",
+                borderRadius: 6,
+                backgroundColor: "rgba(245, 158, 11, 0.14)",
+                border: "1px solid rgba(245, 158, 11, 0.35)",
+                color: UI.amber,
+                fontSize: TEXT_MIN,
+                lineHeight: 1.35,
+              }}
+            >
+              <FaExclamationTriangle
+                style={{ flexShrink: 0, marginTop: 2 }}
+                aria-hidden="true"
+              />
+              <div>
+                <div style={{ fontWeight: 600 }}>
+                  {t("librarySync.restartPendingTitle")}
+                </div>
+                <div style={{ opacity: 0.9, marginTop: 2 }}>
+                  {unloadedCount > 0
+                    ? t("librarySync.restartPendingBodyCount", {
+                        count: unloadedCount,
+                      })
+                    : t("librarySync.restartPendingBody")}
+                </div>
+              </div>
+            </div>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              onClick={() =>
+                showModal(
+                  <SteamRestartModal reason="sync" closeModal={() => {}} />,
+                )
+              }
+            >
+              {t("librarySync.restartSteamNow")}
+            </ButtonItem>
+          </PanelSectionRow>
+        </>
+      )}
       <PanelSectionRow>
         <ButtonItem
           layout="below"

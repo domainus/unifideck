@@ -143,6 +143,7 @@ describe("background-sync-hud", () => {
       {
         isSyncing: true,
         isCancelling: false,
+        restartRequired: false,
         failedStores: [],
         progress: { status: "complete" } as never,
       },

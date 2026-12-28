@@ -67,6 +67,9 @@ const appliedIconByAppId = new Map<number, string>();
 let inFlight: Promise<ShortcutIconSyncResult> | null = null;
 let shortcutsPendingRestart = false;
 
+export const SHORTCUTS_PENDING_RESTART_EVENT =
+  "unifideck-shortcuts-pending-restart";
+
 /**
  * Latch that `shortcuts.vdf` on disk has shortcut additions or removals that
  * Steam's live in-memory table does not know about yet. Once set, live
@@ -75,7 +78,15 @@ let shortcutsPendingRestart = false;
  * stale pre-sync shortcut list and wipe out newly synced games.
  */
 export function markShortcutsPendingRestart(): void {
+  const changed = !shortcutsPendingRestart;
   shortcutsPendingRestart = true;
+  if (changed && typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(new CustomEvent(SHORTCUTS_PENDING_RESTART_EVENT));
+    } catch {
+      /* ignore in headless/test environments */
+    }
+  }
 }
 
 export function isShortcutsPendingRestart(): boolean {

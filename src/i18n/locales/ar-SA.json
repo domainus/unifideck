@@ -252,7 +252,11 @@
     "titleLanguageOriginal": "الأصلية (إبقاء عناوين المتجر)",
     "titleLanguageUpdated": "تم تحديث {{count}} اختصارًا — أعد تشغيل Steam للتطبيق",
     "showNewInLibrary": "إظهار الألعاب الجديدة كجديدة في المكتبة",
-    "showNewInLibraryDesc": "إبراز الألعاب المتزامنة حديثًا أعلى الألعاب الأخيرة حتى يتم لعبها."
+    "showNewInLibraryDesc": "إبراز الألعاب المتزامنة حديثًا أعلى الألعاب الأخيرة حتى يتم لعبها.",
+    "restartPendingTitle": "مطلوب إعادة تشغيل Steam",
+    "restartPendingBody": "التغييرات الأخيرة في المكتبة أو الأغلفة بانتظار إعادة تشغيل Steam للظهور.",
+    "restartPendingBodyCount": "{{count}} من الألعاب المتزامنة حديثًا بانتظار إعادة تشغيل Steam للظهور.",
+    "restartSteamNow": "إعادة تشغيل Steam"
   },
   "cleanup": {
     "title": "تنظيف البيانات",
