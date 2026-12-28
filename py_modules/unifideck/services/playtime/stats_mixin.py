@@ -65,6 +65,80 @@ class PlaytimeStatsMixin:
                 (game_db_id, date_str, secs, secs),
             )
 
+    def _rebuild_daily_stats(self, game_db_id: int) -> None:
+        """Recompute ``daily_stats`` for *game_db_id* from finalized sessions.
+
+        Used when a session interrupted by a plugin restart is later upgraded
+        with its full duration on ``GAME_STOPPED``, preventing double-counted
+        seconds or session counts.
+        """
+        if self._db is None:
+            return
+        self._db.execute("DELETE FROM daily_stats WHERE game_id = ?", (game_db_id,))
+        rows = self._db.query(
+            """SELECT started_at, ended_at, duration_secs
+               FROM play_sessions
+               WHERE game_id = ? AND ended_at IS NOT NULL AND duration_secs > 0
+               ORDER BY id""",
+            (game_db_id,),
+        )
+        for row in rows:
+            try:
+                started = datetime.fromisoformat(str(row["started_at"]).replace("Z", "+00:00"))
+                ended = datetime.fromisoformat(str(row["ended_at"]).replace("Z", "+00:00"))
+            except (ValueError, TypeError):
+                continue
+            self._update_daily_stats(game_db_id, started, ended, int(row["duration_secs"]))
+
+    def _upgrade_interrupted_session(
+        self,
+        store: str,
+        game_id: str,
+        *,
+        min_secs: int,
+        max_window_secs: int,
+    ) -> tuple[str, int, int] | None:
+        """Upgrade the latest ``orphaned``/``plugin_unload`` session on exit.
+
+        Returns ``(title, recovered_secs, prev_secs)`` when recovered, else None.
+        """
+        if self._db is None:
+            return None
+        row = self._db.query_one(
+            """SELECT ps.id, ps.game_id, ps.started_at, ps.duration_secs,
+                      ps.end_reason, g.title
+               FROM play_sessions ps
+               JOIN games g ON g.id = ps.game_id
+               WHERE g.store = ? AND g.store_game_id = ?
+               ORDER BY ps.id DESC LIMIT 1""",
+            (store, game_id),
+        )
+        if not row or row["end_reason"] not in ("orphaned", "plugin_unload"):
+            return None
+        try:
+            started = datetime.fromisoformat(str(row["started_at"]).replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            return None
+        now = datetime.now(UTC)
+        elapsed = int((now - started).total_seconds())
+        if elapsed < min_secs or elapsed > max_window_secs:
+            return None
+        prev_secs = int(row["duration_secs"] or 0)
+        recovered_secs = max(prev_secs, elapsed)
+        now_iso = now.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        self._db.execute(
+            """UPDATE play_sessions
+               SET ended_at = ?, duration_secs = ?, end_reason = 'normal',
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+               WHERE id = ?""",
+            (now_iso, recovered_secs, row["id"]),
+        )
+        game_db_id = int(row["game_id"])
+        self._rebuild_daily_stats(game_db_id)
+        self._refresh_game_stats(game_db_id)
+        self._db._require_conn().commit()
+        return str(row["title"] or ""), recovered_secs, prev_secs
+
     def _refresh_game_stats(self, game_db_id: int) -> None:
         """Recompute materialized totals and streaks."""
         if self._db is None:
