@@ -146,7 +146,10 @@ class MetadataService(_SteamMetadataMixin):
         # payload's ``games`` is always the whole library.
         games = scoped_games(kwargs.get("games", []), kwargs)
         if hasattr(self, "record_sync_recency"):
-            self.record_sync_recency(games)
+            # Artwork and metadata process revisions. Recency needs the full
+            # fetched library, including games omitted from that work queue.
+            fetched = scoped_games(kwargs.get("games", []), {"fetched_stores": kwargs.get("fetched_stores")})
+            self.record_sync_recency(fetched, additions=kwargs.get("added_game_ids"))
         # Cancel any prior enrichment task without awaiting (we're inside
         # ``bus.emit(SYNC_COMPLETE)`` while SyncService holds its lock).
         prior = self._enrichment_task

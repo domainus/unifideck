@@ -79,15 +79,15 @@ class _SyncFinalizeMixin:
     def _adopt_libraries(
         self, libraries: dict[str, list[Game]], errors: dict[str, str],
         run: ResolvedRun,
-    ) -> dict[str, list[str]]:
+    ) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
         """Compare against the previous library before replacing it."""
-        summary, changed = self._changes.compare(
+        summary, changed, additions = self._changes.compare(
             self._all_games, libraries, run, errors, self._store_sync_times,
         )
         self._progress.summary = summary if run.fetched else None
         self._populate_app_ids(libraries)
         self._all_games = self._with_unanswered_stores(libraries, errors)
-        return changed
+        return changed, additions
 
     def _with_unanswered_stores(
         self, libraries: dict[str, list[Game]], errors: dict[str, str],
@@ -146,7 +146,7 @@ class _SyncFinalizeMixin:
         """
         duration_ms = int((time.monotonic() - started) * 1000)
         fetched = tuple(name for name in libraries if name in run.fetched)
-        changed = self._adopt_libraries(libraries, errors, run)
+        changed, additions = self._adopt_libraries(libraries, errors, run)
         total_games = sum(len(g) for g in libraries.values())
         self._progress.set_library_totals(total_games)
         # A library may be unchanged even though the prior run skipped
@@ -164,6 +164,7 @@ class _SyncFinalizeMixin:
         # silently lost the annotation.
         result = self._aggregate_results(libraries, errors, duration_ms, total)
         payload = _complete_payload(run, fetched, errors, skip_chain)
+        payload["added_game_ids"] = additions
         if changed:
             payload["changed_game_ids"] = changed
         self._start_artwork_progress(run, result.games, payload)

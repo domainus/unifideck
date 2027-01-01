@@ -73,14 +73,19 @@ class SyncChanges:
     def compare(
         self, before: dict[str, list[Game]], after: dict[str, list[Game]],
         run: ResolvedRun, errors: dict[str, str], stamps: dict[str, float],
-    ) -> tuple[dict[str, int], dict[str, list[str]]]:
+    ) -> tuple[dict[str, int], dict[str, list[str]], dict[str, list[str]]]:
         """Keep shortcut reconciliation whole. Narrow only enrichment work."""
         summary = {"added": 0, "updated": 0, "removed": 0, "failed_stores": len(errors)}
         changed: dict[str, list[str]] = {}
+        additions: dict[str, list[str]] = {}
         for store in (run.fetched & after.keys()) - errors.keys():
             old = _index(before.get(store, []))
             new = _index(after[store])
             added = new.keys() - old.keys()
+            # A prior library distinguishes purchases from edits even when
+            # a force refresh or an unfinished artwork run disables filtering.
+            if store in before and (old or store in stamps):
+                additions[store] = sorted(added)
             updated = {key for key in new.keys() & old.keys() if new[key] != old[key]}
             summary["added"] += len(added)
             summary["updated"] += len(updated)
@@ -91,7 +96,7 @@ class SyncChanges:
                 continue
             if store in stamps and self.completed.get(store) == stamps[store]:
                 changed[store] = sorted(added | updated)
-        return summary, changed
+        return summary, changed, additions
 
     def finish(self, stamps: dict[str, float] | None = None) -> None:
         if stamps is not None:

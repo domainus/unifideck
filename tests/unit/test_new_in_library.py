@@ -100,3 +100,41 @@ def test_v1_migration_clears_legacy_backlog_and_only_stamps_new_additions() -> N
     bought = _game("dlsite", "RJ999", 3002)
     assert svc.record_sync_recency([old_game, bought], now=1_700_020_000) == 1
     assert cache.get(SHORTCUT_ADDED_NS, "3002") == 1_700_020_000
+
+
+def test_migrated_store_stamps_only_actual_additions_even_in_large_batches() -> None:
+    cache = _MemCache({"metadata": {"dlsite:old": {"title": "Old"}}})
+    svc = MetadataService(EventBus(), cache)  # type: ignore[arg-type]
+    updated = _game("dlsite", "old", -42)
+    bought = [_game("dlsite", f"new{i}", -100 - i) for i in range(22)]
+    games = [updated, *bought]
+    additions = {"dlsite": [g.store_game_id for g in bought]}
+    assert svc.record_sync_recency(games, now=1234, additions=additions) == 22
+    assert cache.get(SHORTCUT_ADDED_NS, "-42") == 0
+    assert svc.record_sync_recency(games, now=5678, additions={"dlsite": []}) == 0
+    assert all(cache.get(SHORTCUT_ADDED_NS, str(g.app_id)) == 1234 for g in bought)
+
+
+async def test_sync_exposes_only_new_shortcuts_to_steam(monkeypatch) -> None:
+    from unittest.mock import AsyncMock
+
+    from unifideck.rpc.mixins._library_facets import build_enrichment_map
+
+    cache = _MemCache({"metadata": {"dlsite:old": {}}})
+    svc = MetadataService(EventBus(), cache)  # type: ignore[arg-type]
+    enrich = AsyncMock()
+    monkeypatch.setattr(svc, "_run_enrichment", enrich)
+    old, new = _game("dlsite", "old", -42), _game("dlsite", "new", -43)
+    await svc._on_sync_complete(
+        games=[old, new, _game("gog", "other", -44)],
+        fetched_stores=["dlsite"], changed_game_ids={"dlsite": ["new"]},
+        added_game_ids={"dlsite": ["new"]},
+    )
+    assert svc._enrichment_task is not None
+    await svc._enrichment_task
+    enrich.assert_awaited_once_with([new], is_force=False, skip=False)
+    assert cache.get(SHORTCUT_ADDED_NS, "-44") is None
+    assert cache.get(SHORTCUT_ADDED_NS, "-42") == 0
+    facets = build_enrichment_map(cache, [old, new])
+    assert facets[str(-43 & 0xFFFFFFFF)]["date_added_unix"] > 0
+    assert facets[str(-42 & 0xFFFFFFFF)]["date_added_unix"] == 0

@@ -206,6 +206,7 @@ class _SteamMetadataMixin:
         self,
         store_games: list[Game],
         stamp_value: int,
+        additions: set[str] | None,
     ) -> tuple[int, bool]:
         """Stamp ``stamp_value`` for games in one store not yet recorded."""
         newly_stamped = 0
@@ -214,9 +215,10 @@ class _SteamMetadataMixin:
             key = str(game.app_id)
             if self._cache.get(SHORTCUT_ADDED_NS, key) is not None:
                 continue
-            self._cache_set_safely(SHORTCUT_ADDED_NS, key, stamp_value)
+            value = stamp_value if additions is None or game.store_game_id in additions else 0
+            self._cache_set_safely(SHORTCUT_ADDED_NS, key, value)
             dirty = True
-            if stamp_value > 0:
+            if value > 0:
                 newly_stamped += 1
         return newly_stamped, dirty
 
@@ -224,7 +226,10 @@ class _SteamMetadataMixin:
         raw = self._cache.get(SHORTCUT_ADDED_NS, key)
         return set(raw) if isinstance(raw, list) else set()
 
-    def record_sync_recency(self, games: list[Game], *, now: int | None = None) -> int:
+    def record_sync_recency(
+        self, games: list[Game], *, now: int | None = None,
+        additions: dict[str, list[str]] | None = None,
+    ) -> int:
         """Stamp ``now`` for newly discovered games and ``0`` for bulk baselines."""
         self._ensure_recency_schema()
         by_store = _group_nonsteam_by_store(games)
@@ -238,7 +243,8 @@ class _SteamMetadataMixin:
         dirty = False
         for store, store_games in by_store.items():
             is_first = store not in baseline
-            use_zero = is_first and (
+            added = (additions or {}).get(store)
+            use_zero = added is None and is_first and (
                 store in migrated or len(store_games) > INITIAL_STORE_NEW_CAP
             )
             if is_first:
@@ -246,7 +252,7 @@ class _SteamMetadataMixin:
                 migrated.discard(store)
                 dirty = True
             count, changed = self._stamp_store_recency(
-                store_games, 0 if use_zero else stamp,
+                store_games, 0 if use_zero else stamp, set(added) if added is not None else None,
             )
             newly_stamped += count
             dirty = dirty or changed
