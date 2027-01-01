@@ -28,6 +28,7 @@ from unifideck.stores.shared.install_markers import (
     InstallMarkerStore,
     uninstall_marked_game,
 )
+from unifideck.stores.shared.softdenchi import remove_softdenchi_for_launch
 from unifideck.stores.shared.zip_install import (
     prepare_archive,
     staged_install,
@@ -176,6 +177,11 @@ class DmmInstaller:
             exe_path = await self._resolve_dgp_exe(
                 outcome.game_dir, outcome.exec_file_name, title,
             )
+            removal = await asyncio.to_thread(
+                remove_softdenchi_for_launch, outcome.game_dir, exe_path,
+            )
+            exe_path = removal.exe_path
+            softdenchi_fields = removal.marker_fields()
             self._markers.save(
                 game_id,
                 {
@@ -186,6 +192,7 @@ class DmmInstaller:
                     "install_path": str(outcome.game_dir),
                     "exe_path": exe_path,
                     "installed_revision": outcome.latest_version,
+                    **softdenchi_fields,
                 },
             )
             return InstallResult(
@@ -198,6 +205,7 @@ class DmmInstaller:
                     "title": title,
                     "floor": "dgp",
                     "version": outcome.latest_version,
+                    **softdenchi_fields,
                 },
             )
         except asyncio.CancelledError:
@@ -325,7 +333,12 @@ class DmmInstaller:
         exe_path = await asyncio.to_thread(
             require_launch_target, game_dir, prefer_native=False, title=title,
         )
+        removal = await asyncio.to_thread(
+            remove_softdenchi_for_launch, game_dir, exe_path,
+        )
+        exe_path = removal.exe_path
         installed_rev = revision if plan.urls else ""
+        softdenchi_fields = removal.marker_fields()
         self._markers.save(
             game_id,
             {
@@ -335,6 +348,7 @@ class DmmInstaller:
                 "exe_path": exe_path,
                 "installed_revision": installed_rev,
                 "has_softdenchi": plan.has_softdenchi,
+                **softdenchi_fields,
             },
         )
         return InstallResult(
@@ -347,6 +361,7 @@ class DmmInstaller:
                 "title": title,
                 "floor": floor,
                 "has_softdenchi": plan.has_softdenchi,
+                **softdenchi_fields,
             },
         )
 
