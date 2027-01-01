@@ -69,6 +69,7 @@ class InstallMarkerStore:
         # Honour a working override, including a game promoted out of Setup.exe
         # into this game's own Proton prefix.
         prefix = canonical_prefix(game_id) / "drive_c"
+        target: str | None
         for candidate in (current, saved):
             if usable_target(root, candidate) or usable_target(prefix, candidate):
                 target = _repair_setup_menu(root, candidate, record)
@@ -79,6 +80,7 @@ class InstallMarkerStore:
             )
             if not usable_target(root, target):
                 return None
+        assert target is not None
         if self.load(game_id) != record:
             raise RuntimeError("Installation changed while verifying.")
         if target != saved:
