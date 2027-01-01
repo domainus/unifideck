@@ -151,6 +151,50 @@ class EdgeCDPClient:
             logger.warning("[Edge] navigate_tab failed: %s", exc)
             return False
 
+    # ── Cookies ──────────────────────────────────────────────────────
+
+    async def set_cookies(
+        self,
+        cookies: list[dict[str, Any]],
+        timeout: float = 5.0,  # noqa: ASYNC109 — timeout is passed to asyncio.wait_for inside the websocket loop
+    ) -> bool:
+        """Set cookies in the first page target via CDP ``Network.setCookie``.
+
+        Used before navigating to a storefront page that needs a particular
+        cookie to be present for the very first request. Each item needs
+        ``name``, ``value`` and ``domain``; ``path``, ``secure`` and
+        ``httpOnly`` are optional.
+        """
+        if not cookies:
+            return True
+        targets = self.list_targets()
+        page_target = next((t for t in targets if t.get("type") == "page"), None)
+        if not page_target:
+            logger.warning("[Edge] set_cookies: no page target found")
+            return False
+        ws_url = page_target.get("webSocketDebuggerUrl")
+        if not ws_url:
+            logger.warning("[Edge] set_cookies: no webSocketDebuggerUrl")
+            return False
+        try:
+            import websockets
+        except ImportError:
+            logger.warning("[Edge] set_cookies: websockets not available")
+            return False
+
+        try:
+            async with websockets.connect(ws_url, close_timeout=3) as ws:
+                for index, cookie in enumerate(cookies, start=1):
+                    await ws.send(json.dumps({
+                        "id": index,
+                        "method": "Network.setCookie",
+                        "params": _cookie_params(cookie),
+                    }))
+                return await _await_set_cookie_results(ws, len(cookies), timeout)
+        except Exception as exc:
+            logger.warning("[Edge] set_cookies failed: %s", exc)
+            return False
+
     # ── Close all targets ────────────────────────────────────────────
 
     async def close_browser(self) -> bool:
@@ -265,6 +309,48 @@ class EdgeCDPClient:
             await asyncio.sleep(0.25)
             if not self.get_browser_ws_url():
                 return
+
+
+def _cookie_params(cookie: dict[str, Any]) -> dict[str, Any]:
+    params: dict[str, Any] = {
+        "name": str(cookie["name"]),
+        "value": str(cookie["value"]),
+        "domain": str(cookie["domain"]),
+        "path": str(cookie.get("path") or "/"),
+        "secure": bool(cookie.get("secure", True)),
+        "httpOnly": bool(cookie.get("httpOnly", False)),
+    }
+    if cookie.get("expires") is not None:
+        params["expires"] = float(cookie["expires"])
+    return params
+
+
+async def _await_set_cookie_results(
+    ws: Any, count: int, timeout: float,  # noqa: ASYNC109 — used with asyncio.wait_for below
+) -> bool:
+    pending = set(range(1, count + 1))
+    deadline = asyncio.get_event_loop().time() + timeout
+    ok = True
+    while pending:
+        remaining = deadline - asyncio.get_event_loop().time()
+        if remaining <= 0:
+            break
+        raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
+        msg = json.loads(raw)
+        request_id = msg.get("id")
+        if request_id not in pending:
+            continue
+        pending.remove(request_id)
+        if "error" in msg or not msg.get("result", {}).get("success", False):
+            logger.warning(
+                "[Edge] Network.setCookie[%s] failed: %s",
+                request_id, msg.get("error") or msg.get("result"),
+            )
+            ok = False
+    if pending:
+        logger.warning("[Edge] set_cookies timed out for %d cookie(s)", len(pending))
+        return False
+    return ok
 
 
 async def _await_navigation_result(

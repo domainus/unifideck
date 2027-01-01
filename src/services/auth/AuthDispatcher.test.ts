@@ -139,6 +139,15 @@ describe("AuthDispatcher", () => {
     expect(mockCall).toHaveBeenCalledWith("request_auth_sync", "microsoft");
   });
 
+  it("queues exactly one DMM sync for an already valid FANZA session", async () => {
+    const { AuthDispatcher } = await import("./AuthDispatcher");
+    const result = await AuthDispatcher.start("dmm");
+    expect(result.success).toBe(true);
+    expect(mockCall.mock.calls.filter(([route]) => route === "request_auth_sync")).toEqual([
+      ["request_auth_sync", "dmm"],
+    ]);
+  });
+
   it("does not call request_auth_sync when auth fails", async () => {
     mockCall.mockResolvedValueOnce({ success: false });
     const { AuthDispatcher } = await import("./AuthDispatcher");

@@ -275,6 +275,10 @@ class EdgeBrowser:
         """Delegate to EdgeCDPClient."""
         return await self._cdp.navigate_tab(url, timeout=timeout)
 
+    async def set_cookies(self, cookies: list[dict[str, Any]]) -> bool:
+        """Set cookies in the live browser through CDP."""
+        return await self._cdp.set_cookies(cookies)
+
     async def _close_all_cdp_targets(
         self, *, log_prefix: str,
     ) -> bool:

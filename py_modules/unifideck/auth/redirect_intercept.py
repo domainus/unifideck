@@ -118,3 +118,29 @@ async def _await_redirect(session: CdpPageSession, intercept: RedirectIntercept)
             logger.info("[auth/intercept] captured the %s redirect", intercept.location_prefix)
             return location, str((params.get("request") or {}).get("url", ""))
         await session.post("Fetch.continueRequest", {"requestId": params["requestId"]})
+
+
+async def serve_callback_locally(port: int, callback: str) -> None:
+    """Keep the callback URL visible to the store without running its app-launch script."""
+    session = await _attach(port)
+    try:
+        await session.call("Fetch.enable", {"patterns": [{
+            "urlPattern": callback + r"\?*",
+            "resourceType": "Document",
+            "requestStage": "Request",
+        }]})
+        while True:
+            event = await session.events.get()
+            if event.get("method") == CLOSED_EVENT:
+                return
+            if event.get("method") != "Fetch.requestPaused":
+                continue
+            params = event["params"]
+            if params["request"]["url"].startswith(callback + "?"):
+                await _answer(session, params["requestId"], "<title>Signing in…</title>")
+            else:
+                await session.post("Fetch.continueRequest", {"requestId": params["requestId"]})
+    except CdpError as exc:
+        logger.warning("[auth/intercept] Could not serve sign-in callback: %s", exc)
+    finally:
+        await session.close()

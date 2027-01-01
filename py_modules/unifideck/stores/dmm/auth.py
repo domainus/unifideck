@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import json
 import logging
 from collections.abc import Callable
@@ -25,13 +26,19 @@ from urllib.parse import parse_qs, urlparse
 
 from unifideck.auth.browser_types import ContentCapture
 from unifideck.auth.orchestrator import AuthOrchestrator
+from unifideck.auth.redirect_intercept import serve_callback_locally
 from unifideck.core.types import AuthResult, Events, Result
 from unifideck.event_bus.event_bus import EventBus
 from unifideck.security import audit_auth_flow
 from unifideck.stores.shared.browser_auth_rebuild import logout_browser_session_auth
 
 from .dgp_api import DGP_LOGIN_SUCCESS_URL, DmmDgpApiClient
-from .session import DmmSessionStore, filter_dmm_cookies
+from .session import (
+    DMM_REGION_COOKIES,
+    DMM_REGION_DOMAINS,
+    DmmSessionStore,
+    filter_dmm_cookies,
+)
 from .web_api import DOUJIN_LIBRARY_PAGE, DmmWebApiClient
 
 logger = logging.getLogger(__name__)
@@ -74,6 +81,21 @@ _STEER_MAX = 4
 _STEER_DEADLINE_S = 600.0
 
 
+def dmm_browser_region_cookies() -> list[dict[str, Any]]:
+    """Region-pass cookies to plant in the shared sign-in browser."""
+    return [
+        {
+            "name": name,
+            "value": value,
+            "domain": domain,
+            "path": "/",
+            "secure": True,
+        }
+        for domain in DMM_REGION_DOMAINS
+        for name, value in DMM_REGION_COOKIES
+    ]
+
+
 def extract_dgp_callback_code(url: str) -> str | None:
     """Return ``code`` when *url* is the DGP ``login/success`` redirect."""
     parsed = urlparse(url)
@@ -82,6 +104,14 @@ def extract_dgp_callback_code(url: str) -> str | None:
         return None
     codes = parse_qs(parsed.query).get("code")
     return codes[0].strip() if codes and codes[0].strip() else None
+
+
+def _is_region_notice(url: str) -> bool:
+    parsed = urlparse(url)
+    return (parsed.hostname, parsed.path.rstrip("/")) in {
+        ("support.fanza.jp", "/accounts/article/45804"),
+        ("special.fanza.jp", "/not-available-in-your-region"),
+    }
 
 
 def should_steer_to_library(url: str) -> bool:
@@ -121,7 +151,7 @@ class DmmAuthFlow:
     @audit_auth_flow(store=STORE, method="oauth_cli")
     async def start_auth(self) -> AuthResult:
         """Reuse a valid saved session, or open the Edge sign-in window."""
-        if await self._has_live_session():
+        if self._sessions.has_web_session() and await self._web_api.validate_session():
             logger.info("[dmm] saved session still valid; skipping sign-in")
             await self._bus.emit(Events.STORE_AUTH_COMPLETE, store=STORE)
             return AuthResult(success=True, store=STORE, tokens_cached=True)
@@ -135,17 +165,8 @@ class DmmAuthFlow:
             content=SESSION_CAPTURE,
         )
         if result.success:
-            self._start_steering()
+            self._start_steering(resume_web=result.url == DOUJIN_LIBRARY_PAGE)
         return result
-
-    async def _has_live_session(self) -> bool:
-        if not self._sessions.has_session():
-            return False
-        if self._sessions.has_web_session() and await self._web_api.validate_session():
-            return True
-        return bool(
-            self._sessions.has_dgp_session() and await self._dgp_api.validate_token(),
-        )
 
     async def logout(self) -> Result:
         """Cancel any active sign-in flow and delete saved DMM/FANZA credentials."""
@@ -154,7 +175,9 @@ class DmmAuthFlow:
         )
 
     async def _resolve_start_url(self) -> str:
-        """Prefer DGP OAuth URL so one login yields DGP + web; fall back to web."""
+        """Resume the web step when Game Player is already authenticated."""
+        if self._sessions.has_dgp_session() and await self._dgp_api.validate_token():
+            return DOUJIN_LIBRARY_PAGE
         try:
             url = await self._dgp_api.get_login_url()
             logger.info("[dmm] starting unified sign-in via DGP OAuth URL")
@@ -208,53 +231,134 @@ class DmmAuthFlow:
         logger.info("[dmm] captured DMM Game Player v5 access token")
         return True
 
-    async def _steer_loop(self) -> None:
+    async def _steer_loop(self, resume_web: bool = False) -> None:
+        edge = self._edge()
+        if edge is None:
+            return
+        if resume_web:
+            await self._watch_pages(edge, dgp_captured=True)
+            return
+        # DGP's success page opens dmmgameplayer: via the desktop portal.
+        guard = asyncio.create_task(serve_callback_locally(edge.cdp_port, DGP_LOGIN_SUCCESS_URL))
+        try:
+            await self._watch_pages(edge)
+        finally:
+            guard.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await guard
+
+    @staticmethod
+    async def _page_urls(edge: Any) -> list[str]:
+        targets = await asyncio.to_thread(edge.list_targets)
+        return [str(t.get("url") or "") for t in targets if t.get("type") == "page"]
+
+    async def _retry_region_page(self, edge: Any, steered: int) -> tuple[int, bool]:
+        await self._seed_region_cookies(edge)
+        if await edge.navigate_tab(DOUJIN_LIBRARY_PAGE):
+            return steered + 1, True
+        return steered, False
+
+    async def _handle_region_notice(
+        self, edge: Any, dgp_captured: bool, state: dict[str, Any],
+    ) -> bool:
+        if state["region_retried"]:
+            await self._finish_without_web(dgp_captured, True)
+            return False
+        state["region_retried"] = True
+        state["steered"], handled = await self._retry_region_page(edge, state["steered"])
+        if handled:
+            return True
+        await self._finish_without_web(dgp_captured, True)
+        return False
+
+    @staticmethod
+    def _empty_window_closed(
+        urls: list[str], state: dict[str, Any], dgp_captured: bool,
+    ) -> bool:
+        # Edge can briefly have no page targets during navigation.
+        state["saw_page"] = state["saw_page"] or bool(urls)
+        state["empty_polls"] = 0 if urls else state["empty_polls"] + 1
+        return bool(dgp_captured and state["saw_page"] and state["empty_polls"] >= 3)
+
+    async def _watch_pages(self, edge: Any, dgp_captured: bool = False) -> None:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + _STEER_DEADLINE_S
-        steered = 0
-        dgp_captured = False
+        state: dict[str, Any] = {
+            "steered": 0, "region_retried": False, "saw_page": False, "empty_polls": 0,
+        }
 
-        while steered < _STEER_MAX and loop.time() < deadline:
+        while loop.time() < deadline:
             await asyncio.sleep(_STEER_POLL_S)
-            if not getattr(self._orch, "is_running", True):
+            urls = await self._page_urls(edge)
+            if not self._orch.is_running:
                 return
-            edge = self._edge()
-            if edge is None:
+            if self._empty_window_closed(urls, state, dgp_captured):
+                await self._finish_without_web(dgp_captured, False)
                 return
-            steered, dgp_captured = await self._steer_once(
-                edge, steered, dgp_captured,
+            if any(_is_region_notice(url) for url in urls):
+                if await self._handle_region_notice(edge, dgp_captured, state):
+                    continue
+                return
+            if state["steered"] < _STEER_MAX:
+                state["steered"], dgp_captured = await self._steer_once(
+                    edge, urls, state["steered"], dgp_captured,
+                )
+
+    async def _finish_without_web(self, dgp_captured: bool, blocked: bool) -> None:
+        # Stop the cookie monitor before it can overwrite DGP success with a timeout.
+        if not self._orch.cancel_background():
+            return
+        if dgp_captured:
+            await self._bus.emit(Events.STORE_AUTH_COMPLETE, store=STORE)
+        else:
+            await self._bus.emit(Events.STORE_AUTH_FAILED, store=STORE, error="region_unavailable")
+        if blocked and dgp_captured:
+            await self._bus.emit(
+                Events.LAUNCHER_STAGE, store=STORE, severity="warning",
+                i18n_title_key="toasts.header.dmm", i18n_key="toasts.dmm.regionBlocked",
+                duration_ms=12000,
             )
 
+    async def _seed_region_cookies(self, edge: Any) -> bool:
+        """Plant the region-pass cookies in the sign-in browser when supported."""
+        setter = getattr(edge, "set_cookies", None)
+        if setter is None:
+            return False
+        try:
+            outcome = setter(dmm_browser_region_cookies())
+            if inspect.isawaitable(outcome):
+                outcome = await outcome
+            return outcome is not False
+        except Exception as exc:
+            logger.debug("[dmm] browser region cookie seed failed: %s", exc)
+            return False
+
     async def _steer_once(
-        self, edge: Any, steered: int, dgp_captured: bool,
+        self, edge: Any, urls: list[str], steered: int, dgp_captured: bool,
     ) -> tuple[int, bool]:
         with contextlib.suppress(Exception):
-            targets = await asyncio.to_thread(edge.list_targets)
-            urls = [
-                str(t.get("url") or "")
-                for t in targets
-                if t.get("type") == "page"
-            ]
             if not dgp_captured:
                 for url in urls:
                     code = extract_dgp_callback_code(url)
                     if not code:
                         continue
                     dgp_captured = await self._handle_dgp_callback(code)
+                    await self._seed_region_cookies(edge)
                     if await edge.navigate_tab(DOUJIN_LIBRARY_PAGE):
                         steered += 1
                     return steered, dgp_captured
 
             if any(should_steer_to_library(u) for u in urls):
                 logger.info("[dmm] navigating signed-in tab to %s", DOUJIN_LIBRARY_PAGE)
+                await self._seed_region_cookies(edge)
                 if await edge.navigate_tab(DOUJIN_LIBRARY_PAGE):
                     steered += 1
         return steered, dgp_captured
 
-    def _start_steering(self) -> None:
+    def _start_steering(self, *, resume_web: bool) -> None:
         self._stop_steering()
         self._steer_task = asyncio.create_task(
-            self._steer_loop(), name="dmm-auth-steer",
+            self._steer_loop(resume_web), name="dmm-auth-steer",
         )
 
     def _stop_steering(self) -> None:

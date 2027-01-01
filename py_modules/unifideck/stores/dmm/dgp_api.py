@@ -194,8 +194,10 @@ class DmmDgpApiClient:
     ) -> aiohttp.ClientSession:
         connector = aiohttp.TCPConnector(ssl=ssl_ctx_strict())
         headers = _CDN_HEADERS if cdn else self._headers(override_token)
+        cookie_jar = None if cdn else self._sessions.build_region_cookie_jar()
         return aiohttp.ClientSession(
             connector=connector,
+            cookie_jar=cookie_jar,
             headers=headers,
             timeout=aiohttp.ClientTimeout(total=total_timeout),
         )

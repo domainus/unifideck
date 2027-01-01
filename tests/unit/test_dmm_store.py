@@ -15,12 +15,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from unifideck.auth.browser import OAuthBrowserMonitor
+from unifideck.auth.browser_polling import _init_polling_state
+from unifideck.core.types import AuthResult, Events
 from unifideck.launcher.proton.handlers.dmm import (
     dmm_launch,
     parse_dgp_game_id,
     write_dgp_drm_token,
 )
 from unifideck.stores.dmm.auth import (
+    SESSION_CAPTURE,
     WEB_LOGIN_URL,
     DmmAuthFlow,
     extract_dgp_callback_code,
@@ -172,6 +176,86 @@ def test_auth_url_helpers() -> None:
     assert should_steer_to_library("https://www.dmm.co.jp/top/") is True
     assert should_steer_to_library("https://accounts.dmm.co.jp/service/login/password") is False
     assert should_steer_to_library("https://www.dmm.co.jp/dc/-/mylibrary/") is False
+
+
+@pytest.mark.asyncio
+async def test_dgp_redirect_waits_for_fanza_cookies() -> None:
+    monitor = OAuthBrowserMonitor(MagicMock())
+    callback = {"type": "page", "url": "https://webdgp-gameplayer.games.dmm.com/login/success?code=demo"}
+    start = asyncio.get_running_loop().time()
+    state = _init_polling_state()
+    assert await monitor._capture_from_targets([callback], [], state, start, SESSION_CAPTURE) is None
+
+    library = {"type": "page", "url": "https://www.dmm.co.jp/dc/-/mylibrary/"}
+    with patch("unifideck.auth.browser_content.extract_code_from_page", AsyncMock(return_value="[]")):
+        result = await monitor._capture_from_targets([callback, library], [], state, start, SESSION_CAPTURE)
+    assert result and result.code == "[]"
+
+    # Ordinary OAuth sign-ins still accept intermediate URL codes.
+    oauth = await monitor._capture_from_targets([callback], [], _init_polling_state(), start, None)
+    assert oauth and oauth.code == "demo"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["blocked", "region", "closed", "web-only"])
+async def test_dmm_web_unavailable_after_login(tmp_path: Path, mode: str) -> None:
+    bus, orch, edge, dgp = _mock_bus(), MagicMock(), MagicMock(), MagicMock()
+    sessions = DmmSessionStore(str(tmp_path / "session.json"))
+    flow = DmmAuthFlow(bus, orch, sessions, MagicMock(), dgp, lambda: edge)
+    callback = [{"type": "page", "url": "https://webdgp-gameplayer.games.dmm.com/login/success?code=demo"}]
+    blocked = [{"type": "page", "url": "https://support.fanza.jp/accounts/article/45804"}]
+    if mode == "region":
+        blocked = [{"type": "page", "url": "https://special.fanza.jp/not-available-in-your-region/?source=login"}]
+    dgp.exchange_code = AsyncMock(return_value="fixture")
+    edge.navigate_tab = AsyncMock(return_value=True)
+    pages = [] if mode == "web-only" else [callback]
+    sequence = pages + ([[], [], []] if mode == "closed" else [blocked])
+    edge.list_targets.side_effect = (
+        lambda: sequence.pop(0) if len(sequence) > 1 else sequence[0]
+    )
+    with (
+        patch("unifideck.stores.dmm.auth._STEER_POLL_S", 0),
+        patch("unifideck.stores.dmm.auth.serve_callback_locally", new_callable=AsyncMock) as guard,
+    ):
+        await asyncio.wait_for(flow._steer_loop(), timeout=2)
+    guard.assert_awaited_once_with(edge.cdp_port, "https://webdgp-gameplayer.games.dmm.com/login/success")
+    orch.cancel_background.assert_called_once()
+    if mode == "web-only":
+        bus.emit.assert_awaited_once_with(Events.STORE_AUTH_FAILED, store="dmm", error="region_unavailable")
+    else:
+        assert sessions.has_dgp_session() and not sessions.has_web_session()
+        bus.emit.assert_any_await(Events.STORE_AUTH_COMPLETE, store="dmm")
+        assert bus.emit.await_count == (2 if mode in ("blocked", "region") else 1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("web", ["missing", "expired", "valid"])
+async def test_dmm_token_does_not_skip_missing_web_login(tmp_path: Path, web: str) -> None:
+    sessions = DmmSessionStore(str(tmp_path / "session.json"))
+    saved = "fixture"
+    sessions.save(dgp_access_token=saved)
+    if web != "missing":
+        sessions.save(cookies=[{"name": "login_secure_id", "domain": ".dmm.co.jp", "value": "fixture"}])
+    bus, orch, api, dgp = _mock_bus(), MagicMock(), AsyncMock(), AsyncMock()
+    api.validate_session.return_value = web == "valid"
+    dgp.validate_token.return_value = True
+    flow = DmmAuthFlow(bus, orch, sessions, api, dgp, lambda: None)
+
+    async def launch(**kwargs: Any) -> AuthResult:
+        return AuthResult(success=True, url=await kwargs["get_url"](), metadata={"pending": True})
+
+    orch.run_flow = AsyncMock(side_effect=launch)
+    with patch.object(flow, "_start_steering") as steer:
+        result = await flow.start_auth()
+    if web == "valid":
+        orch.run_flow.assert_not_awaited()
+        bus.emit.assert_awaited_once_with(Events.STORE_AUTH_COMPLETE, store="dmm")
+    else:
+        assert result.url == "https://www.dmm.co.jp/dc/-/mylibrary/"
+        steer.assert_called_once_with(resume_web=True)
+        bus.emit.assert_not_awaited()
+    dgp.get_login_url.assert_not_awaited()
+    assert sessions.dgp_access_token == saved
 
 
 @pytest.mark.asyncio

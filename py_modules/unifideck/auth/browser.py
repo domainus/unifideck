@@ -182,6 +182,10 @@ class OAuthBrowserMonitor:
         start: float, content: ContentCapture | None,
     ) -> AuthCaptureResult | None:
         """A code read from any tab's URL or page content, if one has one yet."""
+        # Cookie exchanges require a JSON list. Intermediate OAuth codes
+        # (such as DMM Game Player's callback) belong to the store itself.
+        if content and content.cookie_urls:
+            return await try_content_fallback(all_targets, content, start)
         for target in all_targets:
             result = await self._try_capture_target(target, allowed_uris, state, start)
             if result is not None:
