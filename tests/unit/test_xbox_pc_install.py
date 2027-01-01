@@ -495,15 +495,19 @@ async def test_an_unexpected_os_error_is_coded_without_its_path(
 
 async def test_a_cancelled_run_restarts_the_partial_age(env: dict[str, Any]) -> None:
     hang = FakeStdout([record_line(0, "metadata")], hang_at_end=True)
-    cli = FakeCli(env["tmp"], make_proc=lambda: FakeProc(hang),
-                  on_spawn=lambda d: d.mkdir(parents=True, exist_ok=True))
+    started = asyncio.Event()
+
+    def on_spawn(dest: Path) -> None:
+        dest.mkdir(parents=True, exist_ok=True)
+        started.set()
+
+    cli = FakeCli(env["tmp"], make_proc=lambda: FakeProc(hang), on_spawn=on_spawn)
     inst, _ = _installer(env, cli=cli)
     task = asyncio.ensure_future(inst.install(PID, str(env["base"])))
     path = record_path(PID)
-    for _ in range(500):
-        if await asyncio.to_thread(path.exists):
-            break
-        await asyncio.sleep(0.01)
+    # The record can appear while the worker is still returning from save_record.
+    # Cancel during streaming, when the partial-age cleanup is registered.
+    await asyncio.wait_for(started.wait(), timeout=5)
     assert await asyncio.to_thread(path.exists), "install record was not written"
     os.utime(path, (1.0, 1.0))
     task.cancel()

@@ -308,15 +308,31 @@ async def test_library_reader_isolates_partial_auth_failure(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("game_id", "target"), [
+    ("doujin_d_999", "Game.exe"),
+    ("doujin_d_999", "disc/ゲーム/maid01.exe"),
+    ("dlsoft_ahsarch_0022", "BUNNYBLACK/16bunnyDRM_V111/bunny/BunnyDRM.exe"),
+])
 async def test_web_archive_local_zip_install_and_verify(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, game_id: str, target: str,
 ) -> None:
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
 
     local_zip = tmp_path / "game.zip"
     with zipfile.ZipFile(local_zip, "w") as zf:
-        zf.writestr("Game.exe", b"MZ" + b"\x00" * 128)
+        zf.writestr(target, b"MZ" + b"\x00" * 128)
+        if target.startswith("disc/"):
+            zf.writestr("disc/autorun.inf", "[Autorun]\nopen=startup.exe")
+            for name in ("startup.exe", "install.exe", "SupportTools.exe"):
+                zf.writestr("disc/" + name, b"MZ" + bytes(256))
+            zf.writestr("disc/ゲーム/data.xp3", b"data")
+
+        if game_id.startswith("dlsoft_"):
+            root = Path(target).parent.parent
+            for name in ("InstLnch.exe", "install.exe"):
+                zf.writestr(str(root / name), b"MZ" + bytes(256))
+            zf.writestr(str(root / "bunny/unit.vfs"), b"data")
 
     sessions = DmmSessionStore(str(tmp_path / "dmm_session.json"))
     installer = DmmInstaller(
@@ -328,19 +344,29 @@ async def test_web_archive_local_zip_install_and_verify(
     )
 
     result = await installer.install_game(
-        "doujin_d_999",
+        game_id,
         install_path=str(tmp_path / "Games"),
         local_archive=str(local_zip),
     )
     assert result.success is True
     assert result.install_path
-    assert Path(result.metadata["exe_path"]).name == "Game.exe"
+    assert Path(result.metadata["exe_path"]) == Path(result.install_path) / target
 
-    verified = installer._markers.verify("doujin_d_999", result.metadata["exe_path"])
+    verified = installer._markers.verify(game_id, result.metadata["exe_path"])
     assert verified is not None
     assert verified[2] is False
 
-    uninstall = await installer.uninstall_game("doujin_d_999")
+    if game_id.startswith("dlsoft_"):
+        # A pre-fix installation has a valid PE file in both records, but
+        # it opens setup. Verify must repair that without a second download.
+        marker = installer._markers.load(game_id)
+        assert marker is not None
+        menu = str(Path(result.install_path) / Path(target).parent.parent / "InstLnch.exe")
+        installer._markers.save(game_id, {**marker, "exe_path": menu})
+        repaired = installer._markers.verify(game_id, menu)
+        assert repaired == (result.install_path, result.metadata["exe_path"], True)
+
+    uninstall = await installer.uninstall_game(game_id)
     assert uninstall.success is True
     assert not await asyncio.to_thread(os.path.exists, result.install_path)
 

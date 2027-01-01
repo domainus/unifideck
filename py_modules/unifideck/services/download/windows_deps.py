@@ -18,6 +18,8 @@ _DIRECTX = re.compile(r"d3dx9_(?:2[4-9]|3\d|4[0-3])|d3dcompiler_(?:42|43|46|47)"
 
 def _verb(dll: str) -> str | None:
     name = dll.removesuffix(".dll")
+    if re.fullmatch(r"mfc(?:42|140)u?", name):
+        return name.removesuffix("u")
     vc = re.fullmatch(r"(?:msvcp|msvcr|vcruntime|concrt)(\d+)(?:_\d)?", name)
     if vc and vc[1] in _VC:
         return "vcrun" + _VC[vc[1]]
@@ -67,6 +69,9 @@ def _from_files(exe: Path, store: str) -> set[str]:
     local = {child.name.lower() for child in exe.parent.iterdir() if child.is_file()}
     dlls = {match[1].decode().lower() for match in _DLL.finditer(data)}
     verbs = {verb for name in dlls - local if (verb := _verb(name))}
+    # SoftDenchi loads MFC 140 in its own service, outside the game directory.
+    if re.search(rb"sdwrap", data, re.I) and re.search(rb"soft-?denchi", data, re.I):
+        verbs.add("mfc140")
     if runtime := _dotnet(exe):
         verbs.add(runtime)
     if needs_japanese_locale(exe, store) and not find_host_jp_font():

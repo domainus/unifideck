@@ -19,7 +19,7 @@ from unifideck.core.safe_delete import canonical_prefix
 from unifideck.core.types import Events, Result
 
 from .archive_validation import usable_target
-from .launch_target import find_executable
+from .launch_target import find_executable, is_setup_menu
 
 logger = logging.getLogger(__name__)
 
@@ -69,9 +69,10 @@ class InstallMarkerStore:
         # Honour a working override, including a game promoted out of Setup.exe
         # into this game's own Proton prefix.
         prefix = canonical_prefix(game_id) / "drive_c"
+        target: str | None
         for candidate in (current, saved):
             if usable_target(root, candidate) or usable_target(prefix, candidate):
-                target = candidate
+                target = _repair_setup_menu(root, candidate, record)
                 break
         else:
             target = find_executable(
@@ -79,6 +80,7 @@ class InstallMarkerStore:
             )
             if not usable_target(root, target):
                 return None
+        assert target is not None
         if self.load(game_id) != record:
             raise RuntimeError("Installation changed while verifying.")
         if target != saved:
@@ -229,3 +231,11 @@ class ArchiveStoreMixin:
     async def get_game_size(self, game_id: str) -> int | None:
         size: int | None = await self._installer.get_game_size(game_id)
         return size
+
+
+def _repair_setup_menu(root: Path, saved: str, record: dict[str, Any]) -> str:
+    """Replace an old setup-menu default only when a usable game exists."""
+    if saved != record.get("exe_path") or not is_setup_menu(saved):
+        return saved
+    game = find_executable(str(root), prefer_native=bool(record.get("prefer_native")), title=record.get("title"))
+    return game if game and usable_target(root, game) else saved
