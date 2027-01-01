@@ -529,3 +529,37 @@ async def test_dlsite_store_check_for_updates_detects_revision_change(
     updatable = await store.check_for_updates()
     assert updatable == ["RJ100"]
 
+
+
+@pytest.mark.parametrize("reply", [{"customer_id": "abc"}, None, {"cancelled": True}])
+async def test_ardia_library_fallback_and_cancel(tmp_path, monkeypatch, reply):
+    from unifideck.stores.dlsite import auth
+
+    sessions = DlsiteSessionStore(str(tmp_path / "session.json"))
+    api = DlsiteApiClient(sessions)
+    browser = MagicMock()
+    bus = MagicMock(emit=AsyncMock())
+    orch = MagicMock(run_flow=AsyncMock(return_value=auth.AuthResult(success=True)))
+    flow = DlsiteAuthFlow(bus, orch, sessions, api, lambda: browser)
+    monkeypatch.setattr(auth, "cli_path", lambda: "ardia")
+    query = AsyncMock(side_effect=[reply, [{"workno": "RJ123456"}], [{"title": "game"}]])
+    monkeypatch.setattr(auth.ardia, "query", query)
+    assert (await flow.start_auth()).metadata["browser_managed"]
+    await flow._desktop_task
+    flow._stop_steering()
+    if reply is None:
+        browser.launch_auth.assert_called_once_with(auth.LOGIN_URL)
+    elif reply.get("cancelled"):
+        assert not sessions.has_session()
+        orch.run_flow.assert_not_awaited()
+    else:
+        assert sessions.uses_ardia and not sessions.cookies
+        assert await api.get_sales() == [{"workno": "RJ123456"}]
+        assert await api.get_works(["RJ123456"]) == [{"title": "game"}]
+        query.assert_awaited_with("works", "abc", ["RJ123456"])
+        monkeypatch.setattr(api, "validate_session", AsyncMock(return_value="other"))
+        result = await flow._exchange_cookies(json.dumps([
+            {"name": "__DLsite_SID", "value": "test", "domain": ".dlsite.com", "path": "/"},
+        ]))
+        assert result.error == "dlsite_account_mismatch"
+        assert sessions.uses_ardia

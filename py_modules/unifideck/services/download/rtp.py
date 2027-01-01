@@ -203,12 +203,17 @@ async def install(store: str, game_id: str, root: Path, app_id: int, edition: st
         raise RuntimeError("Prefix setup already running")
     _busy.add(game_id)
     try:
+        from unifideck.services.shortcut.notproton import mac_millennium, compat_dir, run_winetricks
         if edition.startswith(windows_deps.PREFIX):
+            if mac_millennium():
+                await run_winetricks(app_id, edition.removeprefix(windows_deps.PREFIX).split(", "))
+                return
             plan = await asyncio.to_thread(_plan, store, game_id, root, app_id, tool)
             await windows_deps.install(plan, game_prefix_root(game_id), edition)
             return
         package = PACKAGES[edition]
-        marker = game_prefix_root(game_id) / (".unifideck-rtp-" + package.sha256)
+        prefix = compat_dir(app_id) / "pfx" if mac_millennium() else game_prefix_root(game_id)
+        marker = prefix / (".unifideck-rtp-" + package.sha256)
         if not repair and await asyncio.to_thread(marker.is_file):
             return
         await asyncio.to_thread(_remember_acceptance, package)
@@ -235,8 +240,12 @@ async def _run(store: str, game_id: str, root: Path, app_id: int, tool: str | No
     from unifideck.launcher.proton.infrastructure.setup_env import build_setup_env
     from unifideck.launcher.proton.infrastructure.umu_runtime import run_umu_with_retry
 
-    plan = await asyncio.to_thread(_plan, store, game_id, root, app_id, tool)
     flags = ["/S"] if edition in {"2000", "2003"} else ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
+    from unifideck.services.shortcut.notproton import mac_millennium, run_installer
+    if mac_millennium():
+        await run_installer(app_id, exe, flags)
+        return
+    plan = await asyncio.to_thread(_plan, store, game_id, root, app_id, tool)
     argv = [str(plan.python_bin), str(plan.umu_wrapper), str(exe), *flags]
     if await run_umu_with_retry(argv, env=build_setup_env(plan), cwd=exe.parent, timeout=240, max_attempts=1):
         raise RuntimeError("RPG Maker runtime installer failed")

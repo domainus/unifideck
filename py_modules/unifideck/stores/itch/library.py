@@ -53,7 +53,7 @@ from unifideck.stores.shared.install_status import merge_install_status
 
 from .bundles import read_bundle_games
 from .butlerd import ButlerDaemon, ButlerdError
-from .uploads import choose_upload, has_web_build
+from .uploads import choose_upload, has_web_build, native_platform
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ STORE = "itch"
 #: become shortcuts.
 _GAME_CLASSIFICATION = "game"
 #: Platforms Unifideck can run: natively, or under Proton.
-_RUNNABLE_PLATFORMS = ("linux", "windows")
+
 #: itch.io answers bursts with 429; butler retries 503 on its own.
 _RATE_LIMIT_STATUSES = (429, 503)
 #: itch.io's answer about one game ("invalid game"), not a transient fault:
@@ -94,7 +94,7 @@ def is_runnable_game(game: dict[str, Any]) -> bool:
     uploads, because developers often never tick the boxes (DELTARUNE).
     """
     platforms = game.get("platforms") or {}
-    return is_game(game) and any(platforms.get(p) for p in _RUNNABLE_PLATFORMS)
+    return is_game(game) and any(platforms.get(p) for p in (native_platform(), "windows"))
 
 
 def runnable_platforms(game: dict[str, Any]) -> list[str]:
@@ -107,7 +107,7 @@ def runnable_platforms(game: dict[str, Any]) -> list[str]:
     """
     tagged = game.get("platforms") or {}
     scanned = {str(s).split("-", 1)[0] for s in game.get("scannedPlatforms") or ()}
-    return sorted(p for p in _RUNNABLE_PLATFORMS if tagged.get(p) or p in scanned)
+    return sorted(p for p in (native_platform(), "windows") if tagged.get(p) or p in scanned)
 
 
 def to_game(

@@ -211,8 +211,13 @@ class LaunchRPCMixin:
             profile = await profiles.exchange(client, game_key, action)
         else:
             raise RpcError("service_unavailable", service="iroh")
+        from unifideck.services.shortcut.notproton import mac_millennium, session_report
+        mac = None
+        if mac_millennium() and action == "local":
+            mac = await asyncio.to_thread(session_report, game_key, getattr(self, "config", None))
         failures = self._require_launch_history().get_recent_failures(game_key)
         return {
+            **({"notproton": mac} if mac else {}),
             "failure": failures[-1] if failures else None,
             "profile": profile,
             "paired": bool(client and client.is_active()),

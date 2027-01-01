@@ -12,7 +12,7 @@ all, and this module ranks them:
    ``soundtrack``, ``book`` …) hosted on itch.io (``storage != "external"``),
    in a format butler can install (not ``.deb``/``.rpm``/``.dmg``/``.pkg``/
    ``.msi``, since butler 15.31 no longer runs installers);
-2. Linux before Windows (the user's standing preference; Proton is the
+2. Host builds before Windows (the user's standing preference; Proton is the
    fallback, not the default);
 3. a full build before a demo (the smallest Windows upload on the test
    account was ``CroakingAroundDEMO.zip``);
@@ -46,6 +46,11 @@ _FILENAME_HINTS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+def native_platform() -> str:
+    from unifideck.services.shortcut.notproton import mac_millennium
+    return "osx" if mac_millennium() else "linux"
+
+
 def upload_platforms(upload: dict[str, Any]) -> dict[str, Any]:
     """The upload's platform tags, or a filename guess when it has none.
 
@@ -70,7 +75,7 @@ def is_installable(upload: dict[str, Any]) -> bool:
     if name.endswith(_UNSUPPORTED_SUFFIXES):
         return False
     platforms = upload_platforms(upload)
-    return bool(platforms.get("linux") or platforms.get("windows"))
+    return bool(platforms.get(native_platform()) or platforms.get("windows"))
 
 
 def _rank(upload: dict[str, Any]) -> tuple[int, int, int, int, int]:
@@ -78,7 +83,7 @@ def _rank(upload: dict[str, Any]) -> tuple[int, int, int, int, int]:
     name = str(upload.get("filename") or upload.get("displayName") or "")
     return (
         0 if upload.get("platforms") else 1,
-        0 if upload_platforms(upload).get("linux") else 1,
+        0 if upload_platforms(upload).get(native_platform()) else 1,
         1 if upload.get("demo") else 0,
         0 if name.lower().endswith(_ARCHIVE_SUFFIXES) else 1,
         1 if _THIRTY_TWO_BIT.search(name) else 0,

@@ -243,6 +243,11 @@ class AuthOrchestrator:
         task = self._bg_task
         return task is not None and not task.done()
 
+    async def wait_for_completion(self) -> None:
+        """Wait for the current browser flow when a download depends on it."""
+        if self._bg_task is not None:
+            await self._bg_task
+
     def cancel_background(self) -> bool:
         """Cancel the in-flight background auth task if any.
         Used by logout() to stop a stale monitor when the user

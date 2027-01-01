@@ -47,16 +47,23 @@ class SaveTarget(NamedTuple):
     include_globs: tuple[str, ...] = ()
 
 
-def _exe_parent_from_games_map(store: str, game_id: str, config: Any) -> str:
+def _mapped_game(store: str, game_id: str, config: Any) -> Any:
     try:
         from unifideck.services.shortcut.games_map import parse_games_map
         from unifideck.utils.paths import get_games_map_path
 
         path = get_games_map_path(config)
         if not path or not os.path.isfile(path):
-            return ""
+            return None
         mapping = parse_games_map(Path(path).read_text(encoding="utf-8"))
-        entry = mapping.get(f"{store}:{game_id}")
+        return mapping.get(f"{store}:{game_id}")
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def _exe_parent_from_games_map(store: str, game_id: str, config: Any) -> str:
+    try:
+        entry = _mapped_game(store, game_id, config)
         if entry and entry.exe and Path(entry.exe).parent.is_dir():
             return str(Path(entry.exe).parent)
     except Exception:
@@ -363,6 +370,13 @@ def resolve_iroh_save_target(
             return SaveTarget(str(native_dir))
 
     prefix_root = Path(local_save_root).parent / "prefixes" / game_id
+    if platform.system() == "Darwin":
+        entry = _mapped_game(store, game_id, config)
+        if entry and entry.app_id and entry.exe.lower().endswith(".exe"):
+            from unifideck.services.shortcut.notproton import compat_dir
+            pfx = compat_dir(entry.app_id) / "pfx"
+            if (pfx / "drive_c").is_dir():
+                prefix_root = pfx
     install_roots = _resolve_install_roots(store, game_id, config, install_path)
     enriched = resolve_save_dir(
         store,

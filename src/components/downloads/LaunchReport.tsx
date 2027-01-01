@@ -8,6 +8,7 @@ import { ChangeExecutableModal } from "../modals/ChangeExecutableModal";
 import { GameRuntime } from "./GameRuntime";
 
 interface Report {
+  notproton?: { exit: number | null; prefix: boolean };
   failure?: { kind: string; error_code: string };
   profile?: { tool: string; fixes: string[]; timestamp: number };
   paired: boolean;
@@ -105,7 +106,12 @@ export function LaunchReport({
       {data && (
         <>
           <div role="status">
-            {data.failure ? (
+            {data.notproton ? (
+              <div>
+                NotProton · {data.notproton.prefix ? "Prefix ready" : "Prefix missing"}
+                {data.notproton.exit != null && ` · Exit code ${data.notproton.exit}`}
+              </div>
+            ) : data.failure ? (
               <>
                 {messages[issue]} <code>{data.failure.error_code}</code>
               </>

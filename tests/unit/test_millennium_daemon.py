@@ -102,7 +102,7 @@ async def test_daemon_server_rpc_auth_cors_and_cleanup(tmp_path: Path) -> None:
                 assert resp.status == 200
                 health = await resp.json()
                 assert health["ok"] is True
-                assert health["methods"] == 3
+                assert health["methods"] == (4 if daemon.sys.platform == "darwin" else 3)
 
             # Missing token rejected
             async with session.post(
@@ -181,6 +181,7 @@ def test_launch_desktop_auth_browser_uses_shared_browser(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Direct Desktop browser launch reads the URL file and spawns auth/storefront."""
+    monkeypatch.setattr("unifideck.auth.edge_browser.mac_store.default_app", lambda: None)
     launched: list[tuple[str, str]] = []
 
     class _FakeBrowser:
@@ -279,3 +280,60 @@ def test_resolve_desktop_browser_handles_missing_microsoft_store() -> None:
 
     assert daemon._resolve_desktop_browser(_PluginRaising()) is not None
     assert daemon._resolve_desktop_browser(_PluginNone()) is not None
+
+
+@pytest.mark.parametrize("exited", [True, False])
+def test_mac_restart_only_reopens_after_exit(monkeypatch: pytest.MonkeyPatch, exited: bool) -> None:
+    from unittest.mock import MagicMock
+
+    watcher = MagicMock()
+    watcher.control.return_value = [object()] if exited else []
+    launch = MagicMock()
+    monkeypatch.setattr(daemon.subprocess, "run", launch)
+    daemon._reopen_steam_after_exit(watcher)
+    watcher.close.assert_called_once()
+    if exited:
+        launch.assert_called_once_with(["/usr/bin/open", "-a", "Steam"], check=False)
+    else:
+        launch.assert_not_called()
+
+
+@pytest.mark.parametrize("store", ["dlsite", "itch", "gog", "epic", "amazon", "ea", "dmm"])
+@pytest.mark.parametrize("ready", [True, False])
+def test_mac_store_tries_default_before_chrome(monkeypatch, store, ready):
+    from unittest.mock import MagicMock
+    from unifideck.auth.edge_browser import mac_store
+
+    browser = MagicMock(is_installed=True)
+    launch = MagicMock(return_value=ready)
+    url = "https://example.test/auth"
+    monkeypatch.setattr(daemon.sys, "platform", "darwin")
+    monkeypatch.setattr(daemon, "_read_desktop_launch_url", lambda *_: url)
+    monkeypatch.setattr(daemon, "_resolve_desktop_browser", lambda _: browser)
+    monkeypatch.setattr(mac_store, "launch_default", launch)
+    assert daemon._launch_desktop_auth_browser(None, store, "auth") == {"success": True}
+    launch.assert_called_once_with(browser, store, "auth", url)
+    if ready:
+        browser.launch_auth.assert_not_called()
+    else:
+        browser.launch_auth.assert_called_once_with(url)
+
+
+@pytest.mark.parametrize("ready", [True, False])
+def test_ardia_has_its_own_store_profile_and_detects_startup_failure(monkeypatch, tmp_path, ready):
+    from unittest.mock import MagicMock
+    from unifideck.auth.edge_browser import mac_store
+
+    browser = MagicMock(cdp_port=9222)
+    browser.process.poll.return_value = None if ready else 2
+    browser.cdp_alive.side_effect = [False, True]
+    spawn = MagicMock(return_value=True)
+    monkeypatch.setattr(mac_store, "default_app", lambda: Path("/Applications/Ardia.app"))
+    monkeypatch.setattr(mac_store, "browser_root", lambda: tmp_path)
+    monkeypatch.setattr(mac_store, "_spawn_edge_process", spawn)
+    assert mac_store.launch_default(browser, "gog", "auth", "https://example.test/") is ready
+    args = spawn.call_args.args[1]
+    assert args[args.index("--data-dir") + 1] == str(tmp_path / "stores/Ardia/gog")
+    assert "--remote-debugging-port=9222" in args
+    assert "--no-ipc" in args
+    assert browser.kill.call_count == (1 if ready else 2)

@@ -45,6 +45,9 @@ def prefix_warmup_supported(item: DownloadItem, result: Any = None) -> bool:
     behaviour, not a store, so the worker does not need to know which store
     sets it.
     """
+    from unifideck.services.shortcut.notproton import DIRECT_STORES, mac_millennium
+    if mac_millennium() and item.store in DIRECT_STORES:
+        return False
     if uses_manual_download_phase(item.store):
         return False
     metadata = getattr(result, "metadata", None) or {}

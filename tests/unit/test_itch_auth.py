@@ -185,3 +185,26 @@ async def test_a_saved_scoped_key_opens_the_edge_flow() -> None:
     orch.run_flow.assert_awaited_once()
     assert ("Profile.Forget", {"profileId": 7}) in daemon.calls
     flow._stop_steering()
+
+
+@pytest.mark.parametrize("reply", [DUMMY_KEY, "", None])
+async def test_ardia_key_fallback_and_cancel(monkeypatch, reply):
+    from unifideck.stores.itch import auth
+
+    flow, bus, orch = _flow(_Daemon())
+    browser = MagicMock()
+    flow._edge = lambda: browser
+    monkeypatch.setattr(auth.ardia, "cli_path", lambda: "ardia")
+    monkeypatch.setattr(auth, "request_key", AsyncMock(return_value=reply))
+    result = await flow.start_auth()
+    assert result.metadata == {"pending": True, "browser_managed": True}
+    await flow._desktop_task
+    flow._stop_steering()
+    if reply == "":
+        browser.launch_auth.assert_called_once_with(auth.LOGIN_URL)
+    else:
+        orch.run_flow.assert_not_awaited()
+        if reply:
+            bus.emit.assert_any_await(Events.STORE_AUTH_COMPLETE, store="itch")
+        else:
+            bus.emit.assert_any_await(Events.STORE_AUTH_FAILED, store="itch", error="cancelled")

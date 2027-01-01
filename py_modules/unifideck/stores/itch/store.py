@@ -268,5 +268,7 @@ class ItchStore(BrowserAuthRebuildMixin, StoreBase):
 
     async def shutdown(self) -> None:
         """Plugin unload: stop butlerd politely (``--destiny-pid`` is the backstop)."""
+        if self._auth is not None:
+            await self._auth.cancel_desktop()
         await self._library.cancel_read()
         await self._daemon.shutdown()

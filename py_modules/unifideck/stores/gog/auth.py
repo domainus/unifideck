@@ -17,6 +17,7 @@ explicit error codes.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import urllib.parse
 from typing import Any
@@ -26,6 +27,7 @@ from unifideck.core.types import AuthResult, Events, Result
 from unifideck.event_bus.event_bus import EventBus
 from unifideck.security import audit_auth_flow
 
+from . import ardia
 from .config import GOG_AUTH_URL_FILE, GOGConfig
 from .tokens import ExchangeOutcome, GOGTokenManager
 
@@ -41,12 +43,15 @@ class GOGBrowserAuth:
         orchestrator: AuthOrchestrator,
         tokens: GOGTokenManager,
         config: GOGConfig,
+        browser: Any = None,
     ) -> None:
         """Initialize the instance."""
         self._bus = bus
         self._orch = orchestrator
         self._tokens = tokens
         self._config = config
+        self._browser = browser
+        self._desktop_task: asyncio.Task[None] | None = None
 
     @audit_auth_flow(store="gog", method="oauth_browser")
     async def start_auth(self) -> AuthResult:
@@ -57,6 +62,43 @@ class GOGBrowserAuth:
                 error="config_invalid",
                 store="gog",
             )
+        await self._cancel_desktop()
+        cli = await asyncio.to_thread(ardia.cli_path) if self._browser else None
+        if cli:
+            self._orch.cancel_background()
+            await self._bus.emit(Events.STORE_AUTH_STARTED, store="gog")
+            self._desktop_task = asyncio.create_task(self._sign_in_desktop(cli))
+            return AuthResult(success=True, store="gog", metadata={"pending": True, "browser_managed": True})
+        return await self._start_chromium()
+
+    async def _cancel_desktop(self) -> None:
+        task, self._desktop_task = self._desktop_task, None
+        if task and not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def _sign_in_desktop(self, cli: str) -> None:
+        try:
+            url = await self._build_auth_url()
+            code = await ardia.authorize(cli, url)
+            if code is None:
+                await self._bus.emit(Events.STORE_AUTH_FAILED, store="gog", error="cancelled")
+                return
+            if code and (await self._exchange_code(code)).success:
+                await self._bus.emit(Events.STORE_AUTH_COMPLETE, store="gog")
+                return
+            logger.info("[GOG] Ardia handoff unavailable, opening Chromium")
+            result = await self._start_chromium()
+            if not result.success:  # The orchestrator already emitted the error.
+                return
+            if await asyncio.to_thread(self._browser.launch_auth, url):
+                return
+        except Exception as exc:
+            logger.warning("[GOG] Browser handoff failed (%s)", type(exc).__name__)
+        self._orch.cancel_background()
+        await self._bus.emit(Events.STORE_AUTH_FAILED, store="gog", error="browser_launch_failed")
+
+    async def _start_chromium(self) -> AuthResult:
         return await self._orch.run_flow(
             get_url=self._build_auth_url,
             allowed_uris=list(
@@ -121,6 +163,7 @@ class GOGBrowserAuth:
 
     async def logout(self, browser_monitor: Any | None = None) -> Result:
         """Logout."""
+        await self._cancel_desktop()
         self._orch.cancel_background()
         await self._tokens.clear()
         if browser_monitor is not None:

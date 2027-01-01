@@ -247,7 +247,7 @@ export function GameRuntime({
     <div style={{ fontSize: 12, overflowWrap: "anywhere" }}>
       {t(labels[platform])}
       {appId != null &&
-        (platform === "proton" ||
+        (platform === "proton" || platform === "wine" ||
           (platform === "unknown" && /Linux/.test(navigator.platform))) && (
           <DialogButton
             style={{

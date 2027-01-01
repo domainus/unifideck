@@ -26,6 +26,8 @@ from yarl import URL
 
 from unifideck.core.net.ssl_helpers import ssl_ctx_strict
 
+from . import ardia
+
 logger = logging.getLogger(__name__)
 
 AUTHORIZE_URL = "https://play.dlsite.com/api/authorize"
@@ -231,10 +233,17 @@ class DlsiteSessionStore:
 
     def save(self, cookies: list[dict[str, Any]], customer_id: str) -> None:
         """Persist filtered cookies and customer_id, owner-readable only."""
-        self._data = {
-            "customer_id": customer_id,
-            "cookies": filter_cdp_cookies(cookies),
-        }
+        self._persist({"customer_id": customer_id, "cookies": filter_cdp_cookies(cookies)})
+
+    def use_ardia(self, customer_id: str) -> None:
+        self._persist({"customer_id": customer_id, "browser": "ardia"})
+
+    @property
+    def uses_ardia(self) -> bool:
+        return self._data.get("browser") == "ardia" and bool(self.customer_id)
+
+    def _persist(self, data: dict[str, Any]) -> None:
+        self._data = data
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             self._path.write_text(
@@ -263,7 +272,7 @@ class DlsiteSessionStore:
         return str(self._data.get("customer_id") or "")
 
     def has_session(self) -> bool:
-        return bool(self.cookies)
+        return self.uses_ardia or bool(self.cookies)
 
     def build_cookie_jar(
         self, override_cookies: list[dict[str, Any]] | None = None,
@@ -318,6 +327,8 @@ class DlsiteApiClient:
         self, override_cookies: list[dict[str, Any]] | None = None,
     ) -> str | None:
         """Query ``/api/authorize`` and return the customer_id if signed in."""
+        if override_cookies is None and self._sessions.uses_ardia:
+            return parse_customer_id(await ardia.query("identity", self._sessions.customer_id))
         async with self._make_session(override_cookies) as session:
             async with session.get(AUTHORIZE_URL) as resp:
                 if resp.status == 401:
@@ -334,6 +345,11 @@ class DlsiteApiClient:
         override_cookies: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Query ``/api/v4/content/count`` and cache its ``page_limit``."""
+        if override_cookies is None and self._sessions.uses_ardia:
+            data = await ardia.query("count", self._sessions.customer_id)
+            if not isinstance(data, dict):
+                raise DlsiteAuthError("Ardia session unavailable")
+            return data
         async with self._make_session(override_cookies) as session:
             async with session.get(CONTENT_COUNT_URL, params={"last": last}) as resp:
                 if resp.status == 401:
@@ -363,6 +379,8 @@ class DlsiteApiClient:
 
     async def get_sales(self, *, last: int = 0) -> list[dict[str, Any]]:
         """Fetch the list of owned ``{workno, sales_date}`` records."""
+        if self._sessions.uses_ardia:
+            return await self._browser_rows("sales")
         async with self._make_session(total_timeout=60.0) as session:
             async with session.get(CONTENT_SALES_URL, params={"last": last}) as resp:
                 if resp.status == 401:
@@ -390,10 +408,18 @@ class DlsiteApiClient:
         batch = payload.get("works", []) if isinstance(payload, dict) else []
         return True, [item for item in batch if isinstance(item, dict)]
 
+    async def _browser_rows(self, operation: str, ids: list[str] | None = None) -> list[dict[str, Any]]:
+        rows = await ardia.query(operation, self._sessions.customer_id, ids)
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise DlsiteAuthError("Ardia could not read the connected DLsite library")
+        return rows
+
     async def get_works(self, worknos: list[str]) -> list[dict[str, Any]]:
         """Fetch work details using bounded concurrency over one pooled session."""
         if not worknos:
             return []
+        if self._sessions.uses_ardia:
+            return await self._browser_rows("works", worknos)
         limit = max(1, self._batch_limit)
         async with self._make_session(total_timeout=60.0) as session:
             # Probe first batch to handle server-side chunk size fallback cleanly.

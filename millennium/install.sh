@@ -189,7 +189,11 @@ if [ -d "${REPO_ROOT}/defaults" ]; then
 elif [ -f "${REPO_ROOT}/config.json" ]; then
     cp "${REPO_ROOT}/config.json" "${APP_DIR}/defaults/config.json"
 fi
-rsync -a "${REPO_ROOT}/bin/" "${APP_DIR}/bin/"
+if [ "${OS}" = "Darwin" ]; then
+    rsync -a --exclude=butler/ "${REPO_ROOT}/bin/" "${APP_DIR}/bin/"
+else
+    rsync -a "${REPO_ROOT}/bin/" "${APP_DIR}/bin/"
+fi
 cp "${REPO_ROOT}/main.py" "${APP_DIR}/main.py"
 cp "${REPO_ROOT}/plugin.json" "${APP_DIR}/plugin.json"
 cp "${REPO_ROOT}/package.json" "${APP_DIR}/package.json"
@@ -204,6 +208,9 @@ if [ "${OS}" = "Darwin" ] && [ -x "${REPO_ROOT}/tools/unifideck-iroh/target/rele
 fi
 [ -f "${APP_DIR}/bin/unifideck-iroh" ] && chmod +x "${APP_DIR}/bin/unifideck-iroh"
 
+if [ "${OS}" = "Darwin" ]; then
+    python3 "${APP_DIR}/py_modules/unifideck/core/binaries/mac_tools.py" "${APP_DIR}/bin"
+fi
 if [ "${OS}" = "Linux" ] && [ "${ARCH}" = "x86_64" ]; then
     python3 - "${APP_DIR}/package.json" "${APP_DIR}/bin" <<'PY'
 import hashlib, json, pathlib, stat, sys, urllib.request
@@ -234,18 +241,41 @@ for item in pkg.get("remote_binary", []):
         print(f"  WARNING: failed to download {name}: {exc}", file=sys.stderr)
         tmp.unlink(missing_ok=True)
 
-# Pinned itch.io butler archive (matches build-plugin.sh; includes 7z.so + libc7zip.so)
+PY
+fi
+
+# Keep the CLI and its extraction libraries from the same pinned archive.
+case "${OS}-${ARCH}" in
+    Darwin-arm64|Darwin-aarch64) target=darwin-arm64 ;;
+    Darwin-x86_64) target=darwin-amd64 ;;
+    Linux-x86_64) target=linux-amd64 ;;
+    *) target="" ;;
+esac
+if [ -n "$target" ]; then
+    python3 - "${APP_DIR}/bin" "$target" <<'PY'
+import hashlib, pathlib, shutil, stat, sys, tempfile, urllib.request, zipfile
+
+bin_dir = pathlib.Path(sys.argv[1])
+target = sys.argv[2]
 butler_dir = bin_dir / "butler"
-butler_bin = butler_dir / "butler"
-if not (butler_bin.exists() and (butler_dir / "7z.so").exists() and (butler_dir / "libc7zip.so").exists()):
-    import shutil, tempfile, zipfile
-    butler_url = "https://broth.itch.zone/butler/linux-amd64/15.31.0/archive/default"
-    butler_sha = "4f2a3f22b12f870923504d4b6935535cad377b45859f5fe9419e3adc0611a48c"
+butler_sha = {
+    "linux-amd64": "4f2a3f22b12f870923504d4b6935535cad377b45859f5fe9419e3adc0611a48c",
+    "darwin-arm64": "5a5fcd3dc83de480748223388d9b5d6eab8df786bedb5d6730ffe59df87b2c5b",
+    "darwin-amd64": "70a4b8543fddee7031052ea76f1846ba071913148e20cf7a2f18421702fc1929",
+}[target]
+lib = "libc7zip.dylib" if target.startswith("darwin") else "libc7zip.so"
+stamp = butler_dir / ".archive-sha256"
+matching_archive = target == "linux-amd64" or (stamp.is_file() and stamp.read_text() == butler_sha)
+if not (matching_archive and
+        all((butler_dir / name).is_file() for name in ("butler", "7z.so", lib))):
+    butler_url = f"https://broth.itch.zone/butler/{target}/15.31.0/archive/default"
     print("  Downloading butler 15.31.0...")
     tmp_dir = pathlib.Path(tempfile.mkdtemp(prefix=".butler-", dir=bin_dir))
     try:
         zpath = tmp_dir / "butler.zip"
-        urllib.request.urlretrieve(butler_url, zpath)
+        request = urllib.request.Request(butler_url, headers={"User-Agent": "OpenAI File Downloader, XaiImageApiFetch/1.0"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            zpath.write_bytes(response.read())
         digest = hashlib.sha256(zpath.read_bytes()).hexdigest().lower()
         if digest != butler_sha:
             print("  WARNING: checksum mismatch for butler, skipping", file=sys.stderr)
@@ -255,6 +285,7 @@ if not (butler_bin.exists() and (butler_dir / "7z.so").exists() and (butler_dir 
                 zf.extractall(out_dir)
             extracted_bin = out_dir / "butler"
             extracted_bin.chmod(extracted_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            (out_dir / stamp.name).write_text(butler_sha)
             if butler_dir.exists():
                 shutil.rmtree(butler_dir)
             out_dir.replace(butler_dir)

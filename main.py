@@ -52,7 +52,13 @@ DECKY_PLUGIN_RUNTIME_DIR = os.environ.get(
     str(Path("~/.local/share/unifideck").expanduser()),
 )
 
-sys.path.insert(0, str(Path(DECKY_PLUGIN_DIR) / "py_modules"))
+# On macOS the isolated venv supplies native extensions. The release ZIP
+# also contains Linux wheels under py_modules, including rpds and aiohttp.
+_modules = str(Path(DECKY_PLUGIN_DIR) / "py_modules")
+if sys.platform == "darwin" and os.getenv("UNIFIDECK_RUNTIME") == "millennium":
+    sys.path.append(_modules)
+else:
+    sys.path.insert(0, _modules)
 # ``py_modules/_vendor/`` holds vendored modules whose names would
 # shadow stdlib/library modules at the top of ``py_modules``.
 # Currently only ``typing_extensions.py`` lives there — mypy 1.10+

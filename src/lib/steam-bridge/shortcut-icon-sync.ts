@@ -183,6 +183,7 @@ export function resetShortcutIconSyncState(): void {
 }
 
 interface ParsedShortcutIconsPayload {
+  macIcons?: Record<string, unknown>;
   icons: Record<string, string>;
   vdfAppIds: string[];
   vdfUnreadable: boolean;
@@ -201,6 +202,7 @@ function parseShortcutIconsPayload(
       ? raw.vdf_appids.map(String)
       : [];
     return {
+      macIcons: isPlainRecord(raw.mac_icons) ? raw.mac_icons : undefined,
       icons: raw.icons as Record<string, string>,
       vdfAppIds,
       vdfUnreadable: Boolean(raw.vdf_unreadable),
@@ -293,7 +295,9 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
     const unsignedId = toUnsignedAppId(ov.appid);
     const iconPath = icons[String(unsignedId)];
     if (!iconPath) continue;
-    if (!force) {
+    const custom = payload.macIcons?.[String(unsignedId)];
+    if (typeof custom === "string" && custom && ov.icon_data === custom) continue;
+    if (!custom && !force) {
       const hasLiveIcon =
         typeof ov.icon_data === "string" && ov.icon_data.length > 0;
       if (hasLiveIcon || appliedIconByAppId.get(unsignedId) === iconPath) {
@@ -309,6 +313,17 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
     const chunk = pending.slice(i, i + CHUNK_SIZE);
     for (const item of chunk) {
       try {
+        // NotProton renders the PE resource on RequestIconDataForApp. Use
+        // the grid image directly without changing the Steam launch target.
+        const custom = payload.macIcons?.[String(item.unsignedId)];
+        if (typeof custom === "string" && custom) {
+          item.ov.icon_data_format = custom.startsWith("iVBOR") ? "png" : "jpeg";
+          item.ov.icon_data = custom;
+          targetIds.add(item.unsignedId);
+          applied++;
+          console.log(`[Unifideck] Applied custom Mac icon for ${item.unsignedId}`);
+          continue;
+        }
         // If replacing an icon at the exact same path, clear first so Steam's
         // C++ SetShortcutIcon does not short-circuit on string equality.
         if (force && appliedIconByAppId.get(item.unsignedId) === item.path) {

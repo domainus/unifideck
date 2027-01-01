@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 import os
 from pathlib import Path
@@ -354,8 +355,12 @@ class UIRPCMixin:
         if not grid_dir:
             return {"icons": {}, "vdf_appids": [], "vdf_unreadable": False}
         shortcuts_path, launcher_path = self._resolve_shortcuts_meta()
+        from unifideck.services.shortcut.notproton import mac_millennium
+        from unifideck.utils.paths import get_games_map_path
+
+        games_map = get_games_map_path(getattr(self, "config", None)) if mac_millennium() else ""
         return await asyncio.to_thread(
-            _collect_shortcut_icon_payload, grid_dir, shortcuts_path, launcher_path,
+            _collect_shortcut_icon_payload, grid_dir, shortcuts_path, launcher_path, games_map,
         )
 
     def _resolve_shortcuts_meta(self) -> tuple[str, str]:
@@ -384,8 +389,32 @@ class UIRPCMixin:
         return str(Path(sc_path).parent / "grid") if sc_path else ""
 
 
+def _mac_shortcut_icons(icons: dict[str, str], games_map: str, launcher: str) -> dict[str, str]:
+    """NotProton can return the embedded PE icon even when Steam has a custom PNG."""
+    from unifideck.services.shortcut.games_map import parse_games_map
+    from unifideck.services.shortcut.notproton import managed_game
+
+    try:
+        games = parse_games_map(Path(games_map).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    result = {}
+    for key, row in games.items():
+        appid = str(row.app_id & 0xffffffff)
+        if appid not in icons or not row.exe.lower().endswith(".exe") or not managed_game(key, row, launcher):
+            continue
+        try:
+            with Path(icons[appid]).open("rb") as stream:
+                data = stream.read(1024 * 1024 + 1)
+        except OSError:
+            continue
+        if len(data) <= 1024 * 1024 and data.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+            result[appid] = base64.b64encode(data).decode("ascii")
+    return result
+
+
 def _collect_shortcut_icon_payload(
-    grid_dir: str, shortcuts_path: str, launcher_path: str,
+    grid_dir: str, shortcuts_path: str, launcher_path: str, games_map: str = "",
 ) -> dict[str, Any]:
     """Build the ``get_shortcut_icons`` response payload off the event loop."""
     icons = _scan_grid_icons(grid_dir)
@@ -394,6 +423,7 @@ def _collect_shortcut_icon_payload(
     )
     return {
         "icons": icons,
+        **({"mac_icons": _mac_shortcut_icons(icons, games_map, launcher_path)} if games_map else {}),
         "vdf_appids": vdf_appids,
         "vdf_unreadable": vdf_unreadable,
     }

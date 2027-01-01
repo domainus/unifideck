@@ -31,6 +31,21 @@ describe("syncShortcutIcons", () => {
     g.window = {} as Record<string, unknown>;
   });
 
+  it("restores managed Mac artwork over an embedded PE icon without changing the shortcut", async () => {
+    const apps = { SetShortcutIcon: vi.fn(), RequestIconDataForApp: vi.fn() };
+    const ov = { appid: -1242675615, app_type: NON_STEAM, icon_data: "embedded", icon_data_format: "ico" };
+    g.window = { SteamClient: { Apps: apps }, appStore: { m_mapApps: new Map([[ov.appid, ov]]) } };
+    callMock.mockResolvedValue({ success: true, data: {
+      icons: { "3052291681": "/grid/3052291681_icon.png" },
+      mac_icons: { "3052291681": "iVBORw0KGgo=" },
+    } });
+    expect((await syncShortcutIcons()).applied).toBe(1);
+    expect(ov.icon_data).toBe("iVBORw0KGgo=");
+    expect(ov.icon_data_format).toBe("png");
+    expect(apps.SetShortcutIcon).not.toHaveBeenCalled();
+    expect(apps.RequestIconDataForApp).not.toHaveBeenCalled();
+  });
+
   afterEach(() => {
     g.window = originalWindow;
   });

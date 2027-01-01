@@ -160,6 +160,19 @@ describe("AuthDispatcher — device-code sign-in", () => {
     expect(pending?.windowOpen).toBe(true);
   });
 
+  it("waits for managed GOG sign-in without opening a second window", async () => {
+    const { AuthDispatcher } = await import("./AuthDispatcher");
+    const { launchGogAuthViaShortcut } = await import("../../utils/authShortcutLaunch");
+    mockCall.mockResolvedValueOnce({
+      success: true, store: "gog", metadata: { pending: true, browser_managed: true },
+    });
+    const promise = AuthDispatcher.start("gog");
+    await flush();
+    expect(launchGogAuthViaShortcut).not.toHaveBeenCalled();
+    emit("store_auth_complete", { store: "gog" });
+    expect(await promise).toMatchObject({ success: true, store: "gog" });
+  });
+
   it("keeps waiting when the window closes, then succeeds on the backend's event", async () => {
     const { pendingSignIns, promise } = await startDeviceFlow();
     windowClosed(MS_APP_ID);

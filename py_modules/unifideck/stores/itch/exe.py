@@ -24,7 +24,7 @@ from typing import Any
 
 from unifideck.stores.shared.launch_target import find_executable, is_named_native_entry
 
-from .uploads import upload_platforms
+from .uploads import native_platform, upload_platforms
 
 logger = logging.getLogger(__name__)
 
@@ -39,11 +39,13 @@ def upload_platform(upload: dict[str, Any]) -> str:
     Untagged uploads use the filename guess from ``uploads.upload_platforms``.
     """
     platforms = upload_platforms(upload)
-    return "linux" if platforms.get("linux") else "windows"
+    return native_platform() if platforms.get(native_platform()) else "windows"
 
 
 def resolve_launch_target(install_dir: str, platform: str, title: str) -> str | None:
     """Absolute path of the file to launch, or None when nothing is runnable."""
+    if native_platform() == "osx":
+        return find_executable(install_dir, prefer_native=True, title=title)
     manifest = manifest_play_target(install_dir, platform)
     if manifest:
         return manifest

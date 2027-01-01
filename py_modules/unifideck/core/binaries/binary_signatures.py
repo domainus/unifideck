@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import platform
+import sys
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -79,6 +81,13 @@ _KNOWN_HASHES: dict[str, str] = {
 }
 
 
+# Extracted executables from the darwin archives pinned in millennium/install.sh.
+_MAC_BUTLER_HASHES = {
+    "arm64": "f1405fee4efdf246b0437b1d55b79e163c0e89faa548e7241a8fe0bcbb7a0701",
+    "x86_64": "54551e648ce42d350cd41404d85cb1725df8d8a811adbaf9e0e1015f725bdc8e",
+}
+
+
 def compute_sha256(path: str, chunk_size: int = 65536) -> str | None:
     """Return the hex SHA256 of a file, or None if it can't be read.
 
@@ -123,6 +132,12 @@ def verify_bundled_binary(
 
     """
     expected = _KNOWN_HASHES.get(tool_name, "")
+    if sys.platform == "darwin":
+        from .mac_tools import TOOLS, asset
+        if tool_name in TOOLS:
+            expected = asset(tool_name)[1]
+    if tool_name == "butler" and sys.platform == "darwin":
+        expected = _MAC_BUTLER_HASHES.get(platform.machine(), "")
     if not expected:
         logger.debug(
             "[binary_signatures] No reference hash for %s — "

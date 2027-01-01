@@ -261,6 +261,20 @@ export function definePlugin(
   return async () => {
     installMillenniumUpdaterBridge();
     installMillenniumAuthLaunchBridge();
+    if (navigator.platform.startsWith("Mac")) {
+      Object.assign(window, {
+        __UNIFIDECK_PREPARE_STEAM_RESTART__: async () => {
+          try {
+            const result = await call<[], { success: boolean }>("prepare_steam_restart");
+            if (result.success) return true;
+          } catch (error) {
+            console.warn("[Unifideck] Cannot prepare Steam restart", error);
+          }
+          toaster.toast({ title: "Unifideck", body: "Could not schedule a restart. Steam was left open." });
+          return false;
+        },
+      });
+    }
     const result = await fn();
     return {
       ...result,

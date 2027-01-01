@@ -244,7 +244,7 @@ LEGENDARY_URL="https://github.com/Heroic-Games-Launcher/legendary/releases/downl
 GOGDL_URL="https://github.com/Heroic-Games-Launcher/heroic-gogdl/releases/download/v1.3.0/gogdl_linux_x86_64"
 NILE_URL="https://github.com/imLinguin/nile/releases/download/v1.1.2/nile_linux_x86_64"
 COMET_URL="https://github.com/imLinguin/comet/releases/download/v0.4.1/comet-x86_64-unknown-linux-gnu"
-WINETRICKS_URL="https://raw.githubusercontent.com/Winetricks/winetricks/20260125/src/winetricks"
+WINETRICKS_URL="https://raw.githubusercontent.com/Winetricks/winetricks/b76e1ee79ac57d7aceb384f74518fc423265810c/src/winetricks"
 
 # butler (itch.io) is the one bundled binary that ships as an ARCHIVE: the
 # broth zip holds `butler` plus the `7z.so` and `libc7zip.so` it dlopen()s
