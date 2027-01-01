@@ -319,6 +319,7 @@ class _GamesMapMixin(_ReconcilePhasesMixin):
         if not self._bus:
             return
         from unifideck.core.types.events import Events
+
         from .notproton import target
         key = f"{store}:{store_game_id}"
         plan = target(key, self._games_map[key], self._launcher_path)

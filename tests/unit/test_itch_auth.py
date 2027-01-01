@@ -115,7 +115,8 @@ async def test_valid_saved_login_skips_the_browser() -> None:
     bus.emit.assert_awaited_with(Events.STORE_AUTH_COMPLETE, store="itch")
 
 
-async def test_rejected_saved_login_opens_the_edge_flow_with_the_key_capture() -> None:
+async def test_rejected_saved_login_opens_the_edge_flow_with_the_key_capture(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("unifideck.stores.itch.auth.ardia.cli_path", lambda: None)
     flow, _bus, orch = _flow(_Daemon(profiles=[{"id": 7}], saved_ok=False))
     result = await flow.start_auth()
     assert result.success and result.url
@@ -177,7 +178,8 @@ async def test_an_unrelated_probe_failure_does_not_reject_the_key() -> None:
     assert not any(m == "Profile.Forget" for m, _ in daemon.calls)
 
 
-async def test_a_saved_scoped_key_opens_the_edge_flow() -> None:
+async def test_a_saved_scoped_key_opens_the_edge_flow(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("unifideck.stores.itch.auth.ardia.cli_path", lambda: None)
     # Otherwise "Sign in" would report success and keep the useless key.
     daemon = _Daemon(profiles=[{"id": 7}], saved_scoped=True)
     flow, _bus, orch = _flow(daemon)

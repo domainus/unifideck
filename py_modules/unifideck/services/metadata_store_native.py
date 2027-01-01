@@ -16,17 +16,20 @@ from __future__ import annotations
 import html
 import logging
 import re
+import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
 
+from unifideck.core.title_localization import normalize_match_key, vndb_search_title
 from unifideck.core.title_translator import (
     strip_promo_tags,
     translate_text_fields,
 )
 from unifideck.services.metadata_store_apis import (
     fetch_dlsite_product,
+    fetch_dmm_product,
     fetch_jastusa_product,
 )
 
@@ -49,7 +52,6 @@ _BBCODE_URL_RE = re.compile(r"\[url=[^\]]+\](.*?)\[/url\]", re.IGNORECASE | re.D
 _BBCODE_TAG_RE = re.compile(r"\[/?[a-z]+(?:=[^\]]*)?\]", re.IGNORECASE)
 _WS_RE = re.compile(r"[ \t]+")
 _MULTI_NL_RE = re.compile(r"\n{3,}")
-_NON_ALNUM_RE = re.compile(r"[\W_]+", re.UNICODE)
 _EDITION_SUFFIX_RE = re.compile(
     r"\s*(?:\(|\[|【)\s*(?:english|en|jp|japanese|uncensored|18\+|r18|steam|ver\.?[^)\]】]*)\s*(?:\)|\]|】)\s*",
     re.IGNORECASE,
@@ -94,6 +96,10 @@ _NATIVE_META_KEYS = (
 )
 
 
+def _is_fanza(game: Game) -> bool:
+    return game.store == "dmm" and game.store_game_id.startswith(("doujin_", "dlsoft_", "doujin:", "dlsoft:"))
+
+
 def needs_store_native_topup(game: Game, cached: Any) -> bool:
     """True when an extra-store cache entry predates store-native enrichment."""
     if game.store not in EXTRA_METADATA_STORES:
@@ -103,6 +109,10 @@ def needs_store_native_topup(game: Game, cached: Any) -> bool:
         return False
     if not isinstance(cached, dict) or not cached:
         return True
+    if _is_fanza(game):
+        retry = cached.get("_fanza_retry")
+        if not isinstance(retry, (int, float)) or 0 < retry <= time.time():
+            return True
     return cached.get(STORE_NATIVE_SCHEMA_KEY) != STORE_NATIVE_SCHEMA
 
 
@@ -224,7 +234,7 @@ def _strip_edition_suffixes(text: str) -> str:
 
 
 def _norm_title_key(text: str) -> str:
-    return _NON_ALNUM_RE.sub("", _strip_edition_suffixes(text).lower())
+    return normalize_match_key(_strip_edition_suffixes(text))
 
 
 def _vndb_matches_game(entry: dict[str, Any], candidates: set[str]) -> bool:
@@ -251,7 +261,7 @@ async def fetch_vndb_fallback(
     if not candidates:
         return {}
     payload = {
-        "filters": ["search", "=", query],
+        "filters": ["search", "=", vndb_search_title(query)],
         "fields": "id,title,alttitle,released,description,rating,votecount,developers.name,tags.name,tags.rating,tags.spoiler",
         "results": 3,
     }
@@ -433,14 +443,18 @@ async def fetch_store_native(
     ):
         api_meta = await _fetch_store_product_api(game, session)
         native = merge_metadata_layers(native, api_meta)
+    if _is_fanza(game) and native.get("genres") in (["ゲーム"], ["game"], ["Game"], ["GAME"]):
+        native.pop("genres")
     needs_vndb = (
         game.store not in ("itch", "selfhosted")
         and (not native.get("description") or not native.get("release_date") or not native.get("developer"))
     )
-    if needs_vndb:
+    if needs_vndb or (game.store == "dmm" and not native.get("review_score")):
         vndb = await fetch_vndb_fallback(game, session=session)
         # Prefer store-native fields when already present; fill gaps from VNDB.
         native = merge_metadata_layers(vndb, native)
+    if _is_fanza(game):
+        native = await _top_up_fanza(game, native)
     await _translate_native_payload(native, config, session)
 
     raw_genres = native.get("genres")
@@ -456,64 +470,59 @@ async def fetch_store_native(
     return native
 
 
-def _format_appdetails_entry(game: Game, entry: dict[str, Any]) -> dict[str, Any] | None:
-    """Project a composite ``metadata[store:game_id]`` record to Steam ``AppDetailsRaw``."""
-    from unifideck.core.store_urls import store_game_url
+def _fanza_product(page: str) -> dict[str, Any]:
+    """Use Product JSON-LD only, never navigation text or individual reviews."""
+    import json
 
-    desc = str(entry.get("description") or entry.get("summary") or "").strip()
-    orig = str(game.original_title or entry.get("original_title") or "").strip()
-    if orig and orig != game.title:
-        prefix = f"Original title: {orig}"
-        desc = f"{prefix}\n\n{desc}" if desc else prefix
-    dev = str(entry.get("developer") or "").strip()
-    pub = str(entry.get("publisher") or "").strip()
-    rel = str(entry.get("release_date") or "").strip()
-    raw_genres = entry.get("genres")
-    genres = (
-        [{"id": idx + 1, "description": str(g)} for idx, g in enumerate(raw_genres) if g]
-        if isinstance(raw_genres, list)
-        else []
-    )
-    if not (desc or dev or pub or rel or genres):
-        return None
-    return {
-        "name": game.title,
-        "short_description": desc,
-        "detailed_description": desc,
-        "developers": [dev] if dev else [],
-        "publishers": [pub] if pub else [],
-        "release_date": {"date": rel} if rel else {},
-        "genres": genres,
-        "website": store_game_url(game.store, game.store_game_id, game.title, game.metadata),
-    }
-
-
-def build_shortcut_appdetails_map(
-    cache: Any,
-    games: list[Game],
-) -> dict[str, dict[str, Any]]:
-    """Build ``{str(unsigned_shortcut_appid): AppDetailsRaw}`` for Desktop Steam spoofing.
-
-    Covers shortcuts that have no real Steam Store match (e.g. DLsite, JAST USA,
-    FANZA/DMM) so Desktop Steam (Millennium) and Steam-Enhanced show their
-    description, developer/circle, publisher, release date, and store link.
-    """
-    stores = getattr(cache, "_stores", None)
-    if not isinstance(stores, dict):
-        return {}
-    meta_store = stores.get("metadata")
-    meta_data = getattr(meta_store, "_data", None)
-    if not isinstance(meta_data, dict):
-        return {}
-    out: dict[str, dict[str, Any]] = {}
-    for game in games:
-        app_id = getattr(game, "app_id", 0)
-        if not isinstance(app_id, int) or not app_id:
+    for raw in re.findall(r"<script[^>]*application/ld\+json[^>]*>(.*?)</script>", page, re.S | re.I):
+        try:
+            item = json.loads(raw)
+        except (ValueError, RecursionError):
             continue
-        entry = meta_data.get(f"{game.store}:{game.store_game_id}")
-        if not isinstance(entry, dict) or entry.get("_negative"):
-            continue
-        shaped = _format_appdetails_entry(game, entry)
-        if shaped is not None:
-            out[str(app_id & 0xFFFFFFFF)] = shaped
-    return out
+        if isinstance(item, dict) and item.get("@type") == "Product":
+            return item
+    return {}
+
+
+def _parse_fanza(page: str) -> dict[str, Any]:
+    item = _fanza_product(page)
+    if not item:
+        return {}
+    result: dict[str, Any] = {}
+    # Doujin JSON-LD summarizes price and reviews. Its Open Graph field is the synopsis.
+    og = re.search(r'<meta property="og:description" content="([^"]+)"', page)
+    raw = og[1] if og and item.get("sku") else item.get("description")
+    if desc := clean_description(raw):
+        result["description"] = desc[:900]
+    genre = re.search(r">ゲームジャンル</(?:dt|p)>\s*(?:</div>\s*<div[^>]*>\s*)?<(?:p|dd)\b[^>]*>([^<]+)", page)
+    if genre:
+        result["genres"] = [html.unescape(genre[1]).strip()]
+    released = re.search(r">配信開始日</dt>\s*<dd[^>]*>([^<]+)", page)
+    if released and (date := normalize_release_date(released[1])):
+        result["release_date"] = date
+    return {**result, **_fanza_rating(item.get("aggregateRating"))}
+
+
+def _fanza_rating(rating: Any) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    if isinstance(rating, dict):
+        try:
+            pct = float(rating["ratingValue"]) * 100 / float(rating.get("bestRating", 5))
+            count = int(rating.get("ratingCount") or 0)
+            score, percentage = vndb_rating_to_steam_review(pct, count)
+        except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError):
+            return result
+        if 0 < pct <= 100 and count > 0:
+            result["fanza_rating"] = {"stars": round(pct / 20, 1), "count": count}
+        if score:
+            result.update(review_score=score, review_percentage=percentage)
+    return result
+
+
+async def _top_up_fanza(game: Game, native: dict[str, Any]) -> dict[str, Any]:
+    product = _parse_fanza(await fetch_dmm_product(game.store_game_id, game.metadata))
+    native = merge_metadata_layers(product, native)
+    complete = all(native.get(k) for k in ("description", "genres", "release_date", "fanza_rating"))
+    # Zero is complete. Retry partial listings weekly and failed requests in six hours.
+    native["_fanza_retry"] = 0 if complete else time.time() + (604800 if product else 21600)
+    return native

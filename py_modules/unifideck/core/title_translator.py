@@ -66,8 +66,9 @@ def has_foreign_script(text: str) -> bool:
 
 
 def strip_promo_tags(title: str) -> str:
-    """Remove leading Japanese store promo brackets when a title remains."""
+    """Remove leading store promotions and trailing award notices when a title remains."""
     cleaned = _PROMO_BRACKET_RE.sub("", title).strip()
+    cleaned = re.sub(r"【萌えゲーアワード[^】]{0,64}】$", "", cleaned).strip()
     return cleaned if cleaned else title.strip()
 
 

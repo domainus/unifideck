@@ -33,11 +33,10 @@ from unifideck.core.types import InstallResult, Result
 from unifideck.stores.shared.install_target import install_target
 
 from .butlerd import ButlerDaemon, ButlerdConnection, ButlerdError
-from .uploads import native_platform
 from .exe import resolve_launch_target, upload_platform
 from .library import STORE, ItchLibraryReader
 from .progress import ProgressCallback, ProgressTracker
-from .uploads import choose_upload
+from .uploads import choose_upload, native_platform
 
 logger = logging.getLogger(__name__)
 

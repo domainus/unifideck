@@ -170,6 +170,12 @@ const DesktopInfoBody: FC<{
           <StoreIcon store={game.store} size={14} />
           {storeName}
         </span>
+        {meta.fanza_rating && (
+          <span>
+            ★ {meta.fanza_rating.stars.toLocaleString()} / 5 (
+            {meta.fanza_rating.count.toLocaleString()})
+          </span>
+        )}
         {meta.metacritic != null && (
           <span
             style={{

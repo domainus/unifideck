@@ -108,8 +108,10 @@ export function LaunchReport({
           <div role="status">
             {data.notproton ? (
               <div>
-                NotProton · {data.notproton.prefix ? "Prefix ready" : "Prefix missing"}
-                {data.notproton.exit != null && ` · Exit code ${data.notproton.exit}`}
+                NotProton ·{" "}
+                {data.notproton.prefix ? "Prefix ready" : "Prefix missing"}
+                {data.notproton.exit != null &&
+                  ` · Exit code ${data.notproton.exit}`}
               </div>
             ) : data.failure ? (
               <>

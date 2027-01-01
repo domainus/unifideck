@@ -164,7 +164,17 @@ def store_search_url(store: str, title: str) -> str:
     return ""
 
 
-def _dmm_game_url(gid: str) -> str:
+def _dmm_game_url(gid: str, metadata: dict[str, object] | None = None) -> str:
+    # Library IDs use underscores. Older cached shortcuts use colons.
+    gid = gid.replace("doujin_", "doujin:", 1) if gid.startswith("doujin_") else gid
+    if gid.startswith("dlsoft_"):
+        gid = "dlsoft:" + gid[7:]
+    if gid.startswith("dlsoft:") and gid.endswith("_1"):
+        # Some bundle children have a library-only suffix. Require the cover
+        # to corroborate the base ID before linking to a different product.
+        cover = urllib.parse.urlsplit(str((metadata or {}).get("cover_url") or "")).path
+        if cover.endswith("/" + gid[7:-2] + "pl.jpg"):
+            gid = gid[:-2]
     if gid.startswith("doujin:"):
         cid = urllib.parse.quote(gid.removeprefix("doujin:"), safe="")
         return f"https://www.dmm.co.jp/dc/doujin/-/detail/=/cid={cid}/"
@@ -207,7 +217,7 @@ def store_game_url(
         if url:
             return url
     if store == "dmm" and gid:
-        url = _dmm_game_url(gid)
+        url = _dmm_game_url(gid, metadata)
         if url:
             return url
     if store == "selfhosted":

@@ -41,23 +41,32 @@ def asset(name: str) -> tuple[str, str]:
     return "https://github.com/" + url, digest
 
 
+def _download(name: str, url: str, digest: str) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "OpenAI File Downloader, XaiImageApiFetch/1.0"})
+    with urllib.request.urlopen(req, timeout=20) as response:
+        data: bytes = response.read(64 * 1024 * 1024)
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f"Checksum mismatch for {name}")
+    return data
+
+
+def _stage_tool(directory: Path, stage: Path, name: str) -> None:
+    url, digest = asset(name)
+    dest = directory / name
+    if dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == digest:
+        dest.chmod(0o755)
+        return
+    data = _download(name, url, digest)
+    tmp = stage / name
+    tmp.write_bytes(data)
+    tmp.chmod(0o755)
+
+
 def install(directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=directory) as stage:
         for name in TOOLS:
-            url, digest = asset(name)
-            dest = directory / name
-            if dest.is_file() and hashlib.sha256(dest.read_bytes()).hexdigest() == digest:
-                dest.chmod(0o755)
-                continue
-            req = urllib.request.Request(url, headers={"User-Agent": "OpenAI File Downloader, XaiImageApiFetch/1.0"})
-            with urllib.request.urlopen(req, timeout=20) as response:
-                data = response.read(64 * 1024 * 1024)
-            if hashlib.sha256(data).hexdigest() != digest:
-                raise ValueError(f"Checksum mismatch for {name}")
-            tmp = Path(stage) / name
-            tmp.write_bytes(data)
-            tmp.chmod(0o755)
+            _stage_tool(directory, Path(stage), name)
         for tmp in Path(stage).iterdir():
             tmp.replace(directory / tmp.name)
 

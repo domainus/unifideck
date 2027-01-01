@@ -39,6 +39,6 @@ async def test_ardia_exchange_fallback_and_cancel(monkeypatch, reply):
 
 async def test_untrusted_authorization_url_never_opens(monkeypatch):
     spawn = AsyncMock()
-    monkeypatch.setattr(ardia.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(ardia, "run", spawn)
     assert await ardia.authorize("ardia", "https://auth.gog.com.invalid/auth") == ""
     spawn.assert_not_called()

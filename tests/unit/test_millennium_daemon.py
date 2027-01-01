@@ -302,6 +302,7 @@ def test_mac_restart_only_reopens_after_exit(monkeypatch: pytest.MonkeyPatch, ex
 @pytest.mark.parametrize("ready", [True, False])
 def test_mac_store_tries_default_before_chrome(monkeypatch, store, ready):
     from unittest.mock import MagicMock
+
     from unifideck.auth.edge_browser import mac_store
 
     browser = MagicMock(is_installed=True)
@@ -322,6 +323,7 @@ def test_mac_store_tries_default_before_chrome(monkeypatch, store, ready):
 @pytest.mark.parametrize("ready", [True, False])
 def test_ardia_has_its_own_store_profile_and_detects_startup_failure(monkeypatch, tmp_path, ready):
     from unittest.mock import MagicMock
+
     from unifideck.auth.edge_browser import mac_store
 
     browser = MagicMock(cdp_port=9222)

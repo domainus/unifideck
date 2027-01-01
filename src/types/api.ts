@@ -43,6 +43,7 @@ export interface CompatTrackInfo {
  *  separate from {@link Game} so install-state and
  *  display-metadata can be cached and refreshed independently. */
 export interface GameMetadata {
+  fanza_rating?: { stars: number; count: number } | null;
   /** Real Steam App ID when the shortcut was resolved to a Steam
    *  store entry, ``0`` otherwise. Gates the steam:// nav buttons. */
   steam_app_id: number;

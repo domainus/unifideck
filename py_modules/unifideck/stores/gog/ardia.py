@@ -1,12 +1,13 @@
 """GOG OAuth in one owned tab of the user's default Ardia profile."""
 from __future__ import annotations
 
-import asyncio
 import json
 import secrets
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from unifideck.stores.shared.ardia import cli_path as cli_path, run
+from unifideck.stores.shared.ardia import cli_path, run
+
+__all__ = ["cli_path", "run"]
 
 _CALLBACK = "https://embed.gog.com/on_login_success"
 _SCRIPT = """

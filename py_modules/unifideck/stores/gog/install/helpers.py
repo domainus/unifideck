@@ -46,6 +46,45 @@ class _InstallHelpers:
         """Initialize the instance."""
         self._parent = parent
 
+    async def _probe_platform(self, game_id: str, trial_platform: str) -> tuple[int | None, bytes]:
+        env, creds_path, _gogdl_cleanup = await self._parent._tokens.acquire_gogdl_creds()
+        cmd = [
+            self._parent._gogdl_bin,
+            "--auth-config-path",
+            creds_path,
+            "info",
+            "--platform",
+            trial_platform,
+            game_id,
+        ]
+        stdout = b""
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                env=env,
+            )
+            try:
+                stdout, _stderr = await asyncio.wait_for(
+                    proc.communicate(),
+                    timeout=60,
+                )
+            except TimeoutError:
+                logger.warning(
+                    "[GOGInstaller] gogdl info timed out on "
+                    "%s/%s — killing subprocess",
+                    trial_platform,
+                    game_id,
+                )
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+                await proc.wait()
+                stdout = b""
+        finally:
+            await _gogdl_cleanup()
+        return proc.returncode, stdout
+
     async def probe_game_info(
         self, game_id: str,
     ) -> tuple[str, str | None, list[str], dict[str, Any]]:
@@ -57,43 +96,8 @@ class _InstallHelpers:
         languages: list[str] = []
         size_info: dict[str, Any] = {}
         for trial_platform in platforms:
-            env, creds_path, _gogdl_cleanup = await self._parent._tokens.acquire_gogdl_creds()
-            cmd = [
-                self._parent._gogdl_bin,
-                "--auth-config-path",
-                creds_path,
-                "info",
-                "--platform",
-                trial_platform,
-                game_id,
-            ]
-            stdout = b""
-            try:
-                proc = await asyncio.create_subprocess_exec(
-                    *cmd,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                    env=env,
-                )
-                try:
-                    stdout, _stderr = await asyncio.wait_for(
-                        proc.communicate(),
-                        timeout=60,
-                    )
-                except TimeoutError:
-                    logger.warning(
-                        "[GOGInstaller] gogdl info timed out on "
-                        "%s/%s — killing subprocess",
-                        trial_platform,
-                        game_id,
-                    )
-                    with contextlib.suppress(ProcessLookupError):
-                        proc.kill()
-                    await proc.wait()
-                    stdout = b""
-            finally:
-                await _gogdl_cleanup()
-            if proc.returncode != 0 and trial_platform == "linux":
+            status, stdout = await self._probe_platform(game_id, trial_platform)
+            if status != 0 and trial_platform == "linux":
                 logger.info(
                     "[GOGInstaller] no Linux build for %s, trying Windows",
                     game_id,

@@ -25,6 +25,7 @@ from .fetcher import (
     download_many_and_save,
     get_missing_kinds,
     save_derived_cover_icon,
+    save_title_logo,
 )
 from .store_fallbacks import store_artwork_headers
 from .store_metadata import (
@@ -211,6 +212,8 @@ class ArtworkService(_EventHandlersMixin):
             # cover forever; once the kind is filled the set changes anyway.
             set(fetch_store_fallback_urls(store, extras)) & target
         ):
+            if store == "dmm" and "logo" in target:
+                result["logo"] = await asyncio.to_thread(save_title_logo, self._grid_dir, app_id, title)
             logger.debug(
                 "[ArtworkService] skipping %s: missing set unchanged (%s)",
                 title, sorted(target),
@@ -375,6 +378,8 @@ class ArtworkService(_EventHandlersMixin):
         if not result.get("icon") and await save_derived_cover_icon(self._grid_dir, app_id):
             result["icon"] = True
             sources["icon"] = "COVER_CROP"
+        if store == "dmm" and not result.get("logo"):
+            result["logo"] = await asyncio.to_thread(save_title_logo, self._grid_dir, app_id, title)
         still_missing = sorted(k for k in _ARTWORK_KINDS if not result.get(k))
         self._cache.set(
             _ATTEMPTS_NAMESPACE,

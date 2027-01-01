@@ -328,6 +328,7 @@ def build_payload(
         "release_date": pick_release_date(steam_meta, enriched),
         "metacritic": pick_metacritic(steam_meta, enriched),
         "description": pick_description(steam_meta, enriched),
+        "fanza_rating": enriched.get("fanza_rating"),
         # Every device's rating, plus which one this device is, so the
         # panel can name the hardware it is describing.
         "compat_device": active_track(),
@@ -381,5 +382,3 @@ def pick_cloud_saves(
     """
     from unifideck.services.cloud_save.support import resolve_cloud_support
     return resolve_cloud_support(store, game_id, enriched)
-
-

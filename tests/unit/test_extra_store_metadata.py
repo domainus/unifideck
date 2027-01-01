@@ -277,7 +277,8 @@ async def test_metadata_service_enriches_and_replaces_stale_negative_cache() -> 
     assert has_complete_metadata(cache, game) is True  # type: ignore[arg-type]
 
 
-def test_metadata_display_and_library_facets_surface_store_native_data() -> None:
+@pytest.mark.asyncio
+async def test_metadata_display_and_library_facets_surface_store_native_data() -> None:
     rebuilt = build_game_from_info(
         {
             "app_id": 2147483700,
@@ -328,10 +329,13 @@ def test_metadata_display_and_library_facets_surface_store_native_data() -> None
     ) == {"description": "Keep me", "genres": ["RPG"], "developer": "UnifiDB Dev"}
 
     # Desktop Steam (Millennium) shortcut_metadata synthesis works without a Steam AppID.
-    from unifideck.services.metadata_store_native import build_shortcut_appdetails_map
+    from unifideck.rpc.mixins.store import StoreRPCMixin
 
-    shortcut_map = build_shortcut_appdetails_map(cache, [rebuilt])
-    shaped = shortcut_map["2147483700"]
+    rpc: Any = StoreRPCMixin()
+    rpc.cache = cache
+    rpc.sync_service = SimpleNamespace(get_all_games=lambda: [rebuilt])
+    response = await rpc.get_steam_metadata_cache()
+    shaped = response["shortcut_metadata"]["2147483700"]
     assert shaped["name"] == "Red Hood's Woods"
     assert shaped["developers"] == ["Circle Forest"]
     assert shaped["publishers"] == ["Circle Forest"]
@@ -397,3 +401,40 @@ async def test_store_product_apis_and_itch_short_text_provide_descriptions() -> 
     assert itch_meta["description"] == "A creepy ritualistic board game."
     assert itch_meta[STORE_NATIVE_SCHEMA_KEY] == STORE_NATIVE_SCHEMA
 
+
+def test_fanza_library_ids_and_title_matching() -> None:
+    from unifideck.core.title_translator import strip_promo_tags
+    from unifideck.services.metadata_store_native import _norm_title_key
+
+    cover = {"cover_url": "https://example.org/next_0266pl.jpg"}
+    assert store_game_url("dmm", "dlsoft_next_0266_1", "", cover).endswith("/detail/next_0266/")
+    assert store_game_url("dmm", "dlsoft_next_0266_1", "").endswith("/detail/next_0266_1/")
+    assert store_game_url("dmm", "doujin_d_823484", "").endswith("/cid=d_823484/")
+    assert strip_promo_tags("劉旗の大望【萌えゲーアワード2019 受賞】") == "劉旗の大望"
+    assert _norm_title_key("\uff14〜乙女耀乱☆三国志演義") == _norm_title_key("4\uff5e乙女艶乱☆三国志演義")
+    assert _norm_title_key("英雄譚4") != _norm_title_key("英雄譚5")
+
+
+@pytest.mark.asyncio
+async def test_fanza_topup_and_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unifideck.services import metadata_store_native as native
+
+    game = Game(app_id=1, store="dmm", store_game_id="doujin_d_123", title="A", metadata={"maker": "M", "genre": "ゲーム"})
+    page = """<script type="application/ld+json">{"@type":"Product","description":"Game",
+        "aggregateRating":{"ratingValue":"4.5","ratingCount":"10"}}</script>
+        <dt>配信開始日</dt><dd>2026/12/25 00:00</dd><dt>ゲームジャンル</dt><dd>Novel</dd>"""
+    monkeypatch.setattr(native, "fetch_dmm_product", AsyncMock(side_effect=["", page]))
+    monkeypatch.setattr(native, "fetch_vndb_fallback", AsyncMock(return_value={}))
+    monkeypatch.setattr(native, "translate_text_fields", AsyncMock(return_value={}))
+    assert native.needs_store_native_topup(game, {"_store_native_v": STORE_NATIVE_SCHEMA})
+    failed = await native.fetch_store_native(game)
+    assert not native.needs_store_native_topup(game, failed)
+    failed["_fanza_retry"] = 1
+    assert native.needs_store_native_topup(game, failed)
+    full = await native.fetch_store_native(game)
+    assert full["description"] == "Game" and full["release_date"] == "25 Dec, 2026"
+    assert full["genres"] == ["Novel"] and full["review_percentage"] == 90
+    assert full["_fanza_retry"] == 0
+    assert full["fanza_rating"] == {"stars": 4.5, "count": 10}
+    low = native._parse_fanza(page.replace('"10"', '"2"'))
+    assert low["fanza_rating"]["count"] == 2 and "review_score" not in low

@@ -62,4 +62,4 @@ async def query(operation: str, account: str = "", ids: list[str] | None = None)
     request = json.dumps({"operation": operation, "ids": ids or [], "account": account})
     interactive = operation == "verify"
     script = _SCRIPT.replace("BACKGROUND", json.dumps(not interactive)).replace("REQUEST", request)
-    return await ardia.run(cli, script, timeout=245 if interactive else 120)
+    return await ardia.run(cli, script, timeout_seconds=245 if interactive else 120)

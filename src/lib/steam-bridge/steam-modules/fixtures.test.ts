@@ -18,6 +18,9 @@ vi.mock("@decky/api", () => ({ call: vi.fn(async () => ({})), toaster: {} }));
 vi.mock("../../../components/modals/ChangeExecutableModal", () => ({
   ChangeExecutableModal: () => null,
 }));
+vi.mock("../../../components/modals/InstallFlowModal", () => ({
+  InstallFlowModal: () => null,
+}));
 vi.mock("../../../components/modals/UninstallFlowModal", () => ({
   UninstallFlowModal: () => null,
 }));

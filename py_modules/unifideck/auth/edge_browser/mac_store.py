@@ -45,6 +45,19 @@ def _command(app: Path, profile: Path, port: int, url: str) -> list[str]:
             "--no-first-run", "--no-default-browser-check", url]
 
 
+def _wait_for_browser(browser: EdgeBrowser, port: int) -> bool:
+    proc = browser.process
+    deadline = time.monotonic() + 6
+    while proc is not None and proc.poll() is None and time.monotonic() < deadline:
+        if browser.cdp_alive(port):
+            return True
+        try:
+            proc.wait(timeout=0.15)
+        except subprocess.TimeoutExpired:
+            continue
+    return False
+
+
 def launch_default(browser: EdgeBrowser, store: str, action: str, url: str) -> bool:
     """Return False to try the existing Chrome launcher on unsupported or failed starts."""
     app = default_app()
@@ -62,16 +75,9 @@ def launch_default(browser: EdgeBrowser, store: str, action: str, url: str) -> b
             return False
         if not _spawn_edge_process(browser, args, "a", "Store"):
             return False
-        proc = browser.process
-        deadline = time.monotonic() + 6
-        while proc is not None and proc.poll() is None and time.monotonic() < deadline:
-            if browser.cdp_alive(port):
-                logger.info("Store window ready: %s (%s)", store, app.name)
-                return True
-            try:
-                proc.wait(timeout=0.15)
-            except subprocess.TimeoutExpired:
-                continue
+        if _wait_for_browser(browser, port):
+            logger.info("Store window ready: %s (%s)", store, app.name)
+            return True
     except OSError:
         logger.warning("Default browser unavailable for %s", store)
     browser.kill()

@@ -12,13 +12,11 @@
  * `type.render` / `shouldComponentUpdate`), and splice a `MenuItem` in just
  * before the "Properties…" entry. Proven robust across Steam client versions.
  *
- * GATING: the item is added only for an INSTALLED Unifideck shortcut whose
- * store supports an executable override (gog / amazon / epic). Regular Steam
- * games — and unsupported stores (Microsoft xCloud) — are left untouched. The
- * patch only ADDS a menu item; it never mutates the overview or launch routing.
+ * Millennium also routes the single-game Install item through Unifideck.
+ * Steam still renders the native icon, label and other actions.
  */
 import { MenuItem, showModal } from "@decky/ui";
-import { createElement } from "react";
+import { cloneElement, createElement, isValidElement } from "react";
 import {
   afterPatch,
   fakeRenderComponent,
@@ -45,6 +43,7 @@ import {
   CloudSaveMenuModal,
   IrohSteamGameModal,
 } from "../../components/modals/IrohSteamGameModal";
+import { InstallFlowModal } from "../../components/modals/InstallFlowModal";
 import { UninstallFlowModal } from "../../components/modals/UninstallFlowModal";
 
 /** Stable keys so re-renders can dedupe our injected items. */
@@ -376,6 +375,30 @@ function resolveLibraryContextMenu(): {
   }
 }
 
+// The native single-app item carries its action name as a CSS class.
+// Its callback otherwise opens Steam's installer for a non-Steam shortcut.
+function routeInstall(apps: unknown, item: unknown): unknown {
+  if (!Array.isArray(apps) || apps.length !== 1) return item;
+  const appId = apps[0]?.appid;
+  if (
+    !isValidElement<{ className?: string; onSelected?: () => void }>(item) ||
+    !item.props.className?.split(/\s+/).includes("Install")
+  )
+    return item;
+  const game = getUnifideckGame(appId);
+  if (!game || game.isInstalled) return item;
+  return cloneElement(item, {
+    onSelected: () => {
+      const handle = showModal(
+        createElement(InstallFlowModal, {
+          appId,
+          onDone: () => handle?.Close(),
+        }),
+      );
+    },
+  });
+}
+
 /**
  * Patch the native game context menu to add "Change executable…". Returns a
  * handle whose `unpatch()` removes it (called on plugin teardown). A no-op
@@ -396,7 +419,27 @@ export function applyAppContextMenuPatch(): AppContextMenuPatchHandle {
   const outer = afterPatch(
     LibraryContextMenu.prototype,
     "render",
-    (_args: unknown[], component: unknown) => {
+    function (
+      this: { GetTargetApps?: () => unknown[] },
+      _args: unknown[],
+      component: unknown,
+    ) {
+      // Steam exposes GetPrimaryActionMenuItem as a getter-only bound method.
+      // Replace its rendered child instead of assigning to the prototype.
+      if (
+        "MILLENNIUM_API" in window &&
+        isValidElement<{ children: unknown[] }>(component)
+      ) {
+        const items = component.props.children;
+        if (Array.isArray(items) && items[0]) {
+          const primary = routeInstall(this.GetTargetApps?.(), items[0]);
+          if (primary !== items[0]) {
+            return cloneElement(component, {
+              children: [primary, ...items.slice(1)],
+            });
+          }
+        }
+      }
       // Fallback appid for THIS render; the real one is re-resolved per-menu
       // inside patchMenuItems (the closure value goes stale across opens).
       const appId = resolveAppId(
