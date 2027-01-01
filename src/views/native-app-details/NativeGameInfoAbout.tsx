@@ -12,6 +12,7 @@
  *              Released: · Store: · Size: · Metacritic:
  *   <Device> Compatibility  [Steam's icon] LABEL  Details
  */
+import { FanzaRating } from "../../components/info/FanzaRating";
 import { FC, ReactNode, useEffect, useMemo, useState } from "react";
 import { showModal } from "@decky/ui";
 import { useTranslation } from "react-i18next";
@@ -211,6 +212,7 @@ export const NativeGameInfoAbout: FC<Props> = ({
               >
                 <StoreIcon store={game.store} size={14} />
                 {storeName}
+                <FanzaRating rating={meta.fanza_rating} />
               </span>
             </Association>
             {size != null && size > 0 && (

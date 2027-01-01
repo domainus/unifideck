@@ -24,6 +24,7 @@ import aiohttp
 
 from unifideck.core.title_localization import normalize_match_key, vndb_search_title
 from unifideck.core.title_translator import (
+    _target_language,
     strip_promo_tags,
     translate_text_fields,
 )
@@ -96,6 +97,14 @@ _NATIVE_META_KEYS = (
 )
 
 
+# These are studio names, not prose. Leave unknown names in the store's
+# spelling rather than asking the description translator to guess a brand.
+_FANZA_STUDIOS = {
+    "ソフトハウスキャラ": "Soft House Chara",
+    "きょくちょ局": "Kyockchokyock",
+}
+
+
 def _is_fanza(game: Game) -> bool:
     return game.store == "dmm" and game.store_game_id.startswith(("doujin_", "dlsoft_", "doujin:", "dlsoft:"))
 
@@ -110,6 +119,8 @@ def needs_store_native_topup(game: Game, cached: Any) -> bool:
     if not isinstance(cached, dict) or not cached:
         return True
     if _is_fanza(game):
+        if any(cached.get(k) in ("soft house character", "Kyokucho station") for k in ("developer", "publisher")):
+            return True
         retry = cached.get("_fanza_retry")
         if not isinstance(retry, (int, float)) or 0 < retry <= time.time():
             return True
@@ -376,16 +387,23 @@ def _collect_native_genres(meta: dict[str, Any], work_type: str) -> list[str]:
     return genres[:8]
 
 
+def _localize_studios(payload: dict[str, Any], config: Any) -> None:
+    if _target_language(config).lower() in ("original", "ja", "ja-jp"):
+        return
+    for key in ("developer", "publisher"):
+        name = payload.get(key)
+        if isinstance(name, str):
+            payload[key] = _FANZA_STUDIOS.get(name, name)
+
+
 async def _translate_native_payload(
     payload: dict[str, Any],
     config: Any,
     session: aiohttp.ClientSession | None,
+    *, fanza: bool,
 ) -> None:
-    texts: list[str] = []
-    for key in ("description", "developer", "publisher"):
-        val = payload.get(key)
-        if isinstance(val, str) and val.strip():
-            texts.append(val)
+    fields = ("description",) if fanza else ("description", "developer", "publisher")
+    texts = [val for key in fields if isinstance(val := payload.get(key), str) and val.strip()]
     raw_genres = payload.get("genres")
     if isinstance(raw_genres, list):
         texts.extend(g for g in raw_genres if isinstance(g, str) and g.strip())
@@ -394,7 +412,7 @@ async def _translate_native_payload(
     translated = await translate_text_fields(texts, config, session=session)
     if not translated:
         return
-    for key in ("description", "developer", "publisher"):
+    for key in fields:
         val = payload.get(key)
         if isinstance(val, str) and val in translated:
             payload[key] = translated[val]
@@ -455,7 +473,8 @@ async def fetch_store_native(
         native = merge_metadata_layers(vndb, native)
     if _is_fanza(game):
         native = await _top_up_fanza(game, native)
-    await _translate_native_payload(native, config, session)
+        _localize_studios(native, config)
+    await _translate_native_payload(native, config, session, fanza=_is_fanza(game))
 
     raw_genres = native.get("genres")
     genres: list[str] = (
