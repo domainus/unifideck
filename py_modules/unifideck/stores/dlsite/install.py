@@ -28,6 +28,7 @@ from unifideck.stores.shared.install_markers import (
     InstallMarkerStore,
     uninstall_marked_game,
 )
+from unifideck.stores.shared.softdenchi import remove_softdenchi_for_launch
 from unifideck.stores.shared.zip_install import prepare_archive, staged_install, unpack_install
 
 from .api import (
@@ -107,8 +108,13 @@ class DlsiteInstaller:
             prefer_native=False,
             title=title,
         )
+        removal = await asyncio.to_thread(
+            remove_softdenchi_for_launch, game_dir, exe_path,
+        )
+        exe_path = removal.exe_path
         cached = self._work_lookup(game_id) if self._work_lookup else None
         installed_revision = str((cached or {}).get("revision") or "") if plan.urls else ""
+        softdenchi_fields = removal.marker_fields()
         self._markers.save(
             game_id,
             {
@@ -119,6 +125,7 @@ class DlsiteInstaller:
                 "has_serial": bool(plan.serial_numbers),
                 "serial_path": str(serial_path) if serial_path else "",
                 "serial_count": len(plan.serial_numbers),
+                **softdenchi_fields,
             },
         )
         return InstallResult(
@@ -131,6 +138,7 @@ class DlsiteInstaller:
                 "title": title,
                 "serial_path": str(serial_path) if serial_path else "",
                 "serial_count": len(plan.serial_numbers),
+                **softdenchi_fields,
             },
         )
 
