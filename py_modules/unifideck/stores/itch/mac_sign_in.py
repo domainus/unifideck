@@ -20,7 +20,7 @@ async def request_key(cli: str) -> str | None:
         opened = await ardia.run(cli, """
           await openTab("https://itch.io/user/settings/api-keys", {background:false});
           return true;
-        """, timeout=20)
+        """, timeout_seconds=20)
         if opened is not True:
             return ""
         prompt = await asyncio.create_subprocess_exec(

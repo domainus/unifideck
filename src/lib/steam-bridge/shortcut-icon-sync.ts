@@ -296,7 +296,8 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
     const iconPath = icons[String(unsignedId)];
     if (!iconPath) continue;
     const custom = payload.macIcons?.[String(unsignedId)];
-    if (typeof custom === "string" && custom && ov.icon_data === custom) continue;
+    if (typeof custom === "string" && custom && ov.icon_data === custom)
+      continue;
     if (!custom && !force) {
       const hasLiveIcon =
         typeof ov.icon_data === "string" && ov.icon_data.length > 0;
@@ -317,11 +318,15 @@ async function runSync(force: boolean): Promise<ShortcutIconSyncResult> {
         // the grid image directly without changing the Steam launch target.
         const custom = payload.macIcons?.[String(item.unsignedId)];
         if (typeof custom === "string" && custom) {
-          item.ov.icon_data_format = custom.startsWith("iVBOR") ? "png" : "jpeg";
+          item.ov.icon_data_format = custom.startsWith("iVBOR")
+            ? "png"
+            : "jpeg";
           item.ov.icon_data = custom;
           targetIds.add(item.unsignedId);
           applied++;
-          console.log(`[Unifideck] Applied custom Mac icon for ${item.unsignedId}`);
+          console.log(
+            `[Unifideck] Applied custom Mac icon for ${item.unsignedId}`,
+          );
           continue;
         }
         // If replacing an icon at the exact same path, clear first so Steam's

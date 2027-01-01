@@ -164,7 +164,9 @@ describe("AuthDispatcher — device-code sign-in", () => {
     const { AuthDispatcher } = await import("./AuthDispatcher");
     const { launchGogAuthViaShortcut } = await import("../../utils/authShortcutLaunch");
     mockCall.mockResolvedValueOnce({
-      success: true, store: "gog", metadata: { pending: true, browser_managed: true },
+      success: true,
+      store: "gog",
+      metadata: { pending: true, browser_managed: true },
     });
     const promise = AuthDispatcher.start("gog");
     await flush();

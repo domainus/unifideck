@@ -27,12 +27,11 @@ from unifideck.auth.orchestrator import AuthOrchestrator
 from unifideck.core.types import AuthResult, Events, Result
 from unifideck.event_bus.event_bus import EventBus
 from unifideck.security import audit_auth_flow
+from unifideck.stores.shared.ardia import cli_path
 from unifideck.stores.shared.browser_auth_rebuild import (
     logout_browser_session_auth,
     steer_auth_tab,
 )
-
-from unifideck.stores.shared.ardia import cli_path
 
 from . import ardia
 from .api import DlsiteApiClient, DlsiteSessionStore, filter_cdp_cookies, parse_customer_id
@@ -109,6 +108,9 @@ class DlsiteAuthFlow:
                 return AuthResult(success=True, store=STORE, tokens_cached=True)
             logger.info("[dlsite] saved session expired; starting fresh sign-in")
 
+        return await self._begin_sign_in()
+
+    async def _begin_sign_in(self) -> AuthResult:
         await self.cancel_desktop()
         if not await asyncio.to_thread(cli_path):
             return await self._start_browser()

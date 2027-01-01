@@ -41,9 +41,11 @@ export const SteamRestartModal: FC<Props> = ({ closeModal, store, reason }) => {
       strOKButtonText={t("restart.confirm")}
       strCancelButtonText={t("restart.later")}
       onOK={async () => {
-        const prepareRestart = (window as {
-          __UNIFIDECK_PREPARE_STEAM_RESTART__?: () => Promise<boolean>;
-        }).__UNIFIDECK_PREPARE_STEAM_RESTART__;
+        const prepareRestart = (
+          window as {
+            __UNIFIDECK_PREPARE_STEAM_RESTART__?: () => Promise<boolean>;
+          }
+        ).__UNIFIDECK_PREPARE_STEAM_RESTART__;
         const user = (
           window as {
             SteamClient?: {

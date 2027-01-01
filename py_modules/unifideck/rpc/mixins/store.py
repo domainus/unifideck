@@ -341,7 +341,7 @@ class StoreRPCMixin:
         sync = getattr(self, "sync_service", None)
         getter = getattr(sync, "get_all_games", None)
         if callable(getter):
-            from unifideck.services.metadata_store_native import (
+            from unifideck.services.shortcut_appdetails import (
                 build_shortcut_appdetails_map,
             )
 

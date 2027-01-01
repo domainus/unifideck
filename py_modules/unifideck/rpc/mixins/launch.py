@@ -196,25 +196,33 @@ class LaunchRPCMixin:
         uid = game_id.removeprefix("battlenet:")
         return {"recorded": await store.record_launch_choice(uid, choice)}
 
+    async def _notproton_report(self, game_key: str, action: str) -> dict[str, Any] | None:
+        from unifideck.services.shortcut.notproton import mac_millennium, session_report
+        mac = None
+        if mac_millennium() and action == "local":
+            mac = await asyncio.to_thread(session_report, game_key, getattr(self, "config", None))
+        return mac
+
+    @staticmethod
+    async def _launch_profile(client: Any, game_key: str, action: str) -> Any:
+        from unifideck.launcher.proton import profiles
+
+        if action == "local":
+            return await asyncio.to_thread(profiles.read_profile, profiles.profile_path(game_key), game_key)
+        if client and action in {"share", "peer"}:
+            return await profiles.exchange(client, game_key, action)
+        raise RpcError("service_unavailable", service="iroh")
+
     async def launch_report(self, game_key: str, action: str = "local") -> dict[str, Any]:
         """On-demand diagnosis and optional sharing between paired devices."""
-        from unifideck.launcher.proton import profiles
         from unifideck.rpc.mixins.download import DownloadRPCMixin
 
         store, _, game_id = game_key.partition(":")
         DownloadRPCMixin._validate_pair(store, game_id)
         cloud = getattr(self.services, "cloudsave", None)
         client = cloud.iroh_client() if cloud else None
-        if action == "local":
-            profile = await asyncio.to_thread(profiles.read_profile, profiles.profile_path(game_key), game_key)
-        elif client and action in {"share", "peer"}:
-            profile = await profiles.exchange(client, game_key, action)
-        else:
-            raise RpcError("service_unavailable", service="iroh")
-        from unifideck.services.shortcut.notproton import mac_millennium, session_report
-        mac = None
-        if mac_millennium() and action == "local":
-            mac = await asyncio.to_thread(session_report, game_key, getattr(self, "config", None))
+        profile = await self._launch_profile(client, game_key, action)
+        mac = await self._notproton_report(game_key, action)
         failures = self._require_launch_history().get_recent_failures(game_key)
         return {
             **({"notproton": mac} if mac else {}),

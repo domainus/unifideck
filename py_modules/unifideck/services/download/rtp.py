@@ -195,6 +195,23 @@ def _remember_acceptance(package: Package) -> None:
     consent(package).touch()
 
 
+async def _install_rtp(store: str, game_id: str, root: Path, app_id: int, tool: str | None,
+                       edition: str, repair: bool) -> None:
+    from unifideck.launcher.proton.infrastructure.prefix_layout import game_prefix_root
+    from unifideck.services.shortcut.notproton import compat_dir, mac_millennium
+
+    package = PACKAGES[edition]
+    prefix = compat_dir(app_id) / "pfx" if mac_millennium() else game_prefix_root(game_id)
+    marker = prefix / (".unifideck-rtp-" + package.sha256)
+    if not repair and await asyncio.to_thread(marker.is_file):
+        return
+    await asyncio.to_thread(_remember_acceptance, package)
+    with tempfile.TemporaryDirectory(dir=cache()) as tmp:
+        exe = await asyncio.to_thread(installer, package, Path(tmp))
+        await _run(store, game_id, root, app_id, tool, exe, edition)
+    await asyncio.to_thread(marker.touch)
+
+
 async def install(store: str, game_id: str, root: Path, app_id: int, edition: str, *,
                   tool: str | None = None, repair: bool = False) -> None:
     from unifideck.launcher.proton.infrastructure.prefix_layout import game_prefix_root
@@ -203,7 +220,7 @@ async def install(store: str, game_id: str, root: Path, app_id: int, edition: st
         raise RuntimeError("Prefix setup already running")
     _busy.add(game_id)
     try:
-        from unifideck.services.shortcut.notproton import mac_millennium, compat_dir, run_winetricks
+        from unifideck.services.shortcut.notproton import mac_millennium, run_winetricks
         if edition.startswith(windows_deps.PREFIX):
             if mac_millennium():
                 await run_winetricks(app_id, edition.removeprefix(windows_deps.PREFIX).split(", "))
@@ -211,16 +228,7 @@ async def install(store: str, game_id: str, root: Path, app_id: int, edition: st
             plan = await asyncio.to_thread(_plan, store, game_id, root, app_id, tool)
             await windows_deps.install(plan, game_prefix_root(game_id), edition)
             return
-        package = PACKAGES[edition]
-        prefix = compat_dir(app_id) / "pfx" if mac_millennium() else game_prefix_root(game_id)
-        marker = prefix / (".unifideck-rtp-" + package.sha256)
-        if not repair and await asyncio.to_thread(marker.is_file):
-            return
-        await asyncio.to_thread(_remember_acceptance, package)
-        with tempfile.TemporaryDirectory(dir=cache()) as tmp:
-            exe = await asyncio.to_thread(installer, package, Path(tmp))
-            await _run(store, game_id, root, app_id, tool, exe, edition)
-        await asyncio.to_thread(marker.touch)
+        await _install_rtp(store, game_id, root, app_id, tool, edition, repair)
     finally:
         _busy.discard(game_id)
 

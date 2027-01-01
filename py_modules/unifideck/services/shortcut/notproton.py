@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import os
-import tempfile
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +12,6 @@ from unifideck.utils.vdf_compat import parse_compat_tool, parse_global_default_c
 
 from .games_map import UNIFIDECK_TAG, GameMapEntry, generate_app_id
 from .write_guard import is_ours
-
 
 DIRECT_STORES = frozenset({"dlsite", "itch", "gog", "jastusa", "gamevault", "selfhosted", "epic", "amazon"})
 
@@ -101,10 +100,18 @@ def compat_dir(app_id: int) -> Path:
     return Path.home() / "Library/Application Support/Steam/steamapps/compatdata" / str(app_id & 0xffffffff)
 
 
+def _read_log_tail(folder: Path) -> str:
+    with (folder / "notproton-run.log").open("rb") as stream:
+        stream.seek(max(0, os.fstat(stream.fileno()).st_size - 32768))
+        return stream.read().decode(errors="replace")
+
+
 def session_report(key: str, config: Any = None) -> dict[str, Any] | None:
     """Expose only a bounded status summary. Runner logs can contain private launch arguments."""
     import re
+
     from unifideck.utils.paths import get_games_map_path
+
     from .games_map import parse_games_map
 
     try:
@@ -112,9 +119,7 @@ def session_report(key: str, config: Any = None) -> dict[str, Any] | None:
         if not game or not game.app_id or not game.exe.lower().endswith(".exe"):
             return None
         folder = compat_dir(game.app_id)
-        with (folder / "notproton-run.log").open("rb") as stream:
-            stream.seek(max(0, os.fstat(stream.fileno()).st_size - 32768))
-            log = stream.read().decode(errors="replace")
+        log = _read_log_tail(folder)
         tail = log.rsplit("=== launching (", 1)[-1]
         exits = re.findall(r"^=== game exited status=(\d+),", tail, re.M)
         return {"exit": int(exits[-1]) if exits else None,
@@ -161,7 +166,7 @@ async def run_installer(app_id: int, exe: Path, flags: list[str]) -> None:
 async def run_winetricks(app_id: int, verbs: list[str]) -> None:
     """Use the per-game CrossOver tools and the same NotProton loader as Steam."""
     env = await _setup_env(app_id)
-    app = Path(__file__).resolve().parents[4]
+    app = (await asyncio.to_thread(Path(__file__).resolve)).parents[4]
     script = app / "bin/winetricks"
     runner = Path.home() / "Library/Application Support/notproton/launchers" / str(app_id & 0xffffffff)
     bins = runner / "runner/bin"

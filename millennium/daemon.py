@@ -337,9 +337,13 @@ class UnifideckDaemonServer:
         """Register for the running client's exit before the UI requests shutdown."""
         if self._restart_waiter and not self._restart_waiter.done():
             return {"success": True}
-        pid = int(subprocess.check_output(
+        pid = int((await asyncio.to_thread(
+            subprocess.check_output,
             ["/usr/bin/pgrep", "-x", "-u", str(os.getuid()), "steam_osx"],
-        ).strip())
+        )).strip())
+        # Another request can register the watcher while pgrep runs.
+        if self._restart_waiter and not self._restart_waiter.done():
+            return {"success": True}
         watcher = select.kqueue()
         try:
             event = select.kevent(pid, filter=select.KQ_FILTER_PROC,

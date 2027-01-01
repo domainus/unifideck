@@ -346,6 +346,18 @@ def mirror_glob_files(
     return len(matched)
 
 
+def _save_prefix(store: str, game_id: str, local_save_root: str, config: Any) -> Path:
+    prefix_root = Path(local_save_root).parent / "prefixes" / game_id
+    if platform.system() == "Darwin":
+        entry = _mapped_game(store, game_id, config)
+        if entry and entry.app_id and entry.exe.lower().endswith(".exe"):
+            from unifideck.services.shortcut.notproton import compat_dir
+            pfx = compat_dir(entry.app_id) / "pfx"
+            if (pfx / "drive_c").is_dir():
+                prefix_root = pfx
+    return prefix_root
+
+
 def resolve_iroh_save_target(
     store: str,
     game_id: str,
@@ -364,19 +376,10 @@ def resolve_iroh_save_target(
     if store == "steam":
         return _resolve_steam_target(game_id, config, cache)
 
-    if native_strategy is not None:
-        native_dir = native_strategy.get_local_save_dir(game_id)
-        if native_dir:
-            return SaveTarget(str(native_dir))
+    if native_strategy is not None and (native_dir := native_strategy.get_local_save_dir(game_id)):
+        return SaveTarget(str(native_dir))
 
-    prefix_root = Path(local_save_root).parent / "prefixes" / game_id
-    if platform.system() == "Darwin":
-        entry = _mapped_game(store, game_id, config)
-        if entry and entry.app_id and entry.exe.lower().endswith(".exe"):
-            from unifideck.services.shortcut.notproton import compat_dir
-            pfx = compat_dir(entry.app_id) / "pfx"
-            if (pfx / "drive_c").is_dir():
-                prefix_root = pfx
+    prefix_root = _save_prefix(store, game_id, local_save_root, config)
     install_roots = _resolve_install_roots(store, game_id, config, install_path)
     enriched = resolve_save_dir(
         store,
@@ -391,6 +394,12 @@ def resolve_iroh_save_target(
 
     if not title and config:
         title = str(config.get(f"games.{game_id}.title") or "")
+    return _fallback_save_target(install_roots, prefix_root, enriched, title)
+
+
+def _fallback_save_target(
+    install_roots: list[Path], prefix_root: Path, enriched: str | None, title: str,
+) -> SaveTarget | None:
     return (
         _detect_in_roots(install_roots)
         or _detect_prefix_save_target(prefix_root, title)

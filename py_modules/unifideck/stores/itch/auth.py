@@ -45,12 +45,11 @@ from unifideck.auth.orchestrator import AuthOrchestrator
 from unifideck.core.types import AuthResult, Events, Result
 from unifideck.event_bus.event_bus import EventBus
 from unifideck.security import audit_auth_flow
+from unifideck.stores.shared import ardia
 from unifideck.stores.shared.browser_auth_rebuild import steer_auth_tab
 
-from unifideck.stores.shared import ardia
-
-from .mac_sign_in import request_key
 from .butlerd import ButlerDaemon, ButlerdError
+from .mac_sign_in import request_key
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +131,9 @@ class ItchAuthFlow:
             logger.info("[itch] saved login still valid; skipping sign-in")
             await self._bus.emit(Events.STORE_AUTH_COMPLETE, store=STORE)
             return AuthResult(success=True, store=STORE)
+        return await self._begin_sign_in()
+
+    async def _begin_sign_in(self) -> AuthResult:
         await self.cancel_desktop()
         cli = await asyncio.to_thread(ardia.cli_path)
         if cli:

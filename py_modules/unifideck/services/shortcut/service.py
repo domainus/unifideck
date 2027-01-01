@@ -263,6 +263,27 @@ class ShortcutService(
         except Exception:
             logger.exception("[ShortcutService] failed to sync desktop entries")
 
+    async def _write_shortcuts(self) -> None:
+        output = self._shortcuts
+        if sys.platform == "darwin":
+            from .notproton import render
+            output = await asyncio.to_thread(render, output, self._games_map, self._launcher_path)
+        await write_vdf(
+            self._shortcuts_path, output, self._data_dir,
+        )
+        # The path is logged, not just the census, because the failure it
+        # exposes is invisible otherwise: the backend resolves the Steam user
+        # from disk heuristics unless the frontend pushed the live one, and on
+        # a multi-account Deck it can pick the wrong ``userdata/<id>``. The
+        # sync then reports N games written while Steam, reading the other
+        # account's file, shows none. One line turns "synced N games, Steam
+        # shows 0" into a diagnosis.
+        logger.info(
+            "[ShortcutService] wrote %s: %s",
+            self._shortcuts_path,
+            census(self._shortcuts.get("shortcuts", {}), self._launcher_path),
+        )
+
     async def _save_shortcuts(
         self, allow_foreign_drops: frozenset[int],
     ) -> None:
@@ -290,25 +311,7 @@ class ShortcutService(
             await self._emit_write_refused(verdict.reason)
             return
 
-        output = self._shortcuts
-        if sys.platform == "darwin":
-            from .notproton import render
-            output = await asyncio.to_thread(render, output, self._games_map, self._launcher_path)
-        await write_vdf(
-            self._shortcuts_path, output, self._data_dir,
-        )
-        # The path is logged, not just the census, because the failure it
-        # exposes is invisible otherwise: the backend resolves the Steam user
-        # from disk heuristics unless the frontend pushed the live one, and on
-        # a multi-account Deck it can pick the wrong ``userdata/<id>``. The
-        # sync then reports N games written while Steam, reading the other
-        # account's file, shows none. One line turns "synced N games, Steam
-        # shows 0" into a diagnosis.
-        logger.info(
-            "[ShortcutService] wrote %s: %s",
-            self._shortcuts_path,
-            census(self._shortcuts.get("shortcuts", {}), self._launcher_path),
-        )
+        await self._write_shortcuts()
 
     @property
     def _data_dir(self) -> str:

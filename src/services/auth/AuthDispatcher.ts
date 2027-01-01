@@ -414,7 +414,11 @@ class AuthDispatcherImpl {
       route: rpcRoutes.storeAuth,
       throwing: false,
     });
-    if (startResult?.success && startResult.metadata?.pending && startResult.metadata.browser_managed) {
+    if (
+      startResult?.success &&
+      startResult.metadata?.pending &&
+      startResult.metadata.browser_managed
+    ) {
       return { early: null };
     }
     if (startResult?.success === true && !startResult.metadata?.pending) {

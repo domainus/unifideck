@@ -117,7 +117,7 @@ class DlsiteStore(BrowserSessionStoreMixin, ArchiveStoreMixin, StoreBase):
         progress_cb: ProgressCallback | None = None,
         **kwargs: Any,
     ) -> InstallResult:
-        if self._sessions.uses_ardia and not kwargs.get("local_archive"):
+        if not kwargs.get("local_archive") and self._sessions.uses_ardia:
             if not self._auth or not await self._auth.prepare_download():
                 return InstallResult(success=False, store=STORE_NAME, error="DLsite download sign-in required")
         result = await self._installer.install_game(
