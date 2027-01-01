@@ -30,7 +30,7 @@ def test_summary_ignores_unanswered_store_and_respects_completed_checkpoint(tmp_
     }
     sync = SyncChanges(path)
     sync.begin(run)
-    sync.compare({}, old, run, {}, {})
+    assert sync.compare({}, old, run, {}, {})[2] == {}
     stamps = {"epic": 5.0, "gog": 7.0}
     sync.finish(stamps)
     new = {
@@ -38,8 +38,10 @@ def test_summary_ignores_unanswered_store_and_respects_completed_checkpoint(tmp_
         "gog": [],
     }
     sync = SyncChanges(path)
-    summary, changed = sync.compare(old, new, run, {"gog": "offline"}, stamps)
+    summary, changed, additions = sync.compare(old, new, run, {"gog": "offline"}, stamps)
     assert summary == {"added": 1, "updated": 0, "removed": 1, "failed_stores": 1}
     assert changed == {"epic": ["c"]}
-    _, retry = sync.compare(old, new, run, {"gog": "offline"}, {"epic": 6.0})
+    assert additions == {"epic": ["c"]}
+    _, retry, retry_additions = sync.compare(old, new, run, {"gog": "offline"}, {"epic": 6.0})
     assert "epic" not in retry
+    assert retry_additions == additions
