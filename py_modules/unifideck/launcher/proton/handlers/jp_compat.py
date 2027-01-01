@@ -36,7 +36,7 @@ _JP_ENGINE_SUFFIXES: tuple[str, ...] = (
     ".ald", ".ain", ".afa",
 )
 _JP_ENGINE_FILES: frozenset[str] = frozenset(
-    {"data.wolf", "bgi.exe", "data01000.arc", "sysprg.arc", "alicestart.ini"},
+    {"aoi4.dll", "data.wolf", "bgi.exe", "data01000.arc", "sysprg.arc", "alicestart.ini"},
 )
 _JP_ENGINE_DLL_PREFIXES: tuple[str, ...] = ("rgss", "krkr")
 _JP_CHAR_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")

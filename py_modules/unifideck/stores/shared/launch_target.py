@@ -348,5 +348,18 @@ def _matches_title(name: str, title: str | None) -> bool:
     return bool(stem) and stem == wanted
 
 
+def is_setup_menu(full: str) -> bool:
+    """Identify setup front ends, keeping standalone launchers eligible."""
+    name = os.path.basename(full).lower()
+    # FANZA disc archives can ship a setup menu above the playable game.
+    # InstLnch ships alongside install.exe even on discs without autorun.inf.
+    if name in {"startup.exe", "instlnch.exe", "autorun.exe"}:
+        siblings = {p.name.lower() for p in Path(full).parent.iterdir()}
+        if siblings & {"install.exe", "setup.exe"}:
+            return name != "startup.exe" or "autorun.inf" in siblings
+    return False
+
+
 def _looks_like_a_utility(full: str) -> bool:
-    return any(k in os.path.basename(full).lower() for k in _UTIL_KEYWORDS)
+    name = os.path.basename(full).lower()
+    return is_setup_menu(full) or any(k in name for k in _UTIL_KEYWORDS)

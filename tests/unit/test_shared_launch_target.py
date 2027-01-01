@@ -20,6 +20,17 @@ def _elf(path, size: int = 4096) -> None:
 
 
 # ── Windows executables ──────────────────────────────────────────────
+def test_disc_menu_needs_a_sibling_installer(tmp_path):
+    menu = tmp_path / "AutoRun.exe"
+    menu.touch()
+    assert find_executable(str(tmp_path)) == str(menu)
+    (tmp_path / "SETUP.EXE").touch()
+    game = tmp_path / "data" / "game" / "Play.exe"
+    game.parent.mkdir(parents=True)
+    game.touch()
+    assert find_executable(str(tmp_path)) == str(game)
+
+
 def test_find_executable_picks_the_only_exe(tmp_path):
     (tmp_path / "Game.exe").write_bytes(b"x" * 1000)
     assert find_executable(str(tmp_path)) == str(tmp_path / "Game.exe")

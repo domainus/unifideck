@@ -8,6 +8,27 @@ from unifideck.launcher.proton.handlers import jp_compat
 from unifideck.services.download import rtp, windows_deps
 
 
+@pytest.mark.parametrize("store", ["dlsite", "jastusa", "dmm", "selfhosted"])
+def test_softdenchi_dependencies_follow_the_executable(tmp_path, monkeypatch, store):
+    exe = tmp_path / "AnotherTitle.exe"
+    exe.write_bytes(b"MZ\0MFC42.DLL\0SdWrap\0soft-denchi.jp\0")
+    (tmp_path / "Aoi4.dll").touch()
+    monkeypatch.setattr(jp_compat, "find_host_jp_font", lambda: (tmp_path, "Noto"))
+    assert jp_compat.needs_japanese_locale(exe, store)
+    assert windows_deps.suggest(tmp_path, store, exe.name) == "Winetricks: mfc140, mfc42"
+    (tmp_path / "winetricks.log").write_text("mfc140\n")
+    assert windows_deps.suggest(tmp_path, store, exe.name, tmp_path) == "Winetricks: mfc42"
+
+
+def test_mfc_imports_ignore_bundled_libraries_and_unrelated_drm(tmp_path):
+    exe = tmp_path / "OtherDRM.exe"
+    exe.write_bytes(b"MZ\0MFC42U.dll\0SoftDenchi\0")
+    (tmp_path / "mfc42u.DLL").touch()
+    assert not windows_deps.suggest(tmp_path, "dmm", exe.name)
+    exe.write_bytes(b"MZ\0mfc140u.dll\0MFC42.dll\0")
+    assert windows_deps.suggest(tmp_path, "gog", exe.name) == "Winetricks: mfc140, mfc42"
+
+
 def test_dll_scan_ignores_local_components_and_existing_verb(tmp_path):
     exe = tmp_path / "Title.exe"
     exe.write_bytes(b"MZ\0MSVCP140.dll\0VCRUNTIME140_1.dll\0msvcr100.dll\0D3DX9_43.dll\0xaudio2_7.dll\0xBAD.dll\0")
