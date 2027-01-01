@@ -218,6 +218,8 @@ class DownloadStoreImpl {
   private _wrapperLaunched = new Set<string>();
   private _retryTimer: ReturnType<typeof setTimeout> | null = null;
   private _retryAttempt = 0;
+  private _requestId = 0;
+  private _fetching = false;
 
   /** Start subscriptions and initial fetch. */
   start(): void {
@@ -236,7 +238,12 @@ class DownloadStoreImpl {
 
     this._unsubs.push(
       EventBusClient.subscribe("download_progress", (payload) => {
-        this._setSnapshot((prev) => mergeProgressIntoSnapshot(prev, payload));
+        const next = mergeProgressIntoSnapshot(this._snapshot, payload);
+        if (next !== this._snapshot) this._setSnapshot(next);
+        // A missed start event leaves no row to merge. Confirm against the
+        // live queue, since replayed progress can also be from a finished job.
+        else if (!this._fetching && extractItem(payload))
+          void this._fetchQueue();
       }),
     );
 
@@ -347,6 +354,8 @@ class DownloadStoreImpl {
 
   /** Stop all subscriptions. */
   stop(): void {
+    this._requestId++;
+    this._fetching = false;
     this._clearRetryTimer();
     this._retryAttempt = 0;
     for (const unsub of this._unsubs) unsub();
@@ -387,8 +396,11 @@ class DownloadStoreImpl {
   }
 
   private async _fetchQueue(): Promise<void> {
+    const requestId = ++this._requestId;
+    this._fetching = true;
     try {
       const raw = await call<[], unknown>(rpcRoutes.getDownloadQueue);
+      if (requestId !== this._requestId) return;
       const data = unwrapRpcEnvelope<unknown>(raw, {
         route: rpcRoutes.getDownloadQueue,
         throwing: false,
@@ -397,10 +409,13 @@ class DownloadStoreImpl {
       this._retryAttempt = 0;
       this._setSnapshot({ queue: adaptQueue(data), loading: false });
     } catch (e) {
+      if (requestId !== this._requestId) return;
       console.warn("[DownloadStore] fetch failed:", e);
       // Keep any queue already shown; only say "failed" when there is none.
       this._setSnapshot((prev) => ({ ...prev, loading: false, error: true }));
       this._scheduleRetry();
+    } finally {
+      if (requestId === this._requestId) this._fetching = false;
     }
   }
 

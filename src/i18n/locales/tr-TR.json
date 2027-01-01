@@ -120,6 +120,8 @@
     "downloadingUpdateLabel": "Güncelleme indiriliyor",
     "downloadingLabel": "İndiriliyor...",
     "finalizingInstallation": "Kurulum tamamlanıyor...",
+    "adaptive": "Uyarlamalı indirme · Bağlantılar {{streams}}",
+    "reconnecting": "Yeniden bağlanılıyor…",
     "speedMbps": "{{speed}} MB/s",
     "etaLabel": "Kalan Süre: {{eta}}",
     "preparingMessage": "Ön ek hazırlanıyor ve bulut kayıtları eşitleniyor...",

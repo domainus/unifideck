@@ -120,6 +120,8 @@
     "downloadingUpdateLabel": "Update wird heruntergeladen",
     "downloadingLabel": "Wird heruntergeladen...",
     "finalizingInstallation": "Installation wird abgeschlossen...",
+    "adaptive": "Adaptiver Download · Verbindungen {{streams}}",
+    "reconnecting": "Verbindung wird wiederhergestellt…",
     "speedMbps": "{{speed}} MB/s",
     "etaLabel": "Verbleibende Zeit: {{eta}}",
     "preparingMessage": "Präfix wird initialisiert und Cloud-Spielstände werden synchronisiert...",

@@ -120,6 +120,8 @@
     "downloadingUpdateLabel": "Загрузка обновления",
     "downloadingLabel": "Загрузка...",
     "finalizingInstallation": "Завершение установки...",
+    "adaptive": "Адаптивная загрузка · Соединения {{streams}}",
+    "reconnecting": "Повторное подключение…",
     "speedMbps": "{{speed}} МБ/с",
     "etaLabel": "Осталось времени: {{eta}}",
     "preparingMessage": "Инициализация префикса и синхронизация облачных сохранений...",

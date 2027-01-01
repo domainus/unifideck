@@ -12,169 +12,47 @@ import asyncio
 import contextlib
 import json
 import logging
-import re
 import threading
 import time
-import urllib.parse
 from collections import Counter
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import aiohttp
 
-from .archive_validation import DownloadLoginError
+from .adaptive_ranges import RangePlan, fetch_pair
+from .http_stream import (
+    _CHUNK_BYTES,
+    IncompleteDownloadError,
+    ProgressCallback,
+    _expected_part_size,
+    build_progress_payload,
+    parse_content_disposition_filename,
+    parse_content_range_total,
+    preserve_download,
+    safe_download_filename,
+    stream_response_to_file,
+)
+
+__all__ = [
+    "IncompleteDownloadError",
+    "ProgressCallback",
+    "build_progress_payload",
+    "find_completed_staged_part",
+    "parse_content_disposition_filename",
+    "parse_content_range_total",
+    "preserve_download",
+    "resumable_download_part",
+    "safe_download_filename",
+    "stream_response_to_file",
+]
 
 logger = logging.getLogger(__name__)
 
-ProgressCallback = Callable[[dict[str, Any]], Awaitable[None]]
-
-_CHUNK_BYTES = 1024 * 1024
-_REPORT_INTERVAL_S = 1.0
 _PARTS_MANIFEST = ".parts.json"
 _MANIFEST_LOCK = threading.Lock()
-
-
-def parse_content_disposition_filename(header: str) -> str | None:
-    """Extract a filename from a ``Content-Disposition`` header.
-
-    Prefers RFC 5987 ``filename*=UTF-8''...`` when present, falling back to
-    plain ``filename="..."``.
-    """
-    if not header:
-        return None
-    rfc5987 = re.search(
-        r"filename\*\s*=\s*(?:[^'\s;]*)'[^'\s;]*'([^;\r\n\"']+)",
-        header,
-        flags=re.IGNORECASE,
-    )
-    if rfc5987:
-        decoded = urllib.parse.unquote(rfc5987.group(1).strip())
-        if decoded:
-            return decoded
-    plain = re.search(
-        r'filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)',
-        header,
-        flags=re.IGNORECASE,
-    )
-    if plain:
-        raw = (plain.group(1) or plain.group(2) or "").strip().strip("'\"")
-        return raw or None
-    return None
-
-
-def parse_content_range_total(header: str) -> int:
-    """Return total byte size from a ``Content-Range`` header, or 0."""
-    if not header:
-        return 0
-    match = re.search(r"/(\d+)\s*$", header.strip())
-    return int(match.group(1)) if match else 0
-
-
-def safe_download_filename(
-    candidate: str | None,
-    *,
-    fallback_url: str = "",
-    default_name: str = "download.bin",
-) -> str:
-    """Return a single path component safe to place inside a staging folder."""
-    raw = candidate
-    if not raw and fallback_url:
-        parsed_path = urllib.parse.urlparse(fallback_url).path
-        raw = urllib.parse.unquote(Path(parsed_path).name)
-    name = Path(raw or "").name.strip()
-    if not name or set(name) <= {"."}:
-        return default_name
-    return name
-
-
-def build_progress_payload(
-    downloaded: int,
-    total: int,
-    elapsed: float,
-    *,
-    session_bytes: int | None = None,
-) -> dict[str, Any]:
-    """Build a ``DOWNLOAD_PROGRESS`` payload in the worker's expected shape."""
-    measured = downloaded if session_bytes is None else session_bytes
-    speed_bps = measured / elapsed if elapsed > 0 else 0.0
-    remaining = max(0, total - downloaded)
-    return {
-        "phase": "downloading",
-        "percentage": round(downloaded / total * 100, 1) if total > 0 else 0.0,
-        "downloaded_bytes": downloaded,
-        "total_bytes": total,
-        "speed_bps": speed_bps,
-        "eta_seconds": (
-            int(remaining / speed_bps) if speed_bps > 0 and total > 0 else 0
-        ),
-    }
-
-
-async def stream_response_to_file(
-    resp: aiohttp.ClientResponse,
-    dest_path: Path,
-    *,
-    progress_callback: ProgressCallback | None = None,
-    base_downloaded: int = 0,
-    total_override: int = 0,
-    start_time: float | None = None,
-    log_prefix: str = "[HttpDownload]",
-    append: bool = False,
-    preserve_on_cancel: bool = False,
-) -> int:
-    """Stream *resp* body into *dest_path*, optionally appending for resume."""
-    declared = int(resp.headers.get("Content-Length") or resp.content_length or 0)
-    total = total_override if total_override > 0 else (base_downloaded + declared)
-    downloaded = 0
-    last_report = 0.0
-    started = start_time if start_time is not None else time.monotonic()
-    mode = "ab" if append else "wb"
-
-    try:
-        with dest_path.open(mode) as fh:
-            async for chunk in resp.content.iter_chunked(_CHUNK_BYTES):
-                await asyncio.to_thread(fh.write, chunk)
-                downloaded += len(chunk)
-                now = time.monotonic()
-                if progress_callback and now - last_report >= _REPORT_INTERVAL_S:
-                    await progress_callback(
-                        build_progress_payload(
-                            base_downloaded + downloaded,
-                            total,
-                            now - started,
-                            session_bytes=downloaded,
-                        ),
-                    )
-                    last_report = now
-    except asyncio.CancelledError:
-        if preserve_on_cancel:
-            logger.info(
-                "%s preserved partial download %s (%d bytes written this run)",
-                log_prefix, dest_path.name, downloaded,
-            )
-        else:
-            with contextlib.suppress(OSError):
-                dest_path.unlink(missing_ok=True)  # noqa: ASYNC240
-            logger.info("%s discarded partial download %s", log_prefix, dest_path.name)
-        raise
-    except BaseException:
-        if not preserve_on_cancel:
-            with contextlib.suppress(OSError):
-                dest_path.unlink(missing_ok=True)  # noqa: ASYNC240
-            logger.info("%s discarded partial download %s", log_prefix, dest_path.name)
-        raise
-
-    if progress_callback:
-        await progress_callback(
-            build_progress_payload(
-                base_downloaded + downloaded,
-                max(total, base_downloaded + downloaded),
-                time.monotonic() - started,
-                session_bytes=downloaded,
-            ),
-        )
-    return downloaded
 
 
 def _load_parts_manifest(staging: Path) -> dict[str, str]:
@@ -356,33 +234,6 @@ async def _report_reused_part(
     )
 
 
-class IncompleteDownloadError(RuntimeError):
-    """The body stopped early and its prefix can be resumed."""
-
-
-def preserve_download(error: Exception) -> bool:
-    return isinstance(error, (aiohttp.ClientError, TimeoutError, ConnectionError, IncompleteDownloadError))
-
-
-def _expected_part_size(resp: aiohttp.ClientResponse, offset: int, label: str) -> int | None:
-    """Check the response covers every byte requested before appending it."""
-    if resp.status == 401:
-        raise DownloadLoginError(f"{label}: login expired. Please sign in again.")
-    if resp.status == 206:
-        match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", resp.headers.get("Content-Range", ""))
-        if match:
-            start, end, total = map(int, match.groups())
-            if start == offset and start <= end and end + 1 == total:
-                return total
-        raise RuntimeError(f"{label}: incomplete or mismatched download range.")
-    if resp.status != 200:
-        if resp.status in {408, 429} or resp.status >= 500:
-            raise IncompleteDownloadError(f"{label} returned HTTP {resp.status}")
-        raise RuntimeError(f"{label} returned HTTP {resp.status}")
-    # aiohttp decodes compressed bodies; Content-Length describes the wire size.
-    return None if resp.headers.get("Content-Encoding") else resp.content_length
-
-
 def _resume_request_state(
     staging: Path, part_key: str,
 ) -> tuple[str | None, int, str | None, dict[str, str]]:
@@ -427,25 +278,54 @@ async def _stream_verified_part(
     total_override: int,
     start_time: float | None,
     log_prefix: str,
-) -> tuple[Path, int]:
-    expected = _expected_part_size(resp, offset, error_label)
+    expected: int | None,
+    range_bytes: int,
+) -> tuple[Path, int] | None:
     resumed = resp.status == 206 and offset > 0
     filename, part_path = await asyncio.to_thread(
         _prepare_part_target, staging, part_key, resp, known_name, default_name, resumed,
     )
     resume_offset = offset if resumed else 0
-    if resumed:
+    if resumed and not range_bytes:
         logger.info("%s resuming %s from byte %d", log_prefix, filename, resume_offset)
     written = await stream_response_to_file(
         resp, part_path, progress_callback=progress_callback,
         base_downloaded=base_downloaded + resume_offset,
-        total_override=total_override, start_time=start_time,
-        log_prefix=log_prefix, append=resumed, preserve_on_cancel=True,
+        total_override=total_override or (base_downloaded + expected if expected else 0),
+        start_time=start_time, log_prefix=log_prefix, append=resumed, preserve_on_cancel=True,
     )
+    if expected is not None and range_bytes and resp.status == 206:
+        if written != min(range_bytes, expected - resume_offset):
+            raise IncompleteDownloadError(f"{error_label}: incomplete range.")
+        if resume_offset + written < expected:
+            return None  # Keep the verified prefix staged for the next range.
     if expected is not None and resume_offset + written != expected:
         raise IncompleteDownloadError(f"{error_label}: incomplete download.")
     dest = await asyncio.to_thread(_finalize_part, staging, filename)
     return dest, resume_offset + written
+
+
+async def _parallel_step(
+    session: aiohttp.ClientSession, url: str, path: Path, offset: int, total: int,
+    validator: str | None, plan: RangePlan, progress: ProgressCallback | None,
+    base: int, total_override: int,
+) -> bool:
+    if (not plan.size or not plan.parallel or not validator or not validator.startswith('"')
+            or offset + plan.size >= total):
+        return False
+    started = time.monotonic()
+    written = await fetch_pair(session, url, path, offset, plan.size, total, validator)
+    if not written:
+        plan.parallel = False
+        return False
+    elapsed = time.monotonic() - started
+    if progress:
+        data = build_progress_payload(
+            base + offset + written, total_override or base + total, elapsed, session_bytes=written,
+        )
+        await progress(dict(data, phase_message="adaptive:2"))
+    await plan.measured(elapsed)
+    return True
 
 
 async def resumable_download_part(
@@ -461,6 +341,7 @@ async def resumable_download_part(
     total_override: int = 0,
     start_time: float | None = None,
     log_prefix: str = "[HttpDownload]",
+    range_bytes: int = 0,
 ) -> tuple[Path, int]:
     """Download one archive part with HTTP ``Range`` resume and ``.part`` staging."""
     completed = await asyncio.to_thread(find_completed_staged_part, staging, part_key)
@@ -472,26 +353,166 @@ async def resumable_download_part(
         )
         return dest, size
 
-    for _attempt in range(2):
+    plan = RangePlan()
+    if not range_bytes:
+        await plan.select(url)
+
+    async def report(data: dict[str, Any]) -> None:
+        if progress_callback:
+            if plan.size and not data.get("phase_message"):
+                data["phase_message"] = "adaptive:1"
+            await progress_callback(data)
+
+    async def transfer() -> tuple[Path, int]:
+        return await _PartTransfer(
+            session, url, staging, part_key, default_name, error_label, plan, range_bytes,
+            report if progress_callback else None, base_downloaded, total_override, start_time, log_prefix,
+        ).run()
+
+    return await _retry_interrupted(transfer, staging, part_key, progress_callback, log_prefix, plan)
+
+
+def _reset_needed(resp: aiohttp.ClientResponse, offset: int, validator: str | None) -> bool:
+    return (resp.status == 416 and offset > 0) or (
+        resp.status == 206 and _validator_changed(validator, resp.headers)
+    )
+
+
+async def _reset_or_promote(
+    resp: aiohttp.ClientResponse, staging: Path, name: str, offset: int,
+    validator: str | None, total: int | None, label: str,
+) -> Path | None:
+    if resp.status == 416:
+        if total is not None and offset < total:
+            raise IncompleteDownloadError(f"{label}: range rejected before completion.")
+        return await _try_promote_complete_part(resp, staging, name, offset, validator)
+    await asyncio.to_thread(_discard_part, staging, name)
+    return None
+
+
+async def _response_block(plan: RangePlan, resp: aiohttp.ClientResponse, block: int) -> int:
+    if resp.status in (200, 206):
+        await plan.select(str(resp.url))
+        if not block and plan.size:
+            return -1  # Reissue with the CDN's cached range size.
+        if block and resp.status == 200:
+            plan.size = 0  # Server ignored Range. Consume a fresh whole file.
+            return 0
+    return block
+
+
+@dataclass
+class _PartTransfer:
+    session: aiohttp.ClientSession
+    url: str
+    staging: Path
+    part_key: str
+    default_name: str
+    error_label: str
+    plan: RangePlan
+    range_bytes: int
+    progress_callback: ProgressCallback | None
+    base_downloaded: int
+    total_override: int
+    start_time: float | None
+    log_prefix: str
+    known_total: int | None = None
+    resets: int = 0
+
+    async def run(self) -> tuple[Path, int]:
+        self.request_url = self.url
+        while self.resets < 2:
+            result = await self._step()
+            if result is not None:
+                return result
+        raise RuntimeError(f"{self.error_label}: could not establish a consistent download range.")
+
+    async def _step(self) -> tuple[Path, int] | None:
         known_name, offset, validator, headers = await asyncio.to_thread(
-            _resume_request_state, staging, part_key,
+            _resume_request_state, self.staging, self.part_key,
         )
-        async with session.get(url, headers=headers, allow_redirects=True) as resp:
-            if resp.status == 416 and known_name and offset > 0:
-                promoted = await _try_promote_complete_part(
-                    resp, staging, known_name, offset, validator,
-                )
-                if promoted is not None:
-                    return promoted, offset
-                continue
-            if resp.status == 206 and known_name and _validator_changed(validator, resp.headers):
-                logger.info("%s remote file changed for %s; restarting from byte 0", log_prefix, known_name)
-                await asyncio.to_thread(_discard_part, staging, known_name)
-                continue
-            return await _stream_verified_part(
-                resp, staging=staging, part_key=part_key, known_name=known_name,
-                offset=offset, default_name=default_name, error_label=error_label,
-                progress_callback=progress_callback, base_downloaded=base_downloaded,
-                total_override=total_override, start_time=start_time, log_prefix=log_prefix,
+        block = self.range_bytes or self.plan.size
+        if known_name and self.known_total and await _parallel_step(
+            self.session, self.request_url, self.staging / f"{known_name}.part", offset, self.known_total,
+            validator, self.plan, self.progress_callback, self.base_downloaded, self.total_override,
+        ):
+            if offset + 2 * block >= self.known_total:
+                dest = await asyncio.to_thread(_finalize_part, self.staging, known_name)
+                return dest, self.known_total
+            return None
+        started = time.monotonic()
+        if block:
+            headers["Range"] = f"bytes={offset}-{offset + block - 1}"
+            headers["Accept-Encoding"] = "identity"
+        async with self.session.get(self.request_url, headers=headers, allow_redirects=True) as resp:
+            return await self._consume(resp, known_name, offset, validator, block, started)
+
+    async def _consume(self, resp: aiohttp.ClientResponse, known_name: str | None,
+                       offset: int, validator: str | None, block: int, started: float) -> tuple[Path, int] | None:
+        if self.request_url != self.url and resp.status in (401, 403):
+            self.request_url = self.url  # Refresh an expired CDN redirect.
+            return None
+        if known_name and _reset_needed(resp, offset, validator):
+            promoted = await _reset_or_promote(
+                resp, self.staging, known_name, offset, validator, self.known_total, self.error_label,
             )
-    raise RuntimeError(f"{error_label}: could not establish a consistent download range.")
+            if promoted:
+                return promoted, offset
+            self.resets += 1
+            self.known_total = None
+            return None
+        if not self.range_bytes:
+            block = await _response_block(self.plan, resp, block)
+            if block < 0:
+                self.request_url = str(resp.url)
+                return None
+        self.known_total = _expected_part_size(resp, offset, self.error_label, block, self.known_total)
+        result = await _stream_verified_part(
+            expected=self.known_total, range_bytes=block,
+            resp=resp, staging=self.staging, part_key=self.part_key, known_name=known_name,
+            offset=offset, default_name=self.default_name, error_label=self.error_label,
+            progress_callback=self.progress_callback, base_downloaded=self.base_downloaded,
+            total_override=self.total_override, start_time=started if block else self.start_time, log_prefix=self.log_prefix,
+        )
+        if result is not None:
+            return result
+        if self.plan.size:
+            await self.plan.measured(time.monotonic() - started)
+        # Reuse the signed CDN URL only within this transfer.
+        self.request_url = str(resp.url)
+        return None
+
+
+async def _retry_interrupted(
+    transfer: Callable[[], Awaitable[tuple[Path, int]]],
+    staging: Path,
+    part_key: str,
+    progress: ProgressCallback | None,
+    log_prefix: str,
+    plan: RangePlan,
+) -> tuple[Path, int]:
+    # A CDN may end every response early. Allow repeated progress, but
+    # bound both stalled connections and servers that ignore Range.
+    _, high_water, _ = await asyncio.to_thread(_existing_part_state, staging, part_key)
+    stalls = 0
+    for attempt in range(64):
+        try:
+            return await transfer()
+        except (aiohttp.ClientPayloadError, aiohttp.ServerDisconnectedError, ConnectionError, TimeoutError) as exc:
+            plan.interrupted()
+            _, saved, _ = await asyncio.to_thread(_existing_part_state, staging, part_key)
+            if saved >= high_water + _CHUNK_BYTES:
+                high_water = saved
+                stalls = 0
+            if stalls >= 5:
+                raise
+            delay = 2 ** stalls
+            stalls += 1
+            logger.warning(
+                "%s %s after %d saved bytes; retrying in %ds (retry %d)",
+                log_prefix, type(exc).__name__, saved, delay, attempt + 1,
+            )
+            if progress:
+                await progress({"phase_message": "reconnecting", "speed_bps": 0, "eta_seconds": 0})
+            await asyncio.sleep(delay)
+    return await transfer()

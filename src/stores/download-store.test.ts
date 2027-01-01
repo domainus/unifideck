@@ -264,3 +264,45 @@ describe("install-state invalidation", () => {
     expect(mockBumpGameStateVersion).not.toHaveBeenCalled();
   });
 });
+
+describe("download feed recovery", () => {
+  const dmm = item({
+    id: "dmm:dlsoft_test",
+    store: "dmm",
+    game_id: "dlsoft_test",
+    progress_percent: 39,
+  });
+  const active = { success: true, data: { current: dmm, running: [dmm] } };
+  const idle = { success: true, data: { running: [] } };
+
+  it("recovers a missing start event from progress without replaying stale rows", async () => {
+    mockCall.mockReset().mockResolvedValueOnce(idle).mockResolvedValue(active);
+    downloadStore.start();
+    await Promise.resolve();
+    handlers.get("download_progress")?.({ item: dmm });
+    handlers.get("download_progress")?.({ item: dmm });
+    await Promise.resolve();
+    expect(downloadStore.getSnapshot().queue?.current?.id).toBe(dmm.id);
+    expect(mockCall).toHaveBeenCalledTimes(2);
+    downloadStore.stop();
+  });
+
+  it("ignores a slow empty response that arrives after download_started", async () => {
+    let finish!: (value: typeof idle) => void;
+    mockCall
+      .mockReset()
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      )
+      .mockResolvedValue(active);
+    downloadStore.start();
+    handlers.get("download_started")?.({ item: dmm });
+    await Promise.resolve();
+    finish(idle);
+    await Promise.resolve();
+    expect(downloadStore.getSnapshot().queue?.active?.[0].id).toBe(dmm.id);
+    downloadStore.stop();
+  });
+});

@@ -120,6 +120,8 @@
     "downloadingUpdateLabel": "Descargando actualización",
     "downloadingLabel": "Descargando...",
     "finalizingInstallation": "Finalizando instalación...",
+    "adaptive": "Descarga adaptativa · Conexiones {{streams}}",
+    "reconnecting": "Reconectando…",
     "speedMbps": "{{speed}} MB/s",
     "etaLabel": "Tiempo restante: {{eta}}",
     "preparingMessage": "Inicializando prefijo y sincronizando guardados en la nube...",

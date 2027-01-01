@@ -120,6 +120,8 @@
     "downloadingUpdateLabel": "アップデートをダウンロード中",
     "downloadingLabel": "ダウンロード中...",
     "finalizingInstallation": "インストールを完了しています...",
+    "adaptive": "自動調整ダウンロード · 接続数 {{streams}}",
+    "reconnecting": "再接続中…",
     "speedMbps": "{{speed}} MB/s",
     "etaLabel": "残り時間: {{eta}}",
     "preparingMessage": "プレフィックスを初期化し、クラウドセーブを同期しています...",

@@ -24,6 +24,8 @@ vi.mock("i18next", () => ({
       if (key === "sync.downloadingArtwork" && typeof opts === "object") {
         return `Downloading artwork: ${opts.game}`;
       }
+      if (key === "downloadsTab.adaptive" && typeof opts === "object")
+        return "Adaptive download · Connections " + opts.streams;
       if (key === "steamGridDB.fetching") return "Fetching missing artwork…";
       if (key === "sync.completed") return "Sync complete";
       if (key === "steamGridDB.cancelFetch") return "Cancel Artwork Fetch";
@@ -73,6 +75,20 @@ describe("background-sync-hud", () => {
   afterEach(() => {
     vi.useRealTimers();
     delete (window as unknown as Record<string, unknown>).MILLENNIUM_API;
+  });
+
+  it("leaves Decky downloads and sync to the existing panels", () => {
+    delete (window as unknown as Record<string, unknown>).MILLENNIUM_API;
+    const subscribe = vi.fn();
+    const stop = startBackgroundSyncHud({
+      getSnapshot: () => ({ queue: null, loading: false }),
+      subscribe,
+    });
+    emitSnapshot({ ...snapshot, isSyncing: true });
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(listeners.size).toBe(0);
+    expect(document.getElementById("unifideck-bg-sync-hud")).toBeNull();
+    stop();
   });
 
   it("shows live artwork progress on the desktop window and hides after completion", () => {
@@ -204,6 +220,39 @@ describe("background-sync-hud", () => {
     expect(document.querySelector(".ud-hud-pct")).toBeNull();
     emitSnapshot({ ...snapshot, progress: { status: "complete" } });
     expect(document.querySelector(".ud-hud-pct")?.textContent).toBe("100%");
+    stop();
+  });
+
+  it("shows reconnecting with the saved percentage until bytes flow again", () => {
+    const row = {
+      game_title: "Example",
+      store: "dmm",
+      status: "running",
+      download_phase: "downloading",
+      phase_message: "reconnecting",
+      progress_percent: 15,
+      speed_mbps: 0,
+      eta_seconds: 0,
+    };
+    const stop = startBackgroundSyncHud(
+      {
+        getSnapshot: () => ({ queue: { active: [row] }, loading: false } as never),
+        subscribe: () => () => {},
+      },
+      vi.fn(),
+    );
+    const button = document.querySelector(".ud-hud-download")!;
+    expect(button.textContent).toContain("downloadsTab.reconnecting");
+    expect(button.textContent).toContain("15%");
+    expect(button.textContent).not.toContain("downloadsTab.speedMbps");
+    row.phase_message = "adaptive:2";
+    row.speed_mbps = 3;
+    emitSnapshot({ ...snapshot });
+    expect(button.textContent).toContain("Adaptive download · Connections 2");
+    expect(button.textContent).toContain("downloadsTab.speedMbps");
+    row.phase_message = "";
+    emitSnapshot({ ...snapshot });
+    expect(button.textContent).not.toContain("downloadsTab.reconnecting");
     stop();
   });
 
