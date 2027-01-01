@@ -213,3 +213,26 @@ async def fetch_jastusa_product(
             normalize_release_date=normalize_release_date,
         )
     return {}
+
+
+async def fetch_dmm_product(game_id: str, metadata: dict[str, Any] | None) -> str:
+    """Read only the corresponding product page, using the existing FANZA session."""
+    from unifideck.core.store_urls import store_game_url
+    from unifideck.stores.dmm.session import DmmSessionStore
+    from unifideck.stores.dmm.web_api import DmmWebApiClient
+
+    if not re.fullmatch(r"(?:dlsoft|doujin)[:_][a-zA-Z0-9_-]{1,90}", game_id):
+        return ""
+    url = store_game_url("dmm", game_id, "", metadata)
+    try:
+        client = DmmWebApiClient(DmmSessionStore())
+        async with client.create_download_session() as session:
+            async with session.get(
+                url, headers={"User-Agent": _UA}, timeout=aiohttp.ClientTimeout(total=_TIMEOUT_S),
+                allow_redirects=False,
+            ) as response:
+                if response.status == 200:
+                    return await response.text(errors="replace")
+    except (aiohttp.ClientError, TimeoutError, OSError, ValueError):
+        logger.debug("FANZA metadata unavailable for %s", game_id)
+    return ""

@@ -25,6 +25,7 @@ import { launchAppWithControllerLayout } from "../utils/controllerConfig";
 import { UninstallConfirmModal } from "../components/modals/UninstallConfirmModal";
 import { UpdateAvailableModal } from "../components/modals/UpdateAvailableModal";
 import { hasPendingDlc, useXboxPcDlc } from "./useXboxPcDlc";
+import type { Game } from "../types/api";
 import type { DownloadItem } from "../types/downloads";
 
 export interface CancelProgress {
@@ -119,13 +120,36 @@ export function useCancelDownload(
   );
 }
 
+export function useInstallAction(game: Game | null, bridge = defaultBridge) {
+  const installFlow = useInstallFlow(bridge);
+  const toast = useToast();
+  const install = useCallback(async () => {
+    if (!game || installFlow.isWorking) return;
+    const result = await installFlow.start(game);
+    if (result == null) return;
+    if (result.success) {
+      toast.success(
+        headerText("toasts.header.download"),
+        toastText("toasts.downloadQueued"),
+      );
+    } else {
+      toast.error(
+        headerText("toasts.header.downloadGame", { title: game.title }),
+        downloadErrorToast(result.error),
+      );
+    }
+  }, [game, installFlow, toast]);
+
+  return { install, installing: installFlow.isWorking };
+}
+
 export function usePlayActions(
   appId: number,
   bridge: SteamBridge = defaultBridge,
 ): PlayActions {
   const { data: game } = useGameInfo(appId);
   const actions = useGameActions(bridge, appId);
-  const installFlow = useInstallFlow(bridge);
+  const { install, installing } = useInstallAction(game, bridge);
   const toast = useToast();
   const hasUpdate = useGameUpdate(game?.store, game?.id);
   const dlc = useXboxPcDlc(game);
@@ -178,23 +202,6 @@ export function usePlayActions(
     );
   }, [actions, appId, game, hasUpdate, update, dlc.list]);
 
-  const install = useCallback(async () => {
-    if (!game || installFlow.isWorking) return;
-    const result = await installFlow.start(game);
-    if (result == null) return;
-    if (result.success) {
-      toast.success(
-        headerText("toasts.header.download"),
-        toastText("toasts.downloadQueued"),
-      );
-    } else {
-      toast.error(
-        headerText("toasts.header.downloadGame", { title: game.title }),
-        downloadErrorToast(result.error),
-      );
-    }
-  }, [game, installFlow, toast]);
-
   const cancelDownload = useCancelDownload(actions);
 
   const confirmUninstall = useUninstallConfirm(appId, bridge);
@@ -224,7 +231,7 @@ export function usePlayActions(
     [appId],
   );
 
-  const isWorking = actions.isWorking || installFlow.isWorking;
+  const isWorking = actions.isWorking || installing;
   return useMemo(
     () => ({
       isWorking,

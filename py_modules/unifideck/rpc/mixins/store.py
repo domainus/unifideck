@@ -24,6 +24,7 @@ from ._compat_payload import active_track, slim_cache_entry
 
 logger = logging.getLogger(__name__)
 
+
 class StoreRPCMixin:
     """Store-auth RPC: start/check/clear flows + login status."""
 
@@ -338,7 +339,7 @@ class StoreRPCMixin:
         steam_meta = {str(k): v for k, v in data.items()} if isinstance(data, dict) else {}
         shortcut_meta: dict[str, Any] = {}
         sync = getattr(self, "sync_service", None)
-        getter = getattr(sync, "get_cached_games", None)
+        getter = getattr(sync, "get_all_games", None)
         if callable(getter):
             from unifideck.services.metadata_store_native import (
                 build_shortcut_appdetails_map,

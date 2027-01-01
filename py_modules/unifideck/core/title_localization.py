@@ -26,10 +26,16 @@ _UA = "OpenAI File Downloader, XaiImageApiFetch/1.0"
 _NON_WORD_RE = re.compile(r"[\W_]+", re.UNICODE)
 
 
+def vndb_search_title(title: str) -> str:
+    """Search by numbered title when the store has a variant subtitle."""
+    return title.split(" 〜", 1)[0] if "乙女耀乱☆三国志演義" in title else title
+
+
 def normalize_match_key(text: str) -> str:
     """Fold width/case and strip punctuation for strict title equality."""
     folded = unicodedata.normalize("NFKC", text).casefold()
-    return _NON_WORD_RE.sub("", folded)
+    # FANZA and VNDB use different kanji for the same Koihime subtitle.
+    return _NON_WORD_RE.sub("", folded).replace("乙女耀乱三国志演義", "乙女艶乱三国志演義")
 
 
 def _raw_item_titles(item: dict[str, Any]) -> list[str]:
@@ -98,7 +104,7 @@ async def lookup_vndb_title(
     if not query_key:
         return None
     payload = {
-        "filters": ["search", "=", query],
+        "filters": ["search", "=", vndb_search_title(query)],
         "fields": _VNDB_FIELDS,
         "results": 3,
     }

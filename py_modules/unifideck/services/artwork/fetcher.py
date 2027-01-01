@@ -484,3 +484,33 @@ async def save_derived_cover_icon(grid_dir: str, app_id: int) -> bool:
     except Exception:
         logger.debug("[ArtworkService] cover icon crop write failed for %d", unsigned)
         return False
+
+
+def save_title_logo(grid_dir: str, app_id: int, title: str) -> bool:
+    """Last resort for FANZA covers with no separate transparent wordmark."""
+    import re
+    import subprocess
+
+    stem = Path(grid_dir) / f"{to_unsigned(app_id)}_logo"
+    if any(stem.with_suffix(ext).exists() for ext in (".png", ".jpg")):
+        return True
+    # ImageMagick interprets @file, escapes and percent substitutions in captions.
+    label = re.sub(r"[@%\\\x00-\x1f]", " ", title[:140]).strip()
+    if not label:
+        return False
+    try:
+        font = subprocess.check_output(
+            ["fc-match", "-f", "%{file}", "sans:bold:lang=ja"], text=True, timeout=3,
+        )
+        data = subprocess.check_output([
+            "magick", "-background", "none", "-font", font, "-gravity", "west",
+            "-size", "920x330", "-fill", "white", "-stroke", "#111827",
+            "-strokewidth", "2", "caption:" + label, "-trim", "+repage", "png:-",
+        ], timeout=8, stderr=subprocess.DEVNULL)
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            return False
+        with stem.with_suffix(".png").open("xb") as stream:
+            stream.write(data)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
