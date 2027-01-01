@@ -120,6 +120,8 @@
     "downloadingUpdateLabel": "جاري تنزيل التحديث",
     "downloadingLabel": "جاري التنزيل...",
     "finalizingInstallation": "جاري إنهاء التثبيت...",
+    "adaptive": "تنزيل تكيّفي · الاتصالات {{streams}}",
+    "reconnecting": "جارٍ إعادة الاتصال…",
     "speedMbps": "{{speed}} ميجابايت/ثانية",
     "etaLabel": "الوقت المتبقي: {{eta}}",
     "preparingMessage": "جاري تهيئة البادئة ومزامنة الحفظ السحابي...",

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import aiohttp
 import pytest
 
 from unifideck.core.types import InstallResult
@@ -442,3 +443,160 @@ async def test_resume_restarts_when_remote_etag_changes(
     assert dest.read_bytes() == b"BBBB"
     assert seen_headers[1] == {"Range": "bytes=2-", "If-Range": '"v1"'}
     assert not (staging / "game.zip.part.meta").exists()
+
+@pytest.mark.asyncio
+async def test_payload_disconnect_resumes_automatically(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    delay = AsyncMock()
+    monkeypatch.setattr(asyncio, "sleep", delay)
+    progress = AsyncMock()
+    url = "https://cdn.example/game.zip"
+
+    async def interrupted(_size: int):
+        yield b"AAAA"
+        raise aiohttp.ClientPayloadError("short body")
+
+    first = _FakeResponse(200, [], {"ETag": '"v1"'}, url)
+    first.content_length = 8
+    first.content.iter_chunked = interrupted  # type: ignore[method-assign]
+    second = _FakeResponse(206, [b"BBBB"], {"Content-Range": "bytes 4-7/8", "ETag": '"v1"'}, url)
+    session = MagicMock()
+    session.get.side_effect = [first, second]
+    path, size = await resumable_download_part(
+        session, url, staging=tmp_path, part_key="part1",
+        default_name="game.zip", error_label="Test", progress_callback=progress,
+    )
+    assert session.get.call_args.kwargs["headers"] == {"Range": "bytes=4-", "If-Range": '"v1"'}
+    assert size == 8 and path.read_bytes() == b"AAAABBBB"
+    delay.assert_awaited_once_with(1)
+    assert any(c.args[0].get("phase_message") == "reconnecting" for c in progress.await_args_list)
+    assert progress.await_args.args[0]["phase_message"] == ""
+
+
+@pytest.mark.asyncio
+async def test_stalled_download_has_bounded_backoff(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    delay = AsyncMock()
+    monkeypatch.setattr(asyncio, "sleep", delay)
+    session = MagicMock()
+    session.get.side_effect = aiohttp.ServerDisconnectedError()
+    with pytest.raises(aiohttp.ServerDisconnectedError):
+        await resumable_download_part(
+            session, "https://cdn.example/game.zip", staging=tmp_path, part_key="part1",
+            default_name="game.zip", error_label="Test",
+        )
+    assert [c.args[0] for c in delay.await_args_list] == [1, 2, 4, 8, 16]
+
+
+@pytest.mark.asyncio
+async def test_bounded_ranges_finish_only_after_last_byte(tmp_path: Path) -> None:
+    url = "https://cdn.example/game.zip"
+    session = MagicMock()
+    progress = AsyncMock()
+    session.get.side_effect = [
+        _FakeResponse(206, [data], {"Content-Range": f"bytes {span}/10", "ETag": '"v1"'}, url)
+        for span, data in [("0-3", b"abcd"), ("4-7", b"efgh"), ("8-9", b"ij")]
+    ]
+    dest, size = await resumable_download_part(
+        session, url, staging=tmp_path, part_key="part1", range_bytes=4,
+        default_name="game.zip", error_label="Test", progress_callback=progress,
+    )
+    assert size == 10 and dest.read_bytes() == b"abcdefghij"
+    headers = [c.kwargs["headers"] for c in session.get.call_args_list]
+    assert [h["Range"] for h in headers] == ["bytes=0-3", "bytes=4-7", "bytes=8-11"]
+    assert headers[1]["If-Range"] == '"v1"'
+    assert {c.args[0]["total_bytes"] for c in progress.await_args_list} == {10}
+    assert [c.args[0]["percentage"] for c in progress.await_args_list[1::2]] == [40, 80, 100]
+
+
+@pytest.mark.asyncio
+async def test_bounded_ranges_reject_mismatched_second_response(tmp_path: Path) -> None:
+    url = "https://cdn.example/game.zip"
+    session = MagicMock()
+    session.get.side_effect = [
+        _FakeResponse(206, [b"abcd"], {"Content-Range": "bytes 0-3/8"}, url),
+        _FakeResponse(206, [b"bad"], {"Content-Range": "bytes 4-6/7"}, url),
+    ]
+    with pytest.raises(RuntimeError, match="range"):
+        await resumable_download_part(
+            session, url, staging=tmp_path, part_key="part1", range_bytes=4,
+            default_name="game.zip", error_label="Test",
+        )
+    assert find_completed_staged_part(tmp_path, "part1") is None
+    assert (tmp_path / "game.zip.part").read_bytes() == b"abcd"
+
+
+@pytest.mark.asyncio
+async def test_adaptive_fallback_and_host_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from unifideck.stores.shared.adaptive_ranges import RangePlan
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+    url = "https://cdn.example/game.zip?private=signed"
+    size = 1024 * 1024
+    payload = b"A" * size + b"B" * size + b"C" * size + b"D" * size
+    session = MagicMock()
+    progress = AsyncMock()
+    reads = 0
+    second_done = asyncio.Event()
+
+    def get(url: str, *, headers: dict[str, str], **_kw: Any):
+        nonlocal reads
+        reads += 1
+        if reads <= 2:
+            assert "Range" not in headers
+            raise aiohttp.ServerDisconnectedError()
+        start, end = map(int, headers["Range"][6:].split("-"))
+        end = min(end, len(payload) - 1)
+        data = payload[start:end + 1]
+        resp = _FakeResponse(206, [data], {
+            "Content-Range": f"bytes {start}-{end}/{len(payload)}", "ETag": '"v1"',
+        }, url)
+
+        async def read() -> bytes:
+            # Force the later range to arrive first.
+            if start == size:
+                await asyncio.wait_for(second_done.wait(), timeout=1)
+            else:
+                second_done.set()
+            return data
+
+        resp.read = read  # type: ignore[attr-defined]
+        return resp
+
+    session.get.side_effect = get
+    dest, length = await resumable_download_part(
+        session, url, staging=tmp_path, part_key="part1", default_name="game.zip",
+        error_label="Test", progress_callback=progress,
+    )
+    assert length == len(payload) and dest.read_bytes() == payload
+    final = progress.await_args.args[0]
+    assert final["phase_message"] == "adaptive:2"
+    assert final["downloaded_bytes"] == final["total_bytes"] == len(payload)
+    assert final["speed_bps"] > 0
+    plan = RangePlan(size=size)
+    await plan.select(url)
+    for elapsed in (3.2, 1.5, 1.6):
+        await plan.measured(elapsed)
+    fresh = RangePlan()
+    await fresh.select("https://cdn.example/another.zip")
+    assert fresh.size == size // 2
+    assert "signed" not in (tmp_path / "cache/unifideck/download_hosts.json").read_text()
+
+
+@pytest.mark.asyncio
+async def test_parallel_rejects_changed_second_range(tmp_path: Path) -> None:
+    from unifideck.stores.shared.adaptive_ranges import fetch_pair
+
+    url = "https://cdn.example/game.zip"
+    path = tmp_path / "game.part"
+    path.write_bytes(b"abcd")
+    responses = []
+    for start, tag in [(4, '"v1"'), (8, '"v2"')]:
+        resp = _FakeResponse(206, [b"data"], {
+            "Content-Range": f"bytes {start}-{start + 3}/12", "ETag": tag,
+        }, url)
+        resp.read = AsyncMock(return_value=b"data")  # type: ignore[attr-defined]
+        responses.append(resp)
+    session = MagicMock()
+    session.get.side_effect = responses
+    assert await fetch_pair(session, url, path, 4, 4, 12, '"v1"') == 0
+    assert path.read_bytes() == b"abcd"

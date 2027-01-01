@@ -102,12 +102,21 @@ export function describeDownload(
           })}`
         : speed
       : null;
+  const mode =
+    download.status === "running" && download.download_phase === "downloading"
+      ? download.phase_message
+      : "";
+  const reconnecting = mode === "reconnecting";
+  const adaptive = /^adaptive:([12])$/.exec(mode || "");
+  const transferLabel = adaptive
+    ? t("downloadsTab.adaptive", { streams: adaptive[1] })
+    : label;
   return {
-    label,
+    label: reconnecting ? t("downloadsTab.reconnecting") : transferLabel,
     indeterminate: isIndeterminate(download.download_phase),
     detail,
     bytes,
-    rate,
+    rate: reconnecting ? null : rate,
     pct,
   };
 }

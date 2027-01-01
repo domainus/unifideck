@@ -127,6 +127,8 @@
     "downloadingUpdateLabel": "Downloading Update",
     "downloadingLabel": "Downloading...",
     "finalizingInstallation": "Finalizing installation...",
+    "adaptive": "Adaptive download · Connections {{streams}}",
+    "reconnecting": "Reconnecting…",
     "speedMbps": "{{speed}} MB/s",
     "etaLabel": "ETA: {{eta}}",
     "installedLoadFailed": "Couldn't load installed games",

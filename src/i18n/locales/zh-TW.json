@@ -127,6 +127,8 @@
     "downloadingUpdateLabel": "正在下載更新",
     "downloadingLabel": "正在下載…",
     "finalizingInstallation": "正在完成安裝…",
+    "adaptive": "自適應下載 · 連線數 {{streams}}",
+    "reconnecting": "正在重新連線…",
     "speedMbps": "{{speed}} MB/s",
     "etaLabel": "剩餘時間：{{eta}}",
     "installedLoadFailed": "無法載入已安裝的遊戲",

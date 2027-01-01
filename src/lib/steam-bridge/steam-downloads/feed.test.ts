@@ -194,6 +194,16 @@ describe("steamItemOf", () => {
 });
 
 describe("stagesOf", () => {
+  it("counts the combined adaptive rate and committed bytes only once", () => {
+    const adaptive = { ...running, phase_message: "adaptive:2" };
+    expect(ratesOf(adaptive).net).toBe(20 * 1024 * 1024);
+    expect(stagesOf(adaptive)[Stage.Download]).toEqual({
+      bytes_in_progress: 0.9 * GB,
+      bytes_total: 2 * GB,
+      estimated_time_remaining_sec: 55,
+    });
+  });
+
   it("downloading fills the Download stage with bytes and ETA", () => {
     const s = stagesOf(running);
     expect(s).toHaveLength(7);
