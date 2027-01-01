@@ -7,6 +7,7 @@
  * Unifideck's on-demand `useGameMetadata` payload (including DLsite, JAST USA,
  * FANZA/DMM, GOG, Epic, Amazon, Ubisoft, itch.io, and Steam-matched metadata).
  */
+import { FanzaRating } from "../../components/info/FanzaRating";
 import { FC, ReactNode } from "react";
 import { showModal } from "@decky/ui";
 import { useTranslation } from "react-i18next";
@@ -170,12 +171,7 @@ const DesktopInfoBody: FC<{
           <StoreIcon store={game.store} size={14} />
           {storeName}
         </span>
-        {meta.fanza_rating && (
-          <span>
-            ★ {meta.fanza_rating.stars.toLocaleString()} / 5 (
-            {meta.fanza_rating.count.toLocaleString()})
-          </span>
-        )}
+        <FanzaRating rating={meta.fanza_rating} />
         {meta.metacritic != null && (
           <span
             style={{

@@ -12,7 +12,7 @@
  * `type.render` / `shouldComponentUpdate`), and splice a `MenuItem` in just
  * before the "Properties…" entry. Proven robust across Steam client versions.
  *
- * Millennium also routes the single-game Install item through Unifideck.
+ * Both loaders route the single-game Install item through Unifideck.
  * Steam still renders the native icon, label and other actions.
  */
 import { MenuItem, showModal } from "@decky/ui";
@@ -426,10 +426,7 @@ export function applyAppContextMenuPatch(): AppContextMenuPatchHandle {
     ) {
       // Steam exposes GetPrimaryActionMenuItem as a getter-only bound method.
       // Replace its rendered child instead of assigning to the prototype.
-      if (
-        "MILLENNIUM_API" in window &&
-        isValidElement<{ children: unknown[] }>(component)
-      ) {
+      if (isValidElement<{ children: unknown[] }>(component)) {
         const items = component.props.children;
         if (Array.isArray(items) && items[0]) {
           const primary = routeInstall(this.GetTargetApps?.(), items[0]);

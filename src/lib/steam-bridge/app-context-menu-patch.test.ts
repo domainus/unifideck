@@ -64,37 +64,41 @@ vi.mock("../../components/modals/ChangeExecutableModal", () => ({}));
 vi.mock("../../hooks/useStoreCapability", () => ({}));
 vi.mock("../../stores/iroh-state", () => ({ isIrohActive: () => false }));
 
-it("routes only single Millennium shortcut installs and restores Steam on unload", async () => {
-  vi.stubGlobal("window", { MILLENNIUM_API: {} });
-  const patch = applyAppContextMenuPatch();
-  const menu = new Menu();
-  function select(ids: number[], action = "Install") {
-    menu.ids = ids;
-    const item = menu.render(action).props.children[0];
-    item.props.onSelected();
-  }
-  try {
-    select([1]);
-    select([2]);
-    select([3, 4]);
-    select([3], "Play");
-    select([3], "Uninstall");
-    expect(show).not.toHaveBeenCalled();
+it.each(["Decky", "Millennium"])(
+  "routes single shortcut installs on %s and restores Steam on unload",
+  async (loader) => {
+    vi.clearAllMocks();
+    vi.stubGlobal("window", loader === "Millennium" ? { MILLENNIUM_API: {} } : {});
+    const patch = applyAppContextMenuPatch();
+    const menu = new Menu();
+    function select(ids: number[], action = "Install") {
+      menu.ids = ids;
+      const item = menu.render(action).props.children[0];
+      item.props.onSelected();
+    }
+    try {
+      select([1]);
+      select([2]);
+      select([3, 4]);
+      select([3], "Play");
+      select([3], "Uninstall");
+      expect(show).not.toHaveBeenCalled();
+      select([3]);
+      select([4]);
+      expect(show).toHaveBeenCalledTimes(2);
+      expect(show).toHaveBeenLastCalledWith(
+        expect.objectContaining({ props: expect.objectContaining({ appId: 4 }) }),
+      );
+      const host = InstallFlowModal(show.mock.calls[1][0].props);
+      const flow = host.props.children;
+      flow.type(flow.props);
+      expect(install).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    } finally {
+      patch.unpatch();
+      vi.unstubAllGlobals();
+    }
     select([3]);
-    select([4]);
     expect(show).toHaveBeenCalledTimes(2);
-    expect(show).toHaveBeenLastCalledWith(
-      expect.objectContaining({ props: expect.objectContaining({ appId: 4 }) }),
-    );
-    const host = InstallFlowModal(show.mock.calls[1][0].props);
-    const flow = host.props.children;
-    flow.type(flow.props);
-    expect(install).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
-  } finally {
-    patch.unpatch();
-    vi.unstubAllGlobals();
-  }
-  select([3]);
-  expect(show).toHaveBeenCalledTimes(2);
-});
+  },
+);

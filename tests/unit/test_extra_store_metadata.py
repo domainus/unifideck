@@ -438,3 +438,28 @@ async def test_fanza_topup_and_retry(monkeypatch: pytest.MonkeyPatch) -> None:
     assert full["fanza_rating"] == {"stars": 4.5, "count": 10}
     low = native._parse_fanza(page.replace('"10"', '"2"'))
     assert low["fanza_rating"]["count"] == 2 and "review_score" not in low
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("maker", "expected"), [
+    ("ソフトハウスキャラ", "Soft House Chara"),
+    ("きょくちょ局", "Kyockchokyock"),
+    ("未知の会社", "未知の会社"),
+    ("BaseSon", "BaseSon"),
+])
+async def test_fanza_studios_are_not_machine_translated(monkeypatch, maker, expected):
+    from unifideck.services import metadata_store_native as native
+
+    translate = AsyncMock(return_value={"説明": "Synopsis", maker: "wrong"})
+    monkeypatch.setattr(native, "translate_text_fields", translate)
+    game = Game(1, "dmm", "dlsoft_test", "Test", metadata={"maker": maker, "description": "説明"})
+    monkeypatch.setattr(native, "fetch_dmm_product", AsyncMock(return_value=""))
+    monkeypatch.setattr(native, "fetch_vndb_fallback", AsyncMock(return_value={}))
+    result = await native.fetch_store_native(game)
+    assert result["developer"] == result["publisher"] == expected
+    assert result["description"] == "Synopsis"
+    assert maker not in translate.await_args.args[0]
+    game.metadata["publisher"] = "別の出版社"
+    original = await native.fetch_store_native(game, config={"sync.title_language": "original"})
+    assert original["developer"] == maker
+    assert original["publisher"] == "別の出版社"

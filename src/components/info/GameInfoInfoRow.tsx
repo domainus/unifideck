@@ -11,6 +11,7 @@
  * Play row's `MetaInline` (next to Last Played) — it is an
  * at-a-glance decision input, not reference data.
  */
+import { FanzaRating } from "./FanzaRating";
 import { FC } from "react";
 import { Focusable } from "@decky/ui";
 import { useTranslation } from "react-i18next";
@@ -78,6 +79,7 @@ export const GameInfoInfoRow: FC<Props> = ({ appId, game, meta }) => {
         <span style={{ fontWeight: 600, color: UI.text, fontSize: 14 }}>
           {game.title}
         </span>
+        <FanzaRating rating={meta.fanza_rating} />
       </span>
       {meta.original_title && meta.original_title !== game.title && (
         <Cell label={t("gameInfoPanel.labels.originalTitle")}>
