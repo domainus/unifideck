@@ -253,7 +253,12 @@ const StoreRow: FC<{ storeId: StoreId; displayName: string }> = ({
         storeId={storeId}
         displayName={displayName}
         close={close}
-        onSyncGames={() => void sync.syncGames([storeId])}
+        onSyncGames={() => {
+          // DMM can be connected without FANZA. AuthDispatcher queues
+          // the store sync once the web session is verified or renewed.
+          if (storeId === "dmm") void connect();
+          else void sync.syncGames([storeId]);
+        }}
         onSyncImages={(replace) => void sync.syncImages([storeId], { replace })}
         storefront={
           hasStorefront(storeId) && (

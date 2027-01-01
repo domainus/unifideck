@@ -42,6 +42,32 @@ STALE_WEB_SESSION_COOKIES = frozenset({
     "XSRF-TOKEN",
 })
 
+# DMM's web and Game Player APIs check these region flags even when the
+# request comes from outside Japan.  The remedied-check value is the flag
+# used by community DMM region-pass scripts.  Keep both domains so the
+# FANZA pages, download proxy and DMM Game Player API all see it.
+DMM_REGION_DOMAINS = (".dmm.co.jp", ".dmm.com")
+DMM_REGION_COOKIES = (
+    ("ckcy_remedied_check", "ec_mrnhbtk"),
+    ("ckcy", "1"),
+    ("cklg", "ja"),
+)
+
+
+def _put_cookie(
+    jar: aiohttp.CookieJar,
+    name: str,
+    value: str,
+    domain: str,
+    path: str = "/",
+) -> None:
+    cookie = SimpleCookie()
+    cookie[name] = value
+    cookie[name]["domain"] = domain
+    cookie[name]["path"] = path
+    jar.update_cookies(cookie, response_url=URL(f"https://www{domain}/"))
+
+
 _JUNK_COOKIE_NAME_RE = re.compile(r"^[A-Za-z0-9]{40}$")
 _DGP_GAME_TYPES = frozenset({"GCL", "ACL", "GMAIN", "AMAIN"})
 
@@ -265,13 +291,18 @@ class DmmSessionStore:
     def has_session(self) -> bool:
         return self.has_web_session() or self.has_dgp_session()
 
+    def _add_region_cookies(self, jar: aiohttp.CookieJar) -> None:
+        for root_domain in DMM_REGION_DOMAINS:
+            for name, value in DMM_REGION_COOKIES:
+                _put_cookie(jar, name, value, root_domain)
+
     def build_cookie_jar(
         self,
         override_cookies: list[dict[str, Any]] | None = None,
         *,
         drop_stale: bool = False,
     ) -> aiohttp.CookieJar:
-        """Build an ``aiohttp.CookieJar`` with DMM cookies + ``age_check_done=1``."""
+        """Build an ``aiohttp.CookieJar`` with DMM cookies + region flags."""
         jar = aiohttp.CookieJar()
         items = override_cookies if override_cookies is not None else self.cookies
         for item in items:
@@ -290,12 +321,16 @@ class DmmSessionStore:
             sc[name]["path"] = path
             jar.update_cookies(sc, response_url=origin)
 
-        # Always assert age_check_done=1 on both domains so adult/doujin APIs
-        # do not redirect to /age_check/.
-        for root_domain in (".dmm.co.jp", ".dmm.com"):
-            sc = SimpleCookie()
-            sc["age_check_done"] = "1"
-            sc["age_check_done"]["domain"] = root_domain
-            sc["age_check_done"]["path"] = "/"
-            jar.update_cookies(sc, response_url=URL(f"https://www{root_domain}/"))
+        # Always assert age_check_done=1 and the region-pass flags so adult,
+        # doujin and DLsoft requests are not redirected to an age or region
+        # notice when egress is outside Japan.
+        for root_domain in DMM_REGION_DOMAINS:
+            _put_cookie(jar, "age_check_done", "1", root_domain)
+        self._add_region_cookies(jar)
+        return jar
+
+    def build_region_cookie_jar(self) -> aiohttp.CookieJar:
+        """Minimal cookie jar for DMM Game Player API calls outside Japan."""
+        jar = aiohttp.CookieJar()
+        self._add_region_cookies(jar)
         return jar

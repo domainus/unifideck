@@ -163,3 +163,16 @@ async def test_without_an_interceptor_a_code_in_the_tab_is_still_taken(monkeypat
     monitor = _monitor(monkeypatch, None)
     result = await monitor.wait_for_redirect([], timeout=5)
     assert result.success and result.code == "4/0AfakeGoogleCode"
+
+
+async def test_dgp_callback_never_loads_the_app_launcher(session: list[_Session]) -> None:
+    callback = "https://webdgp-gameplayer.games.dmm.com/login/success"
+    event = _paused("2", 200)
+    event["params"]["request"]["url"] = callback + "?code=demo"
+    session.append(_Session([_paused("1", 200), event, {"method": CLOSED_EVENT}]))
+    await redirect_intercept.serve_callback_locally(9222, callback)
+    s = session[0]
+    assert s.calls[0][1]["patterns"][0]["requestStage"] == "Request"
+    assert [m for m, _ in s.posts] == ["Fetch.continueRequest", "Fetch.fulfillRequest"]
+    assert b"dmmgameplayer:" not in base64.b64decode(s.posts[-1][1]["body"])
+    assert s.closed
