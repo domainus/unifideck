@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 
 from unifideck.core.net.ssl_helpers import network_reachable, ssl_ctx_strict
-from unifideck.core.title_localization import lookup_vndb_title
+from unifideck.core.title_localization import lookup_vndb_title, strip_promo_tags
 from unifideck.core.title_translation_cache import (
     _cache_path,
     _has_cached_title,
@@ -45,8 +45,6 @@ _FOREIGN_SCRIPT_RE = re.compile(
     r"\u0400-\u04ff\u0590-\u06ff\u0900-\u097f\u0e00-\u0e7f]"
 )
 
-# Leading store promo brackets commonly prepended on DLsite / FANZA listings.
-_PROMO_BRACKET_RE = re.compile(r"^\s*(?:【[^】]{1,48}】\s*)+")
 _SMALL_WORDS = frozenset({
     "a", "an", "and", "as", "at", "by", "for", "from", "in",
     "into", "nor", "of", "on", "or", "per", "the", "to", "with",
@@ -58,13 +56,6 @@ _TILDE_SPACE_RE = re.compile(r"\s*([~〜])\s*")
 def has_foreign_script(text: str) -> bool:
     """Return True when *text* contains non-Latin script characters."""
     return bool(text and _FOREIGN_SCRIPT_RE.search(text))
-
-
-def strip_promo_tags(title: str) -> str:
-    """Remove leading store promotions and trailing award notices when a title remains."""
-    cleaned = _PROMO_BRACKET_RE.sub("", title).strip()
-    cleaned = re.sub(r"【萌えゲーアワード[^】]{0,64}】$", "", cleaned).strip()
-    return cleaned if cleaned else title.strip()
 
 
 def normalize_translated_title(text: str) -> str:

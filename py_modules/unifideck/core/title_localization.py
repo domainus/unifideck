@@ -24,6 +24,22 @@ _VNDB_FIELDS = (
 _VNDB_TIMEOUT_SECONDS = 4.0
 _UA = "OpenAI File Downloader, XaiImageApiFetch/1.0"
 _NON_WORD_RE = re.compile(r"[\W_]+", re.UNICODE)
+_PROMO_BRACKET_RE = re.compile(r"^\s*(?:【[^】]{1,48}】\s*)+")
+_AWARD_SUFFIX_RE = re.compile(r"【萌えゲーアワード[^】]{0,64}】$")
+_PAREN_EDITION_RE = re.compile(
+    r"\s*(?:\(|\[|【)\s*(?:english|en|jp|japanese|uncensored|18\+|r18|steam|"
+    r"ver\.?|patch|パッチ|廉価版|通常版|dl版|ダウンロード版|パッケージ版|"
+    r"初回限定版|限定版|完全版|体験版|製品版|アペンド|追加コンテンツ|特典)"
+    r"[^)\]】]*(?:\)|\]|】)\s*",
+    re.IGNORECASE,
+)
+_TRAILING_EDITION_RE = re.compile(
+    r"(?:[\s\-\u2013\u2014|\uff5c]+)(?:廉価版|通常版|DL版|ダウンロード版|パッケージ版|"
+    r"初回限定版|限定版|完全版|体験版|製品版|アペンド|追加コンテンツ|"
+    r"R18パッチ|18禁パッチ|low price edition|limited edition|complete edition)"
+    r"\s*$",
+    re.IGNORECASE,
+)
 
 # Japanese stores often use ASCII hyphens where VNDB keeps the katakana
 # prolonged-sound mark (and vice versa). Fold all dash punctuation before
@@ -43,6 +59,20 @@ _LANG_ALIASES = {
     "pt": "pt-br",
     "pt-pt": "pt-br",
 }
+
+
+def strip_promo_tags(title: str) -> str:
+    """Remove leading store promotions and trailing award notices when a title remains."""
+    cleaned = _PROMO_BRACKET_RE.sub("", title).strip()
+    cleaned = _AWARD_SUFFIX_RE.sub("", cleaned).strip()
+    return cleaned if cleaned else title.strip()
+
+
+def _clean_lookup_title(title: str) -> str:
+    cleaned = strip_promo_tags(title)
+    cleaned = _PAREN_EDITION_RE.sub(" ", cleaned).strip()
+    cleaned = _TRAILING_EDITION_RE.sub("", cleaned).strip()
+    return cleaned or title.strip()
 
 
 def vndb_search_title(title: str) -> str:
@@ -121,6 +151,29 @@ def _english_title_entries(item: dict[str, Any]) -> list[tuple[bool, str]]:
     return _title_entries_for_languages(item, {"en"})
 
 
+def _prefix_match_allowed(query_key: str, candidate_key: str) -> bool:
+    if len(candidate_key) < 4 or not query_key.startswith(candidate_key):
+        return False
+    remainder = query_key[len(candidate_key):]
+    return bool(remainder) and not remainder[0].isdigit()
+
+
+def _vndb_candidates(results: list[Any], query_key: str) -> list[dict[str, Any]]:
+    exact: list[dict[str, Any]] = []
+    prefix: list[dict[str, Any]] = []
+    for item in results:
+        if not isinstance(item, dict):
+            continue
+        keys = _iter_item_title_keys(item)
+        if query_key in keys:
+            exact.append(item)
+        elif any(_prefix_match_allowed(query_key, key) for key in keys):
+            prefix.append(item)
+    if exact:
+        return exact
+    return prefix if len(prefix) == 1 else []
+
+
 def pick_vndb_title(item: dict[str, Any], target_lang: str = "en") -> str | None:
     """Choose the best established localized title from a matched VNDB item.
 
@@ -158,13 +211,14 @@ async def lookup_vndb_title(
     requested language, or non-exact search result so the caller can fall back
     to machine translation.
     """
-    query_key = normalize_match_key(query)
+    search_title = _clean_lookup_title(query)
+    query_key = normalize_match_key(search_title)
     if not query_key:
         return None
     payload = {
-        "filters": ["search", "=", vndb_search_title(query)],
+        "filters": ["search", "=", vndb_search_title(search_title)],
         "fields": _VNDB_FIELDS,
-        "results": 3,
+        "results": 5,
     }
     headers = {"User-Agent": _UA, "Content-Type": "application/json"}
     timeout = aiohttp.ClientTimeout(total=_VNDB_TIMEOUT_SECONDS)
@@ -182,9 +236,7 @@ async def lookup_vndb_title(
     results = data.get("results") if isinstance(data, dict) else None
     if not isinstance(results, list):
         return None
-    for item in results:
-        if not isinstance(item, dict) or query_key not in _iter_item_title_keys(item):
-            continue
+    for item in _vndb_candidates(results, query_key):
         localized = pick_vndb_title(item, target_lang)
         if localized:
             return localized

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from unifideck.core.title_translator import strip_promo_tags
+from unifideck.core.title_localization import strip_promo_tags
 
 
 def resolve_app_name(
