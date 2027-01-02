@@ -132,6 +132,33 @@ def test_parse_split_and_serial_html() -> None:
     ]
 
 
+def test_parse_playdrm_serial_page_skips_icons_and_reads_license_key() -> None:
+    body = """
+        <link rel="apple-touch-icon"
+              href="https://www.dlsite.com/modpub/images/web/common/apple_touch_icon_57x57.png">
+        <link rel="shortcut icon" href="/images/web/common/favicon.ico">
+        <h2>ライセンスキー</h2>
+        <table>
+          <tr>
+            <th>ライセンスキー</th>
+            <td><strong class="color_02">ABCD-1234-EFGH</strong></td>
+          </tr>
+        </table>
+        <h2>ファイルダウンロード</h2>
+        <p class="work_download">
+          <a href="https://www.dlsite.com/home/download/=/product_id/VJ004564.html">DL</a>
+        </p>
+    """
+
+    assert parse_serial_download_url(
+        "https://www.dlsite.com/home/serial/=/product_id/VJ004564.html",
+        body,
+    ) == "https://www.dlsite.com/home/download/=/product_id/VJ004564.html"
+    assert parse_serial_numbers(body) == [
+        DlsiteSerialNumber(label="ライセンスキー", value="ABCD-1234-EFGH"),
+    ]
+
+
 def test_should_steer_to_play() -> None:
     assert should_steer_to_play("https://www.dlsite.com/home/") is True
     assert should_steer_to_play("https://www.dlsite.com/home/mypage") is True

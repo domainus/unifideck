@@ -68,10 +68,11 @@ GAME_WORK_TYPES = frozenset({
 _HREF_RE = re.compile(r'href=["\']([^"\']+)["\']', re.IGNORECASE)
 _SPLIT_PART_RE = re.compile(r"/number/(\d+)/", re.IGNORECASE)
 _SERIAL_ROW_RE = re.compile(
-    r"<tr[^>]*>\s*<th[^>]*>(.*?)</th>\s*<td[^>]*>(.*?)</td>\s*</tr>",
-    re.IGNORECASE | re.DOTALL,
-)
+    r"<tr[^>]*>\s*<th[^>]*>(.*?)</th>\s*<td[^>]*>(.*?)</td>\s*</tr>", re.IGNORECASE | re.DOTALL)
+_SERIAL_HEADING_RE = re.compile(
+    r"<h2[^>]*>\s*(?:シリアル番号|ライセンスキー)\s*</h2>", re.IGNORECASE)
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
+_STATIC_ASSET_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".css", ".js")
 
 
 class DlsiteAuthError(RuntimeError):
@@ -177,21 +178,27 @@ def parse_split_download_urls(page_url: str, body: str) -> list[str]:
 
 
 def parse_serial_download_url(page_url: str, body: str) -> str | None:
-    """Extract the direct download URL from a DLsite serial HTML page."""
+    """Extract the download button from a DLsite page, skipping ``/modpub`` icons."""
+    fallback: str | None = None
     for match in _HREF_RE.finditer(body):
         href = html.unescape(match.group(1).strip())
         resolved = urljoin(page_url, href)
-        if classify_download_redirect(resolved) == "direct":
+        if classify_download_redirect(resolved) != "direct":
+            continue
+        path = urlparse(resolved).path.lower()
+        if path.startswith("/home/download"):
             return resolved
-    return None
+        if fallback is None and not path.endswith(_STATIC_ASSET_SUFFIXES):
+            fallback = resolved
+    return fallback
 
 
 def parse_serial_numbers(body: str) -> list[DlsiteSerialNumber]:
-    """Extract serial key rows from a DLsite serial HTML page."""
-    marker = body.find("<h2>シリアル番号</h2>")
-    if marker < 0:
+    """Extract serial or PlayDRM license-key rows from a DLsite page."""
+    heading = _SERIAL_HEADING_RE.search(body)
+    if heading is None:
         return []
-    section = body[marker : marker + 8192]
+    section = body[heading.end() : heading.end() + 8192]
     results: list[DlsiteSerialNumber] = []
     for row in _SERIAL_ROW_RE.finditer(section):
         label = html.unescape(_HTML_TAG_RE.sub("", row.group(1))).strip()
