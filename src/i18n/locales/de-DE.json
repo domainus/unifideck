@@ -840,7 +840,8 @@
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
     "dmm": "FANZA / DMM",
-    "selfhosted": "Selbst gehostet"
+    "selfhosted": "Selbst gehostet",
+    "romm": "RomM"
   },
   "gameInfoPanel": {
     "loading": "Spielinformationen werden geladen...",
@@ -1635,5 +1636,26 @@
     "errorUrlRequired": "Gib die Server-URL deines Stores ein",
     "errorInvalidToken": "Ungültiges API-Token",
     "errorConnection": "Verbindung zum Store-Server fehlgeschlagen"
+  },
+  "romm": {
+    "connectTitle": "RomM-Server verbinden",
+    "connect": "Verbinden",
+    "connecting": "Verbindung wird hergestellt...",
+    "serverUrl": "Server-URL",
+    "authMethod": "Authentifizierungsmethode",
+    "modeToken": "Client-API-Token",
+    "modePairing": "Kopplungscode",
+    "modeBasic": "Benutzername & Passwort",
+    "apiToken": "Client-API-Token",
+    "pairingCode": "Kopplungscode",
+    "username": "Benutzername",
+    "password": "Passwort",
+    "verifySsl": "SSL-Zertifikat prüfen",
+    "errorUrlRequired": "Gib die URL deines RomM-Servers ein",
+    "errorTokenRequired": "Gib dein RomM-Client-API-Token ein",
+    "errorPairingRequired": "Gib deinen RomM-Kopplungscode ein",
+    "errorCredentialsRequired": "Gib Benutzername und Passwort für RomM ein",
+    "errorInvalidCredentials": "Ungültige RomM-Anmeldedaten oder ungültiger Kopplungscode",
+    "errorConnection": "Verbindung zum RomM-Server fehlgeschlagen"
   }
 }

@@ -45,7 +45,7 @@ ACHIEVEMENT_STORES = frozenset({"gog", "epic", "microsoft", "ea"})
 #: ``CloudSaveService._strategies`` — pinned by
 #: ``tests/unit/test_store_capabilities.py``, because this set describing a
 #: strategy that does not exist is worse than no set at all.
-CLOUD_SAVE_STORES = frozenset({"gog", "epic", "ea"})
+CLOUD_SAVE_STORES = frozenset({"gog", "epic", "ea", "romm"})
 
 #: Stores that expose a per-game language list at install time: GOG through
 #: ``get_gog_game_languages``, the others through ``get_install_languages``
@@ -62,7 +62,7 @@ BROWSER_STOREFRONT_STORES = frozenset({"epic", "gog", "amazon", "microsoft", "it
 
 #: Stores whose launcher runs the games.map ``exe`` itself (through umu), so an
 #: exe override is that column (``rpc/mixins/executable.py``).
-EXE_OVERRIDE_DIRECT_STORES = frozenset({"gog", "amazon", "gamevault", "itch", "ea", "dlsite", "jastusa", "dmm", "selfhosted"})
+EXE_OVERRIDE_DIRECT_STORES = frozenset({"gog", "amazon", "gamevault", "itch", "ea", "dlsite", "jastusa", "dmm", "selfhosted", "romm"})
 
 #: Stores where the user can pick another launch exe ("Change executable…" on
 #: the game's menu): the direct-launch stores, plus Epic, whose override is the
@@ -86,7 +86,7 @@ SUBSCRIPTION_LIBRARY_STORES = frozenset({"microsoft"})
 #: deletes partial data. Vendor-client stores are absent: the client owns
 #: the download.
 PAUSABLE_STORES = frozenset({
-    "epic", "gog", "amazon", "ea", "microsoft", "dlsite", "jastusa", "dmm", "selfhosted",
+    "epic", "gog", "amazon", "ea", "microsoft", "dlsite", "jastusa", "dmm", "selfhosted", "romm",
 })
 
 #: Stores whose CLI, after a resume, reports progress over the REMAINING work

@@ -33,6 +33,7 @@ export const STORE_PRIORITY: StoreId[] = [
   "jastusa",
   "dmm",
   "selfhosted",
+  "romm",
 ];
 
 /** `STORE_PRIORITY`'s rank for `store`, or `+Infinity` when it's missing

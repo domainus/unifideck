@@ -89,6 +89,10 @@ class LaunchContext:
         """An Xbox PC title that cannot run here; the launch shows a notice."""
         return self.launch_backend == "xodus_notice"
     @property
+    def is_emulation_game(self) -> bool:
+        """An emulated RomM title launched via EmuDeck's native launcher."""
+        return self.launch_backend == "emulation"
+    @property
     def is_windows_game(self) -> bool:
         """Check whether windows game."""
         # Xbox PC games are Windows games, but they must never reach the

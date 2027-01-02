@@ -214,6 +214,41 @@ class StoreRPCMixin:
         )
         return result
 
+    async def connect_romm(
+        self,
+        server_url: str,
+        auth_mode: str = "token",
+        api_token: str = "",
+        pairing_code: str = "",
+        username: str = "",
+        password: str = "",
+        verify_ssl: bool = True,
+    ) -> Any:
+        """Connect to a self-hosted RomM 5.x server."""
+        logger.info(
+            "[StoreAuth:romm] connect server=%s mode=%s verify_ssl=%s",
+            server_url,
+            auth_mode,
+            verify_ssl,
+        )
+        result = await self.registry.auth_action(
+            "romm",
+            "start",
+            server_url=server_url,
+            auth_mode=auth_mode,
+            api_token=api_token,
+            pairing_code=pairing_code,
+            username=username,
+            password=password,
+            verify_ssl=verify_ssl,
+        )
+        logger.info(
+            "[StoreAuth:romm] connect success=%s error=%s",
+            getattr(result, "success", None),
+            getattr(result, "error", None),
+        )
+        return result
+
     async def check_store_status(self) -> Any:
         """Probe every registered store for its current login state.
 

@@ -202,6 +202,31 @@ def _selfhosted_game_url(meta: dict[str, object] | None) -> str:
     return homepage if homepage.startswith(("http://", "https://")) else ""
 
 
+def _romm_game_url(gid: str, meta: dict[str, object] | None) -> str:
+    if not isinstance(meta, dict):
+        return ""
+    server = str(meta.get("server_url") or "").strip().rstrip("/")
+    return f"{server}/rom/{gid}" if server.startswith(("http://", "https://")) and gid else ""
+
+
+def _direct_store_game_url(
+    store: str,
+    gid: str,
+    metadata: dict[str, object] | None,
+) -> str:
+    if store == "dlsite" and gid:
+        return f"https://www.dlsite.com/home/work/=/product_id/{urllib.parse.quote(gid, safe='')}.html"
+    if store == "jastusa" and isinstance(metadata, dict):
+        return _jastusa_game_url(metadata)
+    if store == "dmm" and gid:
+        return _dmm_game_url(gid, metadata)
+    if store == "selfhosted":
+        return _selfhosted_game_url(metadata)
+    if store == "romm":
+        return _romm_game_url(gid, metadata)
+    return ""
+
+
 def store_game_url(
     store: str,
     store_game_id: str,
@@ -209,19 +234,5 @@ def store_game_url(
     metadata: dict[str, object] | None = None,
 ) -> str:
     """Direct product page URL when deterministic, else ``store_search_url``."""
-    gid = (store_game_id or "").strip()
-    if store == "dlsite" and gid:
-        return f"https://www.dlsite.com/home/work/=/product_id/{urllib.parse.quote(gid, safe='')}.html"
-    if store == "jastusa" and isinstance(metadata, dict):
-        url = _jastusa_game_url(metadata)
-        if url:
-            return url
-    if store == "dmm" and gid:
-        url = _dmm_game_url(gid, metadata)
-        if url:
-            return url
-    if store == "selfhosted":
-        url = _selfhosted_game_url(metadata)
-        if url:
-            return url
-    return store_search_url(store, title)
+    direct = _direct_store_game_url(store, (store_game_id or "").strip(), metadata)
+    return direct or store_search_url(store, title)

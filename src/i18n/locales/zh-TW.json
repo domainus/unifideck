@@ -840,7 +840,8 @@
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
     "dmm": "FANZA / DMM",
-    "selfhosted": "自託管商店"
+    "selfhosted": "自託管商店",
+    "romm": "RomM"
   },
   "gameInfoPanel": {
     "loading": "載入遊戲資訊中…",
@@ -1635,5 +1636,26 @@
     "errorUrlRequired": "請輸入商店伺服器網址",
     "errorInvalidToken": "API 權杖無效",
     "errorConnection": "無法連線到商店伺服器"
+  },
+  "romm": {
+    "connectTitle": "連線至 RomM 伺服器",
+    "connect": "連線",
+    "connecting": "連線中...",
+    "serverUrl": "伺服器網址",
+    "authMethod": "驗證方式",
+    "modeToken": "用戶端 API 權杖",
+    "modePairing": "配對碼",
+    "modeBasic": "使用者名稱與密碼",
+    "apiToken": "用戶端 API 權杖",
+    "pairingCode": "配對碼",
+    "username": "使用者名稱",
+    "password": "密碼",
+    "verifySsl": "驗證 SSL 憑證",
+    "errorUrlRequired": "請輸入您的 RomM 伺服器網址",
+    "errorTokenRequired": "請輸入您的 RomM 用戶端 API 權杖",
+    "errorPairingRequired": "請輸入您的 RomM 配對碼",
+    "errorCredentialsRequired": "請輸入您的 RomM 使用者名稱與密碼",
+    "errorInvalidCredentials": "RomM 認證資訊或配對碼無效",
+    "errorConnection": "無法連線至 RomM 伺服器"
   }
 }

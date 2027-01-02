@@ -124,6 +124,7 @@ _AUTH_TITLE_FOR_LOOKUP: dict[str, str] = {
     "dmm": "FANZA / DMM",
     "gamevault": "GameVault",
     "selfhosted": "Self-Hosted",
+    "romm": "RomM",
 }
 
 

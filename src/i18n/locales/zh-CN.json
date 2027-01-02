@@ -840,7 +840,8 @@
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
     "dmm": "FANZA / DMM",
-    "selfhosted": "自托管商店"
+    "selfhosted": "自托管商店",
+    "romm": "RomM"
   },
   "gameInfoPanel": {
     "loading": "正在加载游戏信息...",
@@ -1635,5 +1636,26 @@
     "errorUrlRequired": "请输入商店服务器地址",
     "errorInvalidToken": "API 令牌无效",
     "errorConnection": "无法连接到商店服务器"
+  },
+  "romm": {
+    "connectTitle": "连接 RomM 服务器",
+    "connect": "连接",
+    "connecting": "正在连接...",
+    "serverUrl": "服务器地址",
+    "authMethod": "认证方式",
+    "modeToken": "客户端 API 令牌",
+    "modePairing": "配对码",
+    "modeBasic": "用户名和密码",
+    "apiToken": "客户端 API 令牌",
+    "pairingCode": "配对码",
+    "username": "用户名",
+    "password": "密码",
+    "verifySsl": "验证 SSL 证书",
+    "errorUrlRequired": "请输入 RomM 服务器地址",
+    "errorTokenRequired": "请输入 RomM 客户端 API 令牌",
+    "errorPairingRequired": "请输入 RomM 配对码",
+    "errorCredentialsRequired": "请输入 RomM 用户名和密码",
+    "errorInvalidCredentials": "RomM 凭据或配对码无效",
+    "errorConnection": "无法连接到 RomM 服务器"
   }
 }

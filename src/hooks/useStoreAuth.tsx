@@ -35,6 +35,7 @@ import { ChromiumInstallModal } from "../components/modals/ChromiumInstallModal"
 import { STORE_VISUALS } from "../types/store";
 import { connectGameVault } from "../lib/gamevault-connect";
 import { connectJastUsa } from "../lib/jastusa-connect";
+import { connectRomm } from "../lib/romm-connect";
 import { connectSelfHosted } from "../lib/selfhosted-connect";
 import type { AuthResult, StoreId } from "../types/api";
 
@@ -143,13 +144,16 @@ export function useStoreAuth(store: StoreId): UseStoreAuthResult {
     if (
       store === "gamevault" ||
       store === "jastusa" ||
-      store === "selfhosted"
+      store === "selfhosted" ||
+      store === "romm"
     ) {
       const result =
         store === "gamevault"
           ? await connectGameVault({ setBusy })
           : store === "jastusa"
           ? await connectJastUsa({ setBusy })
+          : store === "romm"
+          ? await connectRomm({ setBusy })
           : await connectSelfHosted({ setBusy });
       if (result === null) return null;
       if (result.success) {

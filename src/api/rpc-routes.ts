@@ -20,6 +20,7 @@ export const rpcRoutes = {
   connectGamevaultLocal: "connect_gamevault_local",
   connectJastusa: "connect_jastusa",
   connectSelfhosted: "connect_selfhosted",
+  connectRomm: "connect_romm",
   checkStoreStatus: "check_store_status",
   getStoreInfos: "get_store_infos",
   clearStoreAuths: "clear_store_auths",

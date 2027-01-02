@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-EXTRA_METADATA_STORES = frozenset({"dlsite", "jastusa", "dmm", "itch", "selfhosted"})
+EXTRA_METADATA_STORES = frozenset({"dlsite", "jastusa", "dmm", "itch", "selfhosted", "romm"})
 STORE_NATIVE_SCHEMA_KEY = "_store_native_v"
 STORE_NATIVE_SCHEMA = 2
 
@@ -467,7 +467,7 @@ async def fetch_store_native(
     if _is_fanza(game) and native.get("genres") in (["ゲーム"], ["game"], ["Game"], ["GAME"]):
         native.pop("genres")
     needs_vndb = (
-        game.store not in ("itch", "selfhosted")
+        game.store not in ("itch", "selfhosted", "romm")
         and (not native.get("description") or not native.get("release_date") or not native.get("developer"))
     )
     if needs_vndb or (game.store == "dmm" and not native.get("review_score")):

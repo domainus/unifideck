@@ -156,6 +156,7 @@ A connector sub-package for each store (the set is `bootstrap/cache_registry._ST
 | `stores/ea/`        | EA                      | `maxima-cli`, our build of Maxima (`unifideck-maxima` repo); `cli.py` is its only spawn site. Sign-in captures EA's `qrc:` redirect over CDP (`auth/redirect_intercept.py`) |
 | `stores/dlsite/`    | DLsite                  | Browser sign-in over CDP (`Network.getCookies`) → DLsite Play v4 library API & v3 archive downloads (direct, split-part, serial) |
 | `stores/jastusa/`   | JAST USA                | Email/password JWT + refresh token auth → JAST USA API v2 (`app.jaststore.com/api/v2/`) library & signed archive downloads |
+| `stores/romm/`      | RomM                    | Self-hosted RomM 5.x server (pairing code, Bearer token, or Basic auth) → ROM & PC downloads, auto BIOS/firmware sync, and on-demand headless EmuDeck emulators |
 
 ### Layer 5 — `services/`
 
@@ -165,10 +166,10 @@ Infrastructure services that subscribe to the EventBus and own cross-cutting con
 | ---------------------------------- | --------------------------------------------- |
 | `services/download/`               | Download queue, progress tracking, worker     |
 | `services/playtime/`               | Session recording, DB persistence, `iroh_sync.py` cross-device playtime & recently-played sync |
-| `services/cloud_save/`             | Save sync — upload/download/conflict. `gog_native.py` maps GOG saves onto Linux-native builds (Unity, DOSBox); `iroh_client.py` / `iroh_strategy.py` / `iroh_save_paths.py` provide peer-to-peer save sync across all stores via `unifideck-iroh` |
+| `services/cloud_save/`             | Save sync — upload/download/conflict. `gog_native.py` maps GOG saves onto Linux-native builds (Unity, DOSBox); `romm_strategy.py` syncs emulated saves with RomM `/api/saves`; `iroh_client.py` / `iroh_strategy.py` / `iroh_save_paths.py` provide peer-to-peer save sync across all stores via `unifideck-iroh` |
 | `services/shortcut/`               | Steam VDF shortcut create/delete/update       |
 | `services/artwork/`                | SteamGridDB artwork fetching                  |
-| `services/launcher/`               | Game launch orchestration, circuit breaker. `xbox_pc_game.py` runs an Xbox PC title through `launcher/xbox_pc/` |
+| `services/launcher/`               | Game launch orchestration, circuit breaker. `xbox_pc_game.py` runs an Xbox PC title through `launcher/xbox_pc/`; `emulation_game.py` runs emulated RomM titles through headless EmuDeck launchers (`launcher/emulation/`) |
 | `services/security/`               | Token store, bruteforce protection, audit log |
 | `services/microsoft_subscription/` | Game Pass entitlement probing                 |
 | `services/microsoft_ownership/`    | Xbox purchase index for the Steam Store ownership ribbon (never library rows) |
@@ -191,7 +192,7 @@ The `Plugin` class in `main.py` is composed from the RPC mixin classes enumerate
 
 | Mixin                      | Surface (representative)                                                        |
 | -------------------------- | ------------------------------------------------------------------------------- |
-| `StoreRPCMixin`            | `check_store_status`, `get_store_infos`, `store_auth`, `connect_gamevault`, `connect_gamevault_local`, `clear_store_auths` |
+| `StoreRPCMixin`            | `check_store_status`, `get_store_infos`, `store_auth`, `connect_gamevault`, `connect_gamevault_local`, `connect_selfhosted`, `connect_romm`, `clear_store_auths` |
 | `SyncRPCMixin`             | `sync_libraries`, `force_sync_libraries`, `sync_store_libraries`, `resync_store_artwork`, `get_game_info`, `get_sync_progress` |
 | `RuntimeRPCMixin`          | `respond_runtime_license`, `repair_dependencies` use `services/download/rtp.py` for consent, verified downloads and per-game setup |
 | `DownloadRPCMixin`         | `verify_installation`, `install_game`, `uninstall_game`, `update_game`, `cancel_download`, `get_download_queue`, `pause_download`, `resume_download`, `set_download_paused`, `set_download_queue_index` (Steam Downloads page controls), `get_available_updates`, `get_gog_game_languages`, `get_install_languages` (install-language picker; Epic and EA through the store's `get_install_language_options`), `get_anticheat_status` (Easy Anti-Cheat Linux v2 host checks before an install; `launcher/anticheat/`) |
@@ -231,7 +232,7 @@ These sit alongside the layered stack and can be imported by any layer.
 | `metadata/`      | Metacritic scraper, UnifiDB API client                                                                     |
 | `steam/`         | Steam library path discovery, VDF shortcuts, SteamGridDB, owned games                                      |
 | `utils/`         | Shared path helpers, locale utilities, config helpers                                                      |
-| `launcher/`      | Game launcher dispatcher, Proton infrastructure, language setup, cloud save trigger, CDP flows, game fixes. `launcher/xbox_pc/` holds the Xbox PC launch and the shared on-disk layout (stdlib only) |
+| `launcher/`      | Game launcher dispatcher, Proton infrastructure, language setup, cloud save trigger, CDP flows, game fixes. `launcher/xbox_pc/` holds the Xbox PC launch and the shared on-disk layout (stdlib only); `launcher/emulation/` holds RomM platform specs, headless EmuDeck management, and launch routing (stdlib only) |
 | `actions/`       | `dispatch.py` — `unifideck://` URI handler; `unifideck_uri.py` — URI parser                                |
 | `rpc/`           | `auto_wrap_rpc_methods` decorator + `rpc/mixins/` composition                                               |
 

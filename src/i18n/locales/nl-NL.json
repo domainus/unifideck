@@ -840,7 +840,8 @@
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
     "dmm": "FANZA / DMM",
-    "selfhosted": "Zelfgehost"
+    "selfhosted": "Zelfgehost",
+    "romm": "RomM"
   },
   "gameInfoPanel": {
     "loading": "Game-informatie laden...",
@@ -1635,5 +1636,26 @@
     "errorUrlRequired": "Voer de URL van je winkelserver in",
     "errorInvalidToken": "Ongeldig API-token",
     "errorConnection": "Kan geen verbinding maken met de winkelserver"
+  },
+  "romm": {
+    "connectTitle": "RomM-server verbinden",
+    "connect": "Verbinden",
+    "connecting": "Verbinden...",
+    "serverUrl": "Server-URL",
+    "authMethod": "Authenticatiemethode",
+    "modeToken": "Client-API-token",
+    "modePairing": "Koppelcode",
+    "modeBasic": "Gebruikersnaam en wachtwoord",
+    "apiToken": "Client-API-token",
+    "pairingCode": "Koppelcode",
+    "username": "Gebruikersnaam",
+    "password": "Wachtwoord",
+    "verifySsl": "SSL-certificaat verifiëren",
+    "errorUrlRequired": "Voer de URL van je RomM-server in",
+    "errorTokenRequired": "Voer je RomM-client-API-token in",
+    "errorPairingRequired": "Voer je RomM-koppelcode in",
+    "errorCredentialsRequired": "Voer je RomM-gebruikersnaam en wachtwoord in",
+    "errorInvalidCredentials": "Ongeldige RomM-inloggegevens of koppelcode",
+    "errorConnection": "Kan geen verbinding maken met de RomM-server"
   }
 }

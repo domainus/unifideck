@@ -411,7 +411,8 @@ export type StoreId =
   | "dlsite"
   | "jastusa"
   | "dmm"
-  | "selfhosted";
+  | "selfhosted"
+  | "romm";
 
 /**
  * Per-store availability + auth state, returned by

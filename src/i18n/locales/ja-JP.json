@@ -840,7 +840,8 @@
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
     "dmm": "FANZA / DMM",
-    "selfhosted": "セルフホスト"
+    "selfhosted": "セルフホスト",
+    "romm": "RomM"
   },
   "gameInfoPanel": {
     "loading": "ゲーム情報を読み込み中...",
@@ -1635,5 +1636,26 @@
     "errorUrlRequired": "ストアサーバーのURLを入力してください",
     "errorInvalidToken": "APIトークンが無効です",
     "errorConnection": "ストアサーバーに接続できませんでした"
+  },
+  "romm": {
+    "connectTitle": "RomMサーバーに接続",
+    "connect": "接続",
+    "connecting": "接続中...",
+    "serverUrl": "サーバーURL",
+    "authMethod": "認証方式",
+    "modeToken": "クライアントAPIトークン",
+    "modePairing": "ペアリングコード",
+    "modeBasic": "ユーザー名とパスワード",
+    "apiToken": "クライアントAPIトークン",
+    "pairingCode": "ペアリングコード",
+    "username": "ユーザー名",
+    "password": "パスワード",
+    "verifySsl": "SSL証明書を検証",
+    "errorUrlRequired": "RomMサーバーのURLを入力してください",
+    "errorTokenRequired": "RomMのクライアントAPIトークンを入力してください",
+    "errorPairingRequired": "RomMのペアリングコードを入力してください",
+    "errorCredentialsRequired": "RomMのユーザー名とパスワードを入力してください",
+    "errorInvalidCredentials": "RomMの認証情報またはペアリングコードが無効です",
+    "errorConnection": "RomMサーバーに接続できませんでした"
   }
 }
