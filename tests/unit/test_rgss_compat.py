@@ -239,6 +239,30 @@ def test_jp_locale_detection_and_env_overrides(tmp_path):
     assert env_custom["LANG"] == "fr_FR.UTF-8"
 
 
+def test_dlsite_and_dmm_force_japanese_locale_without_engine_signals(tmp_path):
+    for store in ("dlsite", "dmm"):
+        game_dir = tmp_path / f"{store}_plain"
+        game_dir.mkdir()
+        exe = game_dir / "Game.exe"
+        exe.write_bytes(b"MZ")
+        assert needs_japanese_locale(exe, store) is False
+        env = _raw_exe_env(
+            _make_plan(exe, tmp_path, store=store, env={"LANG": "en_US.UTF-8"}),  # type: ignore[arg-type]
+        )
+        assert env["LANG"] == "ja_JP.UTF-8"
+        assert env["LC_ALL"] == "ja_JP.UTF-8"
+
+    other_dir = tmp_path / "itch_plain"
+    other_dir.mkdir()
+    other_exe = other_dir / "Game.exe"
+    other_exe.write_bytes(b"MZ")
+    env_other = _raw_exe_env(
+        _make_plan(other_exe, tmp_path, store="itch", env={"LANG": "en_US.UTF-8"}),  # type: ignore[arg-type]
+    )
+    assert env_other["LANG"] == "en_US.UTF-8"
+    assert "LC_ALL" not in env_other
+
+
 def test_windows_installer_promotion_updates_marker_and_games_map(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / ".local" / "share"))
