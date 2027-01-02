@@ -20,14 +20,16 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from .platforms import RommPlatformSpec
+from .platforms import RommPlatformSpec, unique_emulator_specs
 
 logger = logging.getLogger(__name__)
 
 EMUDECK_REPO_URL = "https://github.com/dragoonDorise/EmuDeck.git"
 _INSTALL_TIMEOUT_SECONDS = 600.0
 _CLONE_TIMEOUT_SECONDS = 120.0
+_GIT_PROBE_TIMEOUT_SECONDS = 25.0
 _SETTING_ASSIGN_RE = re.compile(r'^\s*([A-Za-z_][A-Za-z0-9_]*)=["\']?([^"\'\n#]+?)["\']?\s*$')
 
 _EMULATOR_LOCKS: dict[str, asyncio.Lock] = {}
@@ -176,6 +178,49 @@ async def _run_subprocess(
         raise RuntimeError(f"Command timed out after {int(timeout_s)}s: {' '.join(argv[:3])}") from None
     output = raw_out.decode("utf-8", errors="replace") if raw_out else ""
     return proc.returncode or 0, output
+
+
+def _scan_installed_emulators(launchers_dir: Path) -> list[RommPlatformSpec]:
+    if not launchers_dir.is_dir():
+        return []
+    return [
+        spec for spec in unique_emulator_specs()
+        if (launchers_dir / spec.launcher_script).is_file()
+    ]
+
+
+def _backend_layout_flags(paths: EmuDeckPaths) -> tuple[bool, bool, list[RommPlatformSpec]]:
+    installed = (paths.backend_dir / "functions" / "all.sh").is_file()
+    is_git = (paths.backend_dir / ".git").exists()
+    emulators = _scan_installed_emulators(paths.launchers_dir)
+    return installed, is_git, emulators
+
+
+async def _git_local_commit(backend_dir: Path, git_bin: str) -> tuple[str, str, str]:
+    rc, out = await _run_subprocess(
+        [git_bin, "-C", str(backend_dir), "log", "-1", "--format=%H%n%h%n%cI"],
+        env=dict(os.environ),
+        timeout_s=_GIT_PROBE_TIMEOUT_SECONDS,
+    )
+    if rc != 0:
+        return "", "", ""
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
+    if len(lines) < 3:
+        return "", "", ""
+    return lines[0], lines[1], lines[2]
+
+
+async def _git_remote_head(git_bin: str) -> tuple[str, str]:
+    rc, out = await _run_subprocess(
+        [git_bin, "ls-remote", EMUDECK_REPO_URL, "HEAD"],
+        env=dict(os.environ),
+        timeout_s=_GIT_PROBE_TIMEOUT_SECONDS,
+    )
+    if rc != 0:
+        return "", ""
+    first = out.splitlines()[0].strip() if out.splitlines() else ""
+    full = first.split()[0] if first else ""
+    return full, full[:7]
 
 
 class EmuDeckManager:
@@ -330,3 +375,111 @@ class EmuDeckManager:
                 return [str(launcher), "-L", core_arg, "-f", str(rom_path)]
             return [str(launcher), "-f", str(rom_path)]
         return [str(launcher), *spec.extra_launch_args, str(rom_path)]
+
+    async def get_backend_status(self, *, check_remote: bool = False) -> dict[str, Any]:
+        """Inspect installed EmuDeck backend version, emulators, and optional remote HEAD."""
+        paths = self.paths
+        installed, is_git, emulators = await asyncio.to_thread(_backend_layout_flags, paths)
+        git_bin = shutil.which("git") or ""
+
+        full_sha, short_sha, commit_date = "", "", ""
+        if installed and is_git and git_bin:
+            full_sha, short_sha, commit_date = await _git_local_commit(paths.backend_dir, git_bin)
+
+        remote_full, remote_short = "", ""
+        update_available: bool | None = None
+        if check_remote and git_bin:
+            remote_full, remote_short = await _git_remote_head(git_bin)
+            if remote_full:
+                update_available = (not installed) or (not full_sha) or (remote_full != full_sha)
+
+        return {
+            "installed": installed,
+            "backend_dir": str(paths.backend_dir),
+            "emulation_dir": str(paths.emulation_dir),
+            "current_commit": short_sha,
+            "last_updated": commit_date,
+            "remote_commit": remote_short,
+            "update_available": update_available,
+            "installed_emulators": [spec.emudeck_prefix for spec in emulators],
+            "git_available": bool(git_bin),
+        }
+
+    async def _pull_or_reclone_backend(self, paths: EmuDeckPaths, git_bin: str) -> None:
+        env = dict(os.environ)
+        rc, out = await _run_subprocess(
+            [git_bin, "-C", str(paths.backend_dir), "fetch", "--depth", "1", "origin", "HEAD"],
+            env=env,
+            timeout_s=_CLONE_TIMEOUT_SECONDS,
+        )
+        if rc != 0:
+            raise RuntimeError(f"git fetch failed (rc={rc}): {out[-400:]}")
+        rc, out = await _run_subprocess(
+            [git_bin, "-C", str(paths.backend_dir), "reset", "--hard", "FETCH_HEAD"],
+            env=env,
+            timeout_s=_GIT_PROBE_TIMEOUT_SECONDS,
+        )
+        if rc != 0:
+            raise RuntimeError(f"git reset failed (rc={rc}): {out[-400:]}")
+
+    async def _refresh_installed_emulators(
+        self, paths: EmuDeckPaths, emulators: list[RommPlatformSpec],
+    ) -> tuple[list[str], dict[str, str]]:
+        refreshed: list[str] = []
+        errors: dict[str, str] = {}
+        for spec in emulators:
+            prefix = spec.emudeck_prefix
+            script = f"createFolders >/dev/null 2>&1 || true; {prefix}_install && {prefix}_init"
+            logger.info("[EmuDeck] Refreshing emulator %s headlessly", prefix)
+            rc, out = await self._run_emudeck_script(script, paths=paths)
+            if rc != 0:
+                errors[prefix] = f"rc={rc}: {out[-250:].strip()}"
+                continue
+            await asyncio.to_thread(self._finalize_launcher, paths, spec)
+            refreshed.append(prefix)
+        return refreshed, errors
+
+    async def update_backend(self, *, refresh_emulators: bool = False) -> dict[str, Any]:
+        """Update ``~/.config/EmuDeck/backend`` to latest upstream HEAD (preserving settings.sh)."""
+        git_bin = shutil.which("git")
+        if not git_bin:
+            raise RuntimeError("git is required to update the EmuDeck backend")
+
+        lock = _EMULATOR_LOCKS.setdefault("__backend__", asyncio.Lock())
+        async with lock:
+            paths = self.paths
+            installed, is_git, emulators = await asyncio.to_thread(_backend_layout_flags, paths)
+            prev_full, prev_short, _ = (
+                await _git_local_commit(paths.backend_dir, git_bin)
+                if (installed and is_git)
+                else ("", "", "")
+            )
+
+            if installed and is_git:
+                await self._pull_or_reclone_backend(paths, git_bin)
+            else:
+                if installed and not is_git:
+                    await asyncio.to_thread(shutil.rmtree, paths.backend_dir)
+                await self.ensure_backend()
+
+            new_full, new_short, new_date = await _git_local_commit(paths.backend_dir, git_bin)
+            updated = (not installed) or (bool(new_full) and new_full != prev_full)
+
+            refreshed: list[str] = []
+            emulator_errors: dict[str, str] = {}
+            if refresh_emulators and emulators:
+                refreshed, emulator_errors = await self._refresh_installed_emulators(paths, emulators)
+
+            status = await self.get_backend_status(check_remote=False)
+            status["update_available"] = False
+            status["remote_commit"] = new_short
+            return {
+                "success": True,
+                "updated": updated,
+                "previous_commit": prev_short,
+                "current_commit": new_short,
+                "last_updated": new_date,
+                "refreshed_emulators": refreshed,
+                "emulator_errors": emulator_errors,
+                "status": status,
+            }

@@ -1657,5 +1657,31 @@
     "errorCredentialsRequired": "Enter your RomM username and password",
     "errorInvalidCredentials": "Invalid RomM credentials or pairing code",
     "errorConnection": "Could not connect to RomM server"
+  },
+  "emudeck": {
+    "title": "EmuDeck Backend",
+    "statusLabel": "Backend status",
+    "loading": "Checking EmuDeck status…",
+    "gitMissing": "Git is required to manage the EmuDeck backend.",
+    "notInstalled": "Not installed yet — installs automatically on first RomM download.",
+    "unknownCommit": "installed",
+    "statusReady": "Ready ({{version}})",
+    "statusReadyWithEmulators": "Ready ({{version}}) · {{count}} emulator(s)",
+    "statusUpdateAvailable": "Update available ({{current}} → {{remote}})",
+    "installBackend": "Install EmuDeck Backend",
+    "updateBackend": "Update EmuDeck Backend",
+    "updateBackendAvailable": "Update EmuDeck Backend (new version)",
+    "updatingBackend": "Updating EmuDeck backend…",
+    "checkUpdates": "Check for EmuDeck Updates",
+    "checking": "Checking for updates…",
+    "updateEmulators": "Update Installed Emulators ({{count}})",
+    "updatingEmulators": "Updating emulators & configs…",
+    "updateAvailable": "Latest upstream commit: {{commit}}",
+    "upToDate": "Already up to date",
+    "updatedTo": "Updated to {{commit}}",
+    "emulatorsUpdated": "Updated {{count}} emulator(s) & configs",
+    "emulatorsPartial": "Updated {{updated}} emulator(s), {{failed}} failed",
+    "checkFailed": "Could not reach upstream EmuDeck repository",
+    "updateFailed": "EmuDeck backend update failed"
   }
 }

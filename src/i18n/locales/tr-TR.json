@@ -1657,5 +1657,31 @@
     "errorCredentialsRequired": "RomM kullanıcı adınızı ve parolanızı girin",
     "errorInvalidCredentials": "Geçersiz RomM kimlik bilgileri veya eşleştirme kodu",
     "errorConnection": "RomM sunucusuna bağlanılamadı"
+  },
+  "emudeck": {
+    "title": "EmuDeck Altyapısı",
+    "statusLabel": "Altyapı durumu",
+    "loading": "EmuDeck durumu kontrol ediliyor…",
+    "gitMissing": "EmuDeck altyapısını yönetmek için Git gereklidir.",
+    "notInstalled": "Henüz kurulu değil — ilk RomM indirmesinde otomatik kurulur.",
+    "unknownCommit": "kurulu",
+    "statusReady": "Hazır ({{version}})",
+    "statusReadyWithEmulators": "Hazır ({{version}}) · {{count}} emülatör",
+    "statusUpdateAvailable": "Güncelleme mevcut ({{current}} → {{remote}})",
+    "installBackend": "EmuDeck Altyapısını Kur",
+    "updateBackend": "EmuDeck Altyapısını Güncelle",
+    "updateBackendAvailable": "EmuDeck Altyapısını Güncelle (yeni sürüm)",
+    "updatingBackend": "EmuDeck altyapısı güncelleniyor…",
+    "checkUpdates": "EmuDeck Güncellemelerini Denetle",
+    "checking": "Güncellemeler denetleniyor…",
+    "updateEmulators": "Kurulu Emülatörleri Güncelle ({{count}})",
+    "updatingEmulators": "Emülatörler ve yapılandırmalar güncelleniyor…",
+    "updateAvailable": "En son commit: {{commit}}",
+    "upToDate": "Zaten güncel",
+    "updatedTo": "{{commit}} sürümüne güncellendi",
+    "emulatorsUpdated": "{{count}} emülatör ve yapılandırma güncellendi",
+    "emulatorsPartial": "{{updated}} güncellendi, {{failed}} başarısız",
+    "checkFailed": "EmuDeck deposuna ulaşılamadı",
+    "updateFailed": "EmuDeck altyapısı güncellenemedi"
   }
 }

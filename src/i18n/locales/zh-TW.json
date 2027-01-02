@@ -1657,5 +1657,31 @@
     "errorCredentialsRequired": "請輸入您的 RomM 使用者名稱與密碼",
     "errorInvalidCredentials": "RomM 認證資訊或配對碼無效",
     "errorConnection": "無法連線至 RomM 伺服器"
+  },
+  "emudeck": {
+    "title": "EmuDeck 後端",
+    "statusLabel": "後端狀態",
+    "loading": "正在檢查 EmuDeck 狀態…",
+    "gitMissing": "管理 EmuDeck 後端需要 Git。",
+    "notInstalled": "尚未安裝 — 首次下載 RomM 遊戲時會自動安裝。",
+    "unknownCommit": "已安裝",
+    "statusReady": "已就緒（{{version}}）",
+    "statusReadyWithEmulators": "已就緒（{{version}}）· {{count}} 個模擬器",
+    "statusUpdateAvailable": "有可用更新（{{current}} → {{remote}}）",
+    "installBackend": "安裝 EmuDeck 後端",
+    "updateBackend": "更新 EmuDeck 後端",
+    "updateBackendAvailable": "更新 EmuDeck 後端（新版本）",
+    "updatingBackend": "正在更新 EmuDeck 後端…",
+    "checkUpdates": "檢查 EmuDeck 更新",
+    "checking": "正在檢查更新…",
+    "updateEmulators": "更新已安裝的模擬器（{{count}}）",
+    "updatingEmulators": "正在更新模擬器與設定…",
+    "updateAvailable": "最新上游提交：{{commit}}",
+    "upToDate": "已是最新版本",
+    "updatedTo": "已更新至 {{commit}}",
+    "emulatorsUpdated": "已更新 {{count}} 個模擬器與設定",
+    "emulatorsPartial": "已更新 {{updated}} 個模擬器，{{failed}} 個失敗",
+    "checkFailed": "無法連線至 EmuDeck 儲存庫",
+    "updateFailed": "更新 EmuDeck 後端失敗"
   }
 }

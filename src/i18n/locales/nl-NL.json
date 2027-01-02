@@ -1657,5 +1657,31 @@
     "errorCredentialsRequired": "Voer je RomM-gebruikersnaam en wachtwoord in",
     "errorInvalidCredentials": "Ongeldige RomM-inloggegevens of koppelcode",
     "errorConnection": "Kan geen verbinding maken met de RomM-server"
+  },
+  "emudeck": {
+    "title": "EmuDeck-backend",
+    "statusLabel": "Backendstatus",
+    "loading": "EmuDeck-status controleren…",
+    "gitMissing": "Git is vereist om de EmuDeck-backend te beheren.",
+    "notInstalled": "Nog niet geïnstalleerd — wordt automatisch geïnstalleerd bij de eerste RomM-download.",
+    "unknownCommit": "geïnstalleerd",
+    "statusReady": "Gereed ({{version}})",
+    "statusReadyWithEmulators": "Gereed ({{version}}) · {{count}} emulator(s)",
+    "statusUpdateAvailable": "Update beschikbaar ({{current}} → {{remote}})",
+    "installBackend": "EmuDeck-backend installeren",
+    "updateBackend": "EmuDeck-backend bijwerken",
+    "updateBackendAvailable": "EmuDeck-backend bijwerken (nieuwe versie)",
+    "updatingBackend": "EmuDeck-backend bijwerken…",
+    "checkUpdates": "Controleren op EmuDeck-updates",
+    "checking": "Controleren op updates…",
+    "updateEmulators": "Geïnstalleerde emulators bijwerken ({{count}})",
+    "updatingEmulators": "Emulators en configuraties bijwerken…",
+    "updateAvailable": "Nieuwste upstream-commit: {{commit}}",
+    "upToDate": "Al up-to-date",
+    "updatedTo": "Bijgewerkt naar {{commit}}",
+    "emulatorsUpdated": "{{count}} emulator(s) en configuraties bijgewerkt",
+    "emulatorsPartial": "{{updated}} emulator(s) bijgewerkt, {{failed}} mislukt",
+    "checkFailed": "Kan de EmuDeck-repository niet bereiken",
+    "updateFailed": "Bijwerken van EmuDeck-backend mislukt"
   }
 }

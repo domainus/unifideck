@@ -24,3 +24,4 @@ export { CaptureLogsSection } from "./CaptureLogsSection";
 export { StoreAuthButton } from "./StoreAuthButton";
 export { StoreStorefrontButton } from "./StoreStorefrontButton";
 export { PluginUpdater } from "./PluginUpdater";
+export { EmuDeckSection } from "./EmuDeckSection";

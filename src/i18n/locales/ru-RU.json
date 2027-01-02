@@ -1657,5 +1657,31 @@
     "errorCredentialsRequired": "Введите имя пользователя и пароль RomM",
     "errorInvalidCredentials": "Неверные учетные данные или код сопряжения RomM",
     "errorConnection": "Не удалось подключиться к серверу RomM"
+  },
+  "emudeck": {
+    "title": "Бэкенд EmuDeck",
+    "statusLabel": "Статус бэкенда",
+    "loading": "Проверка статуса EmuDeck…",
+    "gitMissing": "Для управления бэкендом EmuDeck требуется Git.",
+    "notInstalled": "Ещё не установлен — установится автоматически при первой загрузке из RomM.",
+    "unknownCommit": "установлен",
+    "statusReady": "Готово ({{version}})",
+    "statusReadyWithEmulators": "Готово ({{version}}) · эмуляторов: {{count}}",
+    "statusUpdateAvailable": "Доступно обновление ({{current}} → {{remote}})",
+    "installBackend": "Установить бэкенд EmuDeck",
+    "updateBackend": "Обновить бэкенд EmuDeck",
+    "updateBackendAvailable": "Обновить бэкенд EmuDeck (новая версия)",
+    "updatingBackend": "Обновление бэкенда EmuDeck…",
+    "checkUpdates": "Проверить обновления EmuDeck",
+    "checking": "Проверка обновлений…",
+    "updateEmulators": "Обновить установленные эмуляторы ({{count}})",
+    "updatingEmulators": "Обновление эмуляторов и конфигураций…",
+    "updateAvailable": "Последний коммит: {{commit}}",
+    "upToDate": "Уже установлена последняя версия",
+    "updatedTo": "Обновлено до {{commit}}",
+    "emulatorsUpdated": "Обновлено эмуляторов и конфигураций: {{count}}",
+    "emulatorsPartial": "Обновлено: {{updated}}, ошибок: {{failed}}",
+    "checkFailed": "Не удалось связаться с репозиторием EmuDeck",
+    "updateFailed": "Не удалось обновить бэкенд EmuDeck"
   }
 }

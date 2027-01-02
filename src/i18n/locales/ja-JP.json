@@ -1657,5 +1657,31 @@
     "errorCredentialsRequired": "RomMのユーザー名とパスワードを入力してください",
     "errorInvalidCredentials": "RomMの認証情報またはペアリングコードが無効です",
     "errorConnection": "RomMサーバーに接続できませんでした"
+  },
+  "emudeck": {
+    "title": "EmuDeckバックエンド",
+    "statusLabel": "バックエンドの状態",
+    "loading": "EmuDeckの状態を確認中…",
+    "gitMissing": "EmuDeckバックエンドの管理にはGitが必要です。",
+    "notInstalled": "未インストール — 初回のRomMダウンロード時に自動インストールされます。",
+    "unknownCommit": "インストール済み",
+    "statusReady": "準備完了 ({{version}})",
+    "statusReadyWithEmulators": "準備完了 ({{version}}) · エミュレーター {{count}}件",
+    "statusUpdateAvailable": "更新あり ({{current}} → {{remote}})",
+    "installBackend": "EmuDeckバックエンドをインストール",
+    "updateBackend": "EmuDeckバックエンドを更新",
+    "updateBackendAvailable": "EmuDeckバックエンドを更新（新バージョン）",
+    "updatingBackend": "EmuDeckバックエンドを更新中…",
+    "checkUpdates": "EmuDeckの更新を確認",
+    "checking": "更新を確認中…",
+    "updateEmulators": "インストール済みエミュレーターを更新 ({{count}})",
+    "updatingEmulators": "エミュレーターと設定を更新中…",
+    "updateAvailable": "最新コミット: {{commit}}",
+    "upToDate": "最新状態です",
+    "updatedTo": "{{commit}} に更新しました",
+    "emulatorsUpdated": "{{count}}件のエミュレーターと設定を更新しました",
+    "emulatorsPartial": "{{updated}}件を更新、{{failed}}件が失敗しました",
+    "checkFailed": "EmuDeckリポジトリに接続できませんでした",
+    "updateFailed": "EmuDeckバックエンドの更新に失敗しました"
   }
 }

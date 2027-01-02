@@ -1657,5 +1657,31 @@
     "errorCredentialsRequired": "Gib Benutzername und Passwort für RomM ein",
     "errorInvalidCredentials": "Ungültige RomM-Anmeldedaten oder ungültiger Kopplungscode",
     "errorConnection": "Verbindung zum RomM-Server fehlgeschlagen"
+  },
+  "emudeck": {
+    "title": "EmuDeck-Backend",
+    "statusLabel": "Backend-Status",
+    "loading": "EmuDeck-Status wird geprüft…",
+    "gitMissing": "Git ist erforderlich, um das EmuDeck-Backend zu verwalten.",
+    "notInstalled": "Noch nicht installiert — wird beim ersten RomM-Download automatisch eingerichtet.",
+    "unknownCommit": "installiert",
+    "statusReady": "Bereit ({{version}})",
+    "statusReadyWithEmulators": "Bereit ({{version}}) · {{count}} Emulator(en)",
+    "statusUpdateAvailable": "Update verfügbar ({{current}} → {{remote}})",
+    "installBackend": "EmuDeck-Backend installieren",
+    "updateBackend": "EmuDeck-Backend aktualisieren",
+    "updateBackendAvailable": "EmuDeck-Backend aktualisieren (neue Version)",
+    "updatingBackend": "EmuDeck-Backend wird aktualisiert…",
+    "checkUpdates": "Nach EmuDeck-Updates suchen",
+    "checking": "Suche nach Updates…",
+    "updateEmulators": "Installierte Emulatoren aktualisieren ({{count}})",
+    "updatingEmulators": "Emulatoren & Konfigurationen werden aktualisiert…",
+    "updateAvailable": "Neuester Upstream-Commit: {{commit}}",
+    "upToDate": "Bereits aktuell",
+    "updatedTo": "Aktualisiert auf {{commit}}",
+    "emulatorsUpdated": "{{count}} Emulator(en) & Konfigurationen aktualisiert",
+    "emulatorsPartial": "{{updated}} Emulator(en) aktualisiert, {{failed}} fehlgeschlagen",
+    "checkFailed": "EmuDeck-Repository konnte nicht erreicht werden",
+    "updateFailed": "Aktualisierung des EmuDeck-Backends fehlgeschlagen"
   }
 }

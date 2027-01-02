@@ -179,6 +179,9 @@ export const rpcRoutes = {
   forceCheckPluginUpdate: "force_check_plugin_update",
   forceGetAvailableVersions: "force_get_available_versions",
   logUpdateEvent: "log_update_event",
+  // Headless EmuDeck backend updater (UpdaterRPCMixin)
+  getEmuDeckStatus: "get_emudeck_status",
+  updateEmuDeckBackend: "update_emudeck_backend",
 } as const;
 
 /**

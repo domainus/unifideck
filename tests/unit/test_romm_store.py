@@ -507,3 +507,88 @@ def test_romm_iroh_per_rom_glob_isolation_and_cloud_support(
 
     assert resolve_cloud_support("romm", "91", None) is True
     assert resolve_cloud_support("romm", "92", None) is None
+
+
+@pytest.mark.asyncio
+async def test_emudeck_backend_status_and_update_workflow(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    # Create a local bare upstream repo simulating dragoonDorise/EmuDeck.
+    upstream = tmp_path / "upstream.git"
+    work = tmp_path / "work"
+    subprocess.run(["git", "init", "--bare", str(upstream)], check=True, capture_output=True)
+    subprocess.run(["git", "clone", str(upstream), str(work)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(work), "config", "user.email", "test@example.com"], check=True)
+    subprocess.run(["git", "-C", str(work), "config", "user.name", "Test"], check=True)
+    (work / "functions").mkdir()
+    (work / "functions" / "all.sh").write_text("# v1\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(work), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(work), "commit", "-m", "v1"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(work), "push", "origin", "HEAD"], check=True, capture_output=True)
+
+    monkeypatch.setattr(
+        "unifideck.launcher.emulation.emudeck.EMUDECK_REPO_URL",
+        str(upstream),
+    )
+
+    cfg_dir = tmp_path / "EmuDeck"
+    emu_dir = tmp_path / "Emulation"
+    mgr = EmuDeckManager(config_dir=cfg_dir, default_emulation_dir=emu_dir)
+
+    # Before installation: not installed, remote check sees update available.
+    st0 = await mgr.get_backend_status(check_remote=True)
+    assert st0["installed"] is False
+    assert st0["update_available"] is True
+    assert len(st0["remote_commit"]) == 7
+
+    # First update clones headless backend and writes settings.sh.
+    res1 = await mgr.update_backend()
+    assert res1["success"] is True
+    assert res1["updated"] is True
+    assert (cfg_dir / "backend" / "functions" / "all.sh").read_text(encoding="utf-8") == "# v1\n"
+    custom_marker = "# user custom setting\n"
+    (cfg_dir / "settings.sh").write_text(
+        (cfg_dir / "settings.sh").read_text(encoding="utf-8") + custom_marker,
+        encoding="utf-8",
+    )
+
+    st1 = await mgr.get_backend_status(check_remote=True)
+    assert st1["installed"] is True
+    assert st1["update_available"] is False
+
+    # Push a new commit upstream; status detects update_available=True.
+    (work / "functions" / "all.sh").write_text("# v2\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(work), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(work), "commit", "-m", "v2"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(work), "push", "origin", "HEAD"], check=True, capture_output=True)
+
+    st2 = await mgr.get_backend_status(check_remote=True)
+    assert st2["update_available"] is True
+    assert st2["remote_commit"] != st2["current_commit"]
+
+    # Pretend PCSX2QT launcher is installed; verify refresh_emulators runs it and preserves settings.sh.
+    launcher = emu_dir / "tools" / "launchers" / "pcsx2-qt.sh"
+    launcher.parent.mkdir(parents=True, exist_ok=True)
+    launcher.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    launcher.chmod(0o755)
+
+    refreshed_scripts: list[str] = []
+
+    async def _fake_emudeck_script(bash_body: str, *, paths: Any) -> tuple[int, str]:
+        del paths
+        refreshed_scripts.append(bash_body)
+        return 0, "ok"
+
+    monkeypatch.setattr(mgr, "_run_emudeck_script", _fake_emudeck_script)
+
+    res2 = await mgr.update_backend(refresh_emulators=True)
+    assert res2["success"] is True
+    assert res2["updated"] is True
+    assert res2["previous_commit"] != res2["current_commit"]
+    assert res2["refreshed_emulators"] == ["PCSX2QT"]
+    assert res2["emulator_errors"] == {}
+    assert any("PCSX2QT_install && PCSX2QT_init" in s for s in refreshed_scripts)
+    assert (cfg_dir / "backend" / "functions" / "all.sh").read_text(encoding="utf-8") == "# v2\n"
+    assert custom_marker in (cfg_dir / "settings.sh").read_text(encoding="utf-8")
