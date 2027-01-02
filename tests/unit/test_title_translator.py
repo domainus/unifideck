@@ -382,6 +382,186 @@ async def test_vndb_localization_prefers_official_en_and_rejects_unrelated_hits(
 
 
 @pytest.mark.asyncio
+async def test_vndb_localization_supports_target_languages_and_dash_variants() -> None:
+    from unifideck.core.title_localization import lookup_vndb_title
+
+    def _session_returning(results: list[dict[str, Any]]) -> Any:
+        class _Resp:
+            status = 200
+
+            async def json(self, content_type: Any = None) -> dict[str, Any]:
+                return {"results": results}
+
+            async def __aenter__(self) -> _Resp:
+                return self
+
+            async def __aexit__(self, *_args: object) -> None:
+                pass
+
+        class _Sess:
+            def post(self, *_args: object, **_kwargs: object) -> _Resp:
+                return _Resp()
+
+        return _Sess()
+
+    localizations = _session_returning([{
+        "id": "v97",
+        "title": "Saya no Uta",
+        "alttitle": "沙耶の唄",
+        "titles": [
+            {"lang": "ja", "title": "沙耶の唄", "official": True},
+            {"lang": "en", "title": "Saya no Uta ~ The Song of Saya", "official": True},
+            {"lang": "zh-Hans", "title": "沙耶之歌", "official": True},
+            {"lang": "zh-Hans", "title": "沙耶之歌（民间）", "official": False},
+        ],
+    }])
+    assert await lookup_vndb_title(localizations, "沙耶の唄", "zh-CN") == "沙耶之歌"
+    assert await lookup_vndb_title(localizations, "沙耶の唄", "zh-Hans") == "沙耶之歌"
+
+    dashed = _session_returning([{
+        "id": "v60096",
+        "title": "Maid Kyouiku -Botsuraku Kizoku Rurikawa Tsubaki to Maid-tachi-",
+        "alttitle": "メイド教育ー没落貴族・瑠璃川椿とメイドたちー",
+        "titles": [
+            {"lang": "ja", "title": "メイド教育ー没落貴族・瑠璃川椿とメイドたちー", "official": True},
+        ],
+    }])
+    assert (
+        await lookup_vndb_title(dashed, "メイド教育-没落貴族・瑠璃川椿とメイドたち-")
+        == "Maid Kyouiku -Botsuraku Kizoku Rurikawa Tsubaki to Maid-tachi-"
+    )
+
+
+@pytest.mark.asyncio
+async def test_cached_vndb_title_wins_over_cached_machine_translation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cache_path = tmp_path / "title_translation_cache.json"
+    cache_path.write_text(json.dumps({
+        "loc:en:神採りアルケミーマイスター": "Kamidori Alchemy Meister",
+        "google:en:神採りアルケミーマイスター": "Divine Alchemy Meister",
+    }))
+    cfg = _Cfg({
+        "paths.games_map": str(tmp_path / "games.map"),
+        "sync.title_language": "en",
+    })
+    fetch_mock = AsyncMock(return_value={})
+    monkeypatch.setattr(
+        "unifideck.core.title_translator._fetch_missing_translations", fetch_mock,
+    )
+
+    game = Game(app_id=8, store="dlsite", store_game_id="RJ8", title="神採りアルケミーマイスター")
+    changed = await translate_library_titles({"dlsite": [game]}, cfg)
+    assert changed == 1
+    assert game.title == "Kamidori Alchemy Meister"
+    fetch_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_cached_machine_translation_rechecks_vndb_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import aiohttp
+
+    class _DummySession:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> _DummySession:
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            pass
+
+    cache_path = tmp_path / "title_translation_cache.json"
+    cache_path.write_text(json.dumps({
+        "loc:en:神採りアルケミーマイスター": "__mt__",
+        "google:en:神採りアルケミーマイスター": "Divine Alchemy Meister",
+    }))
+    cfg = _Cfg({
+        "paths.games_map": str(tmp_path / "games.map"),
+        "sync.title_language": "en",
+    })
+    lookup_mock = AsyncMock(return_value="Kamidori Alchemy Meister")
+    google_mock = AsyncMock(return_value="Divine Alchemy Meister")
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda **_kw: MagicMock())
+    monkeypatch.setattr(aiohttp, "ClientSession", _DummySession)
+    monkeypatch.setattr("unifideck.core.title_translator.lookup_vndb_title", lookup_mock)
+    monkeypatch.setattr("unifideck.core.title_translator._translate_google", google_mock)
+
+    game = Game(app_id=9, store="dlsite", store_game_id="RJ9", title="神採りアルケミーマイスター")
+    changed = await translate_library_titles({"dlsite": [game]}, cfg)
+    assert changed == 1
+    assert game.title == "Kamidori Alchemy Meister"
+    lookup_mock.assert_awaited_once()
+    google_mock.assert_not_awaited()
+    saved_cache = json.loads(cache_path.read_text())
+    assert saved_cache["loc:en:神採りアルケミーマイスター"] == "Kamidori Alchemy Meister"
+    assert "loc_checked:en:神採りアルケミーマイスター" not in saved_cache
+
+
+@pytest.mark.asyncio
+async def test_target_language_vndb_before_llm_and_cached_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import aiohttp
+
+    class _DummySession:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> _DummySession:
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            pass
+
+    cfg = _Cfg({
+        "paths.games_map": str(tmp_path / "games.map"),
+        "sync.title_language": "zh-Hans",
+    })
+    lookup_mock = AsyncMock(return_value="沙耶之歌")
+    google_mock = AsyncMock(return_value="Machine Saya")
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda **_kw: MagicMock())
+    monkeypatch.setattr(aiohttp, "ClientSession", _DummySession)
+    monkeypatch.setattr("unifideck.core.title_translator.lookup_vndb_title", lookup_mock)
+    monkeypatch.setattr("unifideck.core.title_translator._translate_google", google_mock)
+
+    game = Game(app_id=11, store="dlsite", store_game_id="RJ11", title="沙耶の唄")
+    changed = await translate_library_titles({"dlsite": [game]}, cfg)
+    assert changed == 1
+    assert game.title == "沙耶之歌"
+    assert game.original_title == "沙耶の唄"
+    google_mock.assert_not_awaited()
+    saved_cache = json.loads((tmp_path / "title_translation_cache.json").read_text())
+    assert saved_cache["loc:zh-Hans:沙耶の唄"] == "沙耶之歌"
+
+    # A true VNDB miss falls back to machine translation once, then stays cached.
+    fallback_cfg = _Cfg({
+        "paths.games_map": str(tmp_path / "fallback-games.map"),
+        "sync.title_language": "en",
+    })
+    fallback_lookup = AsyncMock(return_value=None)
+    fallback_google = AsyncMock(return_value="Machine Title")
+    monkeypatch.setattr("unifideck.core.title_translator.lookup_vndb_title", fallback_lookup)
+    monkeypatch.setattr("unifideck.core.title_translator._translate_google", fallback_google)
+    fallback_game = Game(app_id=12, store="dlsite", store_game_id="RJ12", title="借金天国")
+    assert await translate_library_titles({"dlsite": [fallback_game]}, fallback_cfg) == 1
+    assert fallback_game.title == "Machine Title"
+    fallback_saved = json.loads((tmp_path / "title_translation_cache.json").read_text())
+    assert fallback_saved["loc:en:借金天国"] == "__mt__"
+    assert fallback_saved["loc_checked:en:借金天国"] == "1"
+
+    fallback_lookup.reset_mock()
+    fallback_google.reset_mock()
+    second_game = Game(app_id=13, store="dlsite", store_game_id="RJ13", title="借金天国")
+    assert await translate_library_titles({"dlsite": [second_game]}, fallback_cfg) == 1
+    assert second_game.title == "Machine Title"
+    fallback_lookup.assert_not_awaited()
+    fallback_google.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_fetch_missing_translations_prefers_vndb_before_machine_translation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
