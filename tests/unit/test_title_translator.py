@@ -660,7 +660,7 @@ async def test_target_language_vndb_before_llm_and_cached_fallback(
     assert fallback_game.title == "Machine Title"
     fallback_saved = json.loads((tmp_path / "title_translation_cache.json").read_text())
     assert fallback_saved["loc:en:借金天国"] == "__mt__"
-    assert fallback_saved["loc_checked:en:借金天国"] == "2"
+    assert fallback_saved["loc_checked:en:借金天国"] == "3"
 
     fallback_lookup.reset_mock()
     fallback_google.reset_mock()
@@ -741,3 +741,142 @@ async def test_legacy_google_cache_upgrades_to_vndb_when_loc_marker_missing(
     saved_cache = json.loads(cache_path.read_text())
     assert saved_cache["google:en:神採りアルケミーマイスター"] == "Kamidori Alchemy Meister"
     assert saved_cache["loc:en:神採りアルケミーマイスター"] == "__mt__"
+
+
+@pytest.mark.asyncio
+async def test_standard_title_aliases_apply_after_vndb_before_llm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import aiohttp
+
+    from unifideck.core.title_localization import standardize_title
+    from unifideck.core.title_translator import _fetch_missing_translations
+
+    assert (
+        standardize_title("Monmusu Quest! Paradox RPG Shuushou")
+        == "Monster Girl Quest! Paradox RPG Shuushou"
+    )
+    assert (
+        standardize_title("もんむす・くえすと! ぱらどっくすRPG終章")
+        == "Monster Girl Quest! ぱらどっくすRPG終章"
+    )
+    assert standardize_title("Monster Girl Quest - Part 2") == "Monster Girl Quest - Part 2"
+    assert standardize_title("Saya no Uta") is None
+    assert standardize_title("Monmusu Quest! Paradox RPG", "zh-Hans") is None
+
+    class _DummySession:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> _DummySession:
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            pass
+
+    async def _fake_vndb(_session: Any, src: str) -> str | None:
+        if src == "もんむす・くえすと! ぱらどっくすRPG終章":
+            return "Monmusu Quest! Paradox RPG Shuushou"
+        return None
+
+    google_mock = AsyncMock(return_value="Machine Title")
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda **_kw: MagicMock())
+    monkeypatch.setattr(aiohttp, "ClientSession", _DummySession)
+    monkeypatch.setattr("unifideck.core.title_translator.lookup_vndb_title", _fake_vndb)
+    monkeypatch.setattr("unifideck.core.title_translator._translate_google", google_mock)
+
+    out = await _fetch_missing_translations(
+        [
+            "もんむす・くえすと! ぱらどっくすRPG終章",
+            "Monmusu Quest! Second Chapter: Loss Means Vamp Devour",
+        ],
+        "en",
+        ("google", "", "", ""),
+    )
+    assert out == {
+        "もんむす・くえすと! ぱらどっくすRPG終章": "Monster Girl Quest! Paradox RPG Shuushou",
+        "Monmusu Quest! Second Chapter: Loss Means Vamp Devour":
+            "Monster Girl Quest! Second Chapter: Loss Means Vamp Devour",
+    }
+    google_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_translate_library_titles_standardizes_cached_and_english_titles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cache_path = tmp_path / "title_translation_cache.json"
+    cache_path.write_text(json.dumps({
+        "loc:en:もんむす・くえすと! ぱらどっくすRPG終章":
+            "Monmusu Quest! Paradox RPG Shuushou",
+    }))
+    cfg = _Cfg({
+        "paths.games_map": str(tmp_path / "games.map"),
+        "sync.title_language": "en",
+    })
+    fetch_mock = AsyncMock(return_value={})
+    monkeypatch.setattr(
+        "unifideck.core.title_translator._fetch_missing_translations", fetch_mock,
+    )
+    games = {
+        "dlsite": [
+            Game(
+                app_id=14,
+                store="dlsite",
+                store_game_id="RJ14",
+                title="Monmusu Quest! Paradox RPG Shuushou",
+                original_title="もんむす・くえすと! ぱらどっくすRPG終章",
+            ),
+            Game(
+                app_id=15,
+                store="dlsite",
+                store_game_id="RJ15",
+                title="Monmusu Quest! Origins: Assaulted by the Vamp",
+            ),
+        ],
+    }
+    changed = await translate_library_titles(games, cfg)
+    assert changed == 2
+    assert [g.title for g in games["dlsite"]] == [
+        "Monster Girl Quest! Paradox RPG Shuushou",
+        "Monster Girl Quest! Origins: Assaulted by the Vamp",
+    ]
+    assert games["dlsite"][0].original_title == "もんむす・くえすと! ぱらどっくすRPG終章"
+    fetch_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_backfill_standardizes_latin_title(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unifideck.core.title_translator import backfill_cached_titles
+
+    cfg = _Cfg({
+        "paths.games_map": str(tmp_path / "games.map"),
+        "sync.title_language": "en",
+    })
+    game = Game(
+        app_id=16,
+        store="dlsite",
+        store_game_id="RJ16",
+        title="Monmusu Quest! Origins: Assaulted by the Vamp",
+    )
+    saved = MagicMock()
+    reconcile = AsyncMock(return_value={"renamed": 1})
+    sync_svc = SimpleNamespace(_all_games={"dlsite": [game]}, _save_library_cache=saved)
+    shortcut_svc = SimpleNamespace(reconcile=reconcile)
+    fetch_mock = AsyncMock(return_value={})
+    monkeypatch.setattr(
+        "unifideck.core.title_translator.network_reachable",
+        AsyncMock(return_value=True),
+    )
+    monkeypatch.setattr(
+        "unifideck.core.title_translator._fetch_missing_translations", fetch_mock,
+    )
+
+    updated = await backfill_cached_titles(sync_svc, shortcut_svc, cfg)
+    assert updated == 1
+    assert game.title == "Monster Girl Quest! Origins: Assaulted by the Vamp"
+    fetch_mock.assert_not_awaited()
+    saved.assert_called_once()
+    reconcile.assert_awaited_once_with([game], force=False, sweep=False)

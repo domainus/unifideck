@@ -2,7 +2,9 @@
 
 Resolves official and community localized game titles from the public VNDB
 Kana API ahead of machine translation, using strict Unicode-normalized exact
-title matching so unrelated DLCs or sequels are never mis-matched.
+title matching so unrelated DLCs or sequels are never mis-matched. Standard
+English title aliases (for example Monmusu Quest → Monster Girl Quest) are
+applied after VNDB and before machine translation.
 """
 
 from __future__ import annotations
@@ -59,6 +61,11 @@ _LANG_ALIASES = {
     "pt": "pt-br",
     "pt-pt": "pt-br",
 }
+_STANDARD_TITLE_PATTERNS = (
+    (re.compile(r"^(?:monmusu\s+quest|monster\s+girl\s+quest)\b", re.IGNORECASE),
+     "Monster Girl Quest"),
+    (re.compile(r"^もんむす[・.\s]*くえすと", re.IGNORECASE), "Monster Girl Quest"),
+)
 
 
 def strip_promo_tags(title: str) -> str:
@@ -122,6 +129,24 @@ def _target_language_codes(target_lang: str) -> tuple[str, ...]:
         if code and code not in codes:
             codes.append(code)
     return tuple(codes)
+
+
+def standardize_title(title: str, target_lang: str = "en") -> str | None:
+    """Apply a known standard English game-name localization to *title*.
+
+    Returns the rewritten title when a known alias matches, otherwise ``None``.
+    Any suffix after the matched base name is preserved.
+    """
+    if not isinstance(title, str) or not title.strip():
+        return None
+    if "en" not in _target_language_codes(target_lang):
+        return None
+    cleaned = strip_promo_tags(title)
+    for pattern, replacement in _STANDARD_TITLE_PATTERNS:
+        match = pattern.match(cleaned)
+        if match:
+            return (replacement + cleaned[match.end():]).strip()
+    return None
 
 
 def _title_entries_for_languages(

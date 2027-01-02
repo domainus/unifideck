@@ -21,8 +21,8 @@ logger = logging.getLogger(__name__)
 
 _CACHE_FILENAME = "title_translation_cache.json"
 _LOC_MISS_SENTINEL = "__mt__"
-# Bump when VNDB matching improves so previously checked misses retry once.
-_LOC_CHECKED_VALUE = "2"
+# Bump when title localization improves so checked fallbacks retry once.
+_LOC_CHECKED_VALUE = "3"
 
 
 def _cache_path(config: Any) -> Path:
