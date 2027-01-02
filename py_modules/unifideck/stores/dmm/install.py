@@ -28,6 +28,7 @@ from unifideck.stores.shared.install_markers import (
     InstallMarkerStore,
     uninstall_marked_game,
 )
+from unifideck.stores.shared.playdrm import remove_playdrm_for_launch
 from unifideck.stores.shared.softdenchi import remove_softdenchi_for_launch
 from unifideck.stores.shared.zip_install import (
     prepare_archive,
@@ -181,7 +182,14 @@ class DmmInstaller:
                 remove_softdenchi_for_launch, outcome.game_dir, exe_path,
             )
             exe_path = removal.exe_path
-            softdenchi_fields = removal.marker_fields()
+            playdrm = await asyncio.to_thread(
+                remove_playdrm_for_launch, outcome.game_dir, exe_path,
+            )
+            exe_path = playdrm.exe_path
+            softdenchi_fields = {
+                **removal.marker_fields(),
+                **playdrm.marker_fields(),
+            }
             self._markers.save(
                 game_id,
                 {
@@ -337,8 +345,15 @@ class DmmInstaller:
             remove_softdenchi_for_launch, game_dir, exe_path,
         )
         exe_path = removal.exe_path
+        playdrm = await asyncio.to_thread(
+            remove_playdrm_for_launch, game_dir, exe_path,
+        )
+        exe_path = playdrm.exe_path
         installed_rev = revision if plan.urls else ""
-        softdenchi_fields = removal.marker_fields()
+        softdenchi_fields = {
+            **removal.marker_fields(),
+            **playdrm.marker_fields(),
+        }
         self._markers.save(
             game_id,
             {
