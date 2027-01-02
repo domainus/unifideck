@@ -1,10 +1,7 @@
 """core/title_translator.py — Foreign game title translation for Steam shortcuts.
 
-Translates non-Latin titles into the configured target language while keeping
-``game.original_title`` for clean restoration. Translations are cached in
-``title_translation_cache.json``; leading/trailing store promo tags are stripped
-deterministically before lookup. Supports VNDB-first localization, Google GTX,
-and optional OpenAI-compatible endpoints.
+Translates non-Latin titles into the target language while preserving
+``game.original_title``; VNDB/standard titles precede LLM fallback.
 """
 
 from __future__ import annotations
@@ -18,7 +15,11 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 
 from unifideck.core.net.ssl_helpers import network_reachable, ssl_ctx_strict
-from unifideck.core.title_localization import lookup_vndb_title, strip_promo_tags
+from unifideck.core.title_localization import (
+    lookup_vndb_title,
+    standardize_title,
+    strip_promo_tags,
+)
 from unifideck.core.title_translation_cache import (
     _cache_path,
     _has_cached_title,
@@ -209,10 +210,12 @@ async def _resolve_vndb_localization(
     if target_lang.lower().startswith("en"):
         localized = await lookup_vndb_title(session, src)
         if localized and not has_foreign_script(localized):
-            return localized
+            return standardize_title(localized, target_lang) or localized
         return None
     localized = await lookup_vndb_title(session, src, target_lang)
-    return localized or None
+    if not localized:
+        return None
+    return standardize_title(localized, target_lang) or localized
 
 
 async def _resolve_title(
@@ -225,6 +228,9 @@ async def _resolve_title(
     localized = await _resolve_vndb_localization(session, src, target_lang)
     if localized:
         return localized, True
+    standard = standardize_title(src, target_lang)
+    if standard and standard != src:
+        return standard, True
     if provider == "openai":
         translated = await _translate_openai(
             session, src, target_lang,
@@ -246,7 +252,7 @@ async def _translate_one(
 
 
 class _FetchedTranslations(dict[str, str]):
-    """Translation results tagged with the titles resolved from VNDB."""
+    """Translation results tagged with titles resolved by VNDB/standard aliases."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -312,8 +318,9 @@ def _preserve_curated_english_title(game: Game, target_lang: str) -> tuple[bool,
     cleaned_current = strip_promo_tags(game.title)
     if not cleaned_current or has_foreign_script(cleaned_current):
         return False, 0
-    if cleaned_current != game.title:
-        game.title = cleaned_current
+    resolved = standardize_title(cleaned_current, target_lang) or cleaned_current
+    if resolved != game.title:
+        game.title = resolved
         return True, 1
     return True, 0
 
@@ -353,11 +360,13 @@ def _collect_translation_work(
             changed += delta
             continue
         if not has_foreign_script(cleaned):
-            changed += int(_apply_translated_title(game, source, cleaned))
+            resolved = standardize_title(cleaned, target_lang) or cleaned
+            changed += int(_apply_translated_title(game, source, resolved))
             continue
         cached = _lookup_cached_title(cache, provider, target_lang, cleaned)
         if cached:
-            changed += int(_apply_translated_title(game, source, cached))
+            resolved = standardize_title(cached, target_lang) or cached
+            changed += int(_apply_translated_title(game, source, resolved))
             continue
         pending.append((game, source, cleaned))
         if cleaned not in seen:
@@ -430,6 +439,7 @@ async def backfill_cached_titles(
     needs_work = any(
         has_foreign_script(g.title)
         or strip_promo_tags(g.title) != g.title
+        or standardize_title(g.title, target_lang) not in (None, g.title)
         or (g.original_title is not None and has_foreign_script(g.original_title))
         for games in libraries.values()
         for g in games
