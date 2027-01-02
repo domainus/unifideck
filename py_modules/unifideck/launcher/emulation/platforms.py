@@ -278,6 +278,20 @@ _PLATFORM_MAP: dict[str, RommPlatformSpec] = {
 }
 
 
+def unique_emulator_specs() -> list[RommPlatformSpec]:
+    """Return one representative platform spec per managed EmuDeck emulator."""
+    seen: set[str] = set()
+    out: list[RommPlatformSpec] = []
+    for spec in _PLATFORM_MAP.values():
+        if spec.is_pc or not spec.emudeck_prefix or not spec.launcher_script:
+            continue
+        if spec.emulator_id in seen:
+            continue
+        seen.add(spec.emulator_id)
+        out.append(spec)
+    return out
+
+
 def resolve_platform_spec(
     platform_slug: str,
     platform_fs_slug: str = "",

@@ -64,6 +64,7 @@ import {
   CleanupSection,
   CaptureLogsSection,
   PluginUpdater,
+  EmuDeckSection,
 } from "../components/settings";
 import { SteamCompatibilitySection } from "../components/settings/SteamCompatibilitySection";
 import { DownloadsTab } from "../components/downloads";
@@ -212,6 +213,7 @@ export const QuickAccessPanel: FC<{ initialTab?: ActiveTab }> = ({
                 <CollectionsToggle />
                 <StoreOwnershipToggle />
                 <PluginUpdater />
+                <EmuDeckSection />
                 <SteamCompatibilitySection />
                 <CaptureLogsSection />
                 <CleanupSection />

@@ -1657,5 +1657,31 @@
     "errorCredentialsRequired": "Introduce tu usuario y contraseña de RomM",
     "errorInvalidCredentials": "Credenciales o código de vinculación de RomM no válidos",
     "errorConnection": "No se pudo conectar con el servidor RomM"
+  },
+  "emudeck": {
+    "title": "Motor EmuDeck",
+    "statusLabel": "Estado del motor",
+    "loading": "Comprobando estado de EmuDeck…",
+    "gitMissing": "Se requiere Git para gestionar el motor de EmuDeck.",
+    "notInstalled": "Aún no instalado — se instala automáticamente en la primera descarga de RomM.",
+    "unknownCommit": "instalado",
+    "statusReady": "Listo ({{version}})",
+    "statusReadyWithEmulators": "Listo ({{version}}) · {{count}} emulador(es)",
+    "statusUpdateAvailable": "Actualización disponible ({{current}} → {{remote}})",
+    "installBackend": "Instalar motor EmuDeck",
+    "updateBackend": "Actualizar motor EmuDeck",
+    "updateBackendAvailable": "Actualizar motor EmuDeck (nueva versión)",
+    "updatingBackend": "Actualizando motor EmuDeck…",
+    "checkUpdates": "Buscar actualizaciones de EmuDeck",
+    "checking": "Buscando actualizaciones…",
+    "updateEmulators": "Actualizar emuladores instalados ({{count}})",
+    "updatingEmulators": "Actualizando emuladores y configuraciones…",
+    "updateAvailable": "Último commit remoto: {{commit}}",
+    "upToDate": "Ya está actualizado",
+    "updatedTo": "Actualizado a {{commit}}",
+    "emulatorsUpdated": "{{count}} emulador(es) y configuraciones actualizados",
+    "emulatorsPartial": "{{updated}} emulador(es) actualizados, {{failed}} fallaron",
+    "checkFailed": "No se pudo conectar con el repositorio de EmuDeck",
+    "updateFailed": "Error al actualizar el motor de EmuDeck"
   }
 }

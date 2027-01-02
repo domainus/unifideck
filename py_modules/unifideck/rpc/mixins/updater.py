@@ -125,3 +125,34 @@ class UpdaterRPCMixin:
             detail: free-form context (version, asset URL, percent, …).
         """
         logger.info("[Updater] install %s — %s", stage, detail)
+
+    async def get_emudeck_status(self, check_remote: bool = False) -> dict[str, Any]:
+        """Return headless EmuDeck backend status, installed emulators, and update availability."""
+        from unifideck.launcher.emulation.emudeck import EmuDeckManager
+
+        try:
+            return await EmuDeckManager().get_backend_status(check_remote=bool(check_remote))
+        except Exception as exc:
+            logger.exception("[Updater] get_emudeck_status failed")
+            return {
+                "installed": False,
+                "backend_dir": "",
+                "emulation_dir": "",
+                "current_commit": "",
+                "last_updated": "",
+                "remote_commit": "",
+                "update_available": None,
+                "installed_emulators": [],
+                "git_available": False,
+                "error": str(exc),
+            }
+
+    async def update_emudeck_backend(self, refresh_emulators: bool = False) -> dict[str, Any]:
+        """Update the headless EmuDeck backend (and optionally refresh installed emulators)."""
+        from unifideck.launcher.emulation.emudeck import EmuDeckManager
+
+        try:
+            return await EmuDeckManager().update_backend(refresh_emulators=bool(refresh_emulators))
+        except Exception as exc:
+            logger.exception("[Updater] update_emudeck_backend failed")
+            return {"success": False, "error": str(exc)}

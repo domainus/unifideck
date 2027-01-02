@@ -1657,5 +1657,31 @@
     "errorCredentialsRequired": "أدخل اسم المستخدم وكلمة المرور لخادم RomM",
     "errorInvalidCredentials": "بيانات الاعتماد أو رمز الاقتران غير صالحة",
     "errorConnection": "تعذر الاتصال بخادم RomM"
+  },
+  "emudeck": {
+    "title": "خلفية EmuDeck",
+    "statusLabel": "حالة الخلفية",
+    "loading": "جارٍ التحقق من حالة EmuDeck…",
+    "gitMissing": "يتطلب Git لإدارة خلفية EmuDeck.",
+    "notInstalled": "غير مثبتة بعد — يتم تثبيتها تلقائيًا عند أول تنزيل من RomM.",
+    "unknownCommit": "مثبتة",
+    "statusReady": "جاهز ({{version}})",
+    "statusReadyWithEmulators": "جاهز ({{version}}) · {{count}} محاكي",
+    "statusUpdateAvailable": "يتوفر تحديث ({{current}} → {{remote}})",
+    "installBackend": "تثبيت خلفية EmuDeck",
+    "updateBackend": "تحديث خلفية EmuDeck",
+    "updateBackendAvailable": "تحديث خلفية EmuDeck (إصدار جديد)",
+    "updatingBackend": "جارٍ تحديث خلفية EmuDeck…",
+    "checkUpdates": "التحقق من تحديثات EmuDeck",
+    "checking": "جارٍ التحقق من التحديثات…",
+    "updateEmulators": "تحديث المحاكيات المثبتة ({{count}})",
+    "updatingEmulators": "جارٍ تحديث المحاكيات والإعدادات…",
+    "updateAvailable": "أحدث التزام بعيد: {{commit}}",
+    "upToDate": "محدث بالفعل",
+    "updatedTo": "تم التحديث إلى {{commit}}",
+    "emulatorsUpdated": "تم تحديث {{count}} محاكي وإعداداتها",
+    "emulatorsPartial": "تم تحديث {{updated}} وفشل {{failed}}",
+    "checkFailed": "تعذر الوصول إلى مستودع EmuDeck",
+    "updateFailed": "فشل تحديث خلفية EmuDeck"
   }
 }

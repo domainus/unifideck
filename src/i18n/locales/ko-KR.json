@@ -1657,5 +1657,31 @@
     "errorCredentialsRequired": "RomM 사용자 이름과 비밀번호를 입력하세요",
     "errorInvalidCredentials": "RomM 자격 증명 또는 페어링 코드가 올바르지 않습니다",
     "errorConnection": "RomM 서버에 연결할 수 없습니다"
+  },
+  "emudeck": {
+    "title": "EmuDeck 백엔드",
+    "statusLabel": "백엔드 상태",
+    "loading": "EmuDeck 상태 확인 중…",
+    "gitMissing": "EmuDeck 백엔드를 관리하려면 Git이 필요합니다.",
+    "notInstalled": "아직 설치되지 않음 — 첫 RomM 다운로드 시 자동으로 설치됩니다.",
+    "unknownCommit": "설치됨",
+    "statusReady": "준비됨 ({{version}})",
+    "statusReadyWithEmulators": "준비됨 ({{version}}) · 에뮬레이터 {{count}}개",
+    "statusUpdateAvailable": "업데이트 가능 ({{current}} → {{remote}})",
+    "installBackend": "EmuDeck 백엔드 설치",
+    "updateBackend": "EmuDeck 백엔드 업데이트",
+    "updateBackendAvailable": "EmuDeck 백엔드 업데이트 (새 버전)",
+    "updatingBackend": "EmuDeck 백엔드 업데이트 중…",
+    "checkUpdates": "EmuDeck 업데이트 확인",
+    "checking": "업데이트 확인 중…",
+    "updateEmulators": "설치된 에뮬레이터 업데이트 ({{count}})",
+    "updatingEmulators": "에뮬레이터 및 설정 업데이트 중…",
+    "updateAvailable": "최신 커밋: {{commit}}",
+    "upToDate": "이미 최신 상태입니다",
+    "updatedTo": "{{commit}}(으)로 업데이트됨",
+    "emulatorsUpdated": "에뮬레이터 {{count}}개 및 설정 업데이트 완료",
+    "emulatorsPartial": "{{updated}}개 업데이트, {{failed}}개 실패",
+    "checkFailed": "EmuDeck 저장소에 연결할 수 없습니다",
+    "updateFailed": "EmuDeck 백엔드 업데이트 실패"
   }
 }

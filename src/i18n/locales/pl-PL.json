@@ -1657,5 +1657,31 @@
     "errorCredentialsRequired": "Wpisz nazwę użytkownika i hasło RomM",
     "errorInvalidCredentials": "Nieprawidłowe dane logowania lub kod parowania RomM",
     "errorConnection": "Nie udało się połączyć z serwerem RomM"
+  },
+  "emudeck": {
+    "title": "Zaplecze EmuDeck",
+    "statusLabel": "Stan zaplecza",
+    "loading": "Sprawdzanie stanu EmuDeck…",
+    "gitMissing": "Git jest wymagany do zarządzania zapleczem EmuDeck.",
+    "notInstalled": "Jeszcze nie zainstalowano — zainstaluje się automatycznie przy pierwszym pobraniu z RomM.",
+    "unknownCommit": "zainstalowano",
+    "statusReady": "Gotowe ({{version}})",
+    "statusReadyWithEmulators": "Gotowe ({{version}}) · {{count}} emulator(ów)",
+    "statusUpdateAvailable": "Dostępna aktualizacja ({{current}} → {{remote}})",
+    "installBackend": "Zainstaluj zaplecze EmuDeck",
+    "updateBackend": "Zaktualizuj zaplecze EmuDeck",
+    "updateBackendAvailable": "Zaktualizuj zaplecze EmuDeck (nowa wersja)",
+    "updatingBackend": "Aktualizowanie zaplecza EmuDeck…",
+    "checkUpdates": "Sprawdź aktualizacje EmuDeck",
+    "checking": "Sprawdzanie aktualizacji…",
+    "updateEmulators": "Zaktualizuj zainstalowane emulatory ({{count}})",
+    "updatingEmulators": "Aktualizowanie emulatorów i konfiguracji…",
+    "updateAvailable": "Najnowszy commit: {{commit}}",
+    "upToDate": "Już aktualne",
+    "updatedTo": "Zaktualizowano do {{commit}}",
+    "emulatorsUpdated": "Zaktualizowano {{count}} emulator(ów) i konfiguracji",
+    "emulatorsPartial": "Zaktualizowano {{updated}} emulator(ów), {{failed}} błędów",
+    "checkFailed": "Nie udało się połączyć z repozytorium EmuDeck",
+    "updateFailed": "Aktualizacja zaplecza EmuDeck nie powiodła się"
   }
 }

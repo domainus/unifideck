@@ -1657,5 +1657,31 @@
     "errorCredentialsRequired": "Saisissez votre identifiant et mot de passe RomM",
     "errorInvalidCredentials": "Identifiants ou code d'association RomM invalides",
     "errorConnection": "Impossible de se connecter au serveur RomM"
+  },
+  "emudeck": {
+    "title": "Moteur EmuDeck",
+    "statusLabel": "État du moteur",
+    "loading": "Vérification de l'état d'EmuDeck…",
+    "gitMissing": "Git est requis pour gérer le moteur EmuDeck.",
+    "notInstalled": "Pas encore installé — s'installe automatiquement au premier téléchargement RomM.",
+    "unknownCommit": "installé",
+    "statusReady": "Prêt ({{version}})",
+    "statusReadyWithEmulators": "Prêt ({{version}}) · {{count}} émulateur(s)",
+    "statusUpdateAvailable": "Mise à jour disponible ({{current}} → {{remote}})",
+    "installBackend": "Installer le moteur EmuDeck",
+    "updateBackend": "Mettre à jour le moteur EmuDeck",
+    "updateBackendAvailable": "Mettre à jour le moteur EmuDeck (nouvelle version)",
+    "updatingBackend": "Mise à jour du moteur EmuDeck…",
+    "checkUpdates": "Rechercher des mises à jour EmuDeck",
+    "checking": "Recherche de mises à jour…",
+    "updateEmulators": "Mettre à jour les émulateurs installés ({{count}})",
+    "updatingEmulators": "Mise à jour des émulateurs et configurations…",
+    "updateAvailable": "Dernier commit en amont : {{commit}}",
+    "upToDate": "Déjà à jour",
+    "updatedTo": "Mis à jour vers {{commit}}",
+    "emulatorsUpdated": "{{count}} émulateur(s) et configurations mis à jour",
+    "emulatorsPartial": "{{updated}} émulateur(s) mis à jour, {{failed}} en échec",
+    "checkFailed": "Impossible de joindre le dépôt EmuDeck",
+    "updateFailed": "Échec de la mise à jour du moteur EmuDeck"
   }
 }
