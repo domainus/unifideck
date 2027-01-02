@@ -660,7 +660,7 @@ async def test_target_language_vndb_before_llm_and_cached_fallback(
     assert fallback_game.title == "Machine Title"
     fallback_saved = json.loads((tmp_path / "title_translation_cache.json").read_text())
     assert fallback_saved["loc:en:借金天国"] == "__mt__"
-    assert fallback_saved["loc_checked:en:借金天国"] == "3"
+    assert fallback_saved["loc_checked:en:借金天国"] == "4"
 
     fallback_lookup.reset_mock()
     fallback_google.reset_mock()
@@ -880,3 +880,428 @@ async def test_backfill_standardizes_latin_title(
     fetch_mock.assert_not_awaited()
     saved.assert_called_once()
     reconcile.assert_awaited_once_with([game], force=False, sweep=False)
+
+
+def _mock_http_response(status: int, payload: Any, headers: dict[str, str] | None = None) -> Any:
+    class _Resp:
+        def __init__(self) -> None:
+            self.status = status
+            self.headers = headers or {}
+
+        async def json(self, content_type: Any = None) -> Any:
+            return payload
+
+        async def __aenter__(self) -> _Resp:
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            pass
+
+    return _Resp()
+
+
+@pytest.mark.asyncio
+async def test_vndb_prefix_matching_rejects_sequels_and_spinoffs_and_preserves_plus() -> None:
+    from unifideck.core.title_localization import lookup_vndb_title
+
+    def _session_returning(results: list[dict[str, Any]]) -> Any:
+        class _Sess:
+            def post(self, *_args: object, **_kwargs: object) -> Any:
+                return _mock_http_response(200, {"results": results})
+
+        return _Sess()
+
+    # Roman numeral sequel must NOT match base game.
+    toushin_base = _session_returning([{
+        "id": "v888",
+        "title": "Toushin Toshi",
+        "alttitle": "闘神都市",
+        "titles": [],
+    }])
+    assert await lookup_vndb_title(toushin_base, "闘神都市II") is None
+    assert await lookup_vndb_title(toushin_base, "闘神都市III") is None
+
+    # Gaiden / spin-off / MV / soundtrack must NOT match base game.
+    evenicle = _session_returning([{
+        "id": "v16640",
+        "title": "Evenicle",
+        "alttitle": "イブニクル",
+        "titles": [{"lang": "en", "title": "Evenicle", "official": True}],
+    }])
+    assert await lookup_vndb_title(evenicle, "イブニクル外伝") is None
+
+    witch_house = _session_returning([{
+        "id": "v1",
+        "title": "The Witch's House",
+        "alttitle": "魔女の家",
+        "titles": [{"lang": "en", "title": "The Witch's House", "official": True}],
+    }])
+    assert await lookup_vndb_title(witch_house, "魔女の家MV") is None
+    assert await lookup_vndb_title(witch_house, "魔女の家 サウンドトラック") is None
+
+    # PLUS edition tag is preserved rather than silently dropped.
+    koihime = _session_returning([{
+        "id": "v16463",
+        "title": "Shin Koihime † Eiyuutan",
+        "alttitle": "真・恋姫†英雄譚",
+        "titles": [{"lang": "ja", "title": "真・恋姫†英雄譚", "official": True}],
+    }])
+    assert (
+        await lookup_vndb_title(koihime, "真・恋姫†英雄譚PLUS 〜乙女艶乱☆三国志演義〜")
+        == "Shin Koihime † Eiyuutan PLUS"
+    )
+
+
+@pytest.mark.asyncio
+async def test_vndb_transient_429_retries_and_never_caches_permanent_miss(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import aiohttp
+
+    from unifideck.core.title_localization import TitleLookupResult, lookup_vndb_title_result
+
+    # 1. Single 429 followed by 200 succeeds immediately.
+    responses = [
+        _mock_http_response(429, {}, headers={"Retry-After": "0.01"}),
+        _mock_http_response(200, {
+            "results": [{
+                "id": "v97",
+                "title": "Saya no Uta",
+                "alttitle": "沙耶の唄",
+                "titles": [{"lang": "en", "title": "Saya no Uta ~ The Song of Saya", "official": True}],
+            }],
+        }),
+    ]
+
+    class _RetrySess:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def post(self, *_args: object, **_kwargs: object) -> Any:
+            resp = responses[self.calls]
+            self.calls += 1
+            return resp
+
+    retry_sess = _RetrySess()
+    res = await lookup_vndb_title_result(retry_sess, "沙耶の唄", "en")
+    assert res.title == "Saya no Uta ~ The Song of Saya"
+    assert not res.transient_error
+    assert retry_sess.calls == 2
+
+    # 2. Persistent 503 marks transient_error=True so cache stays unchecked and retries next run.
+    class _DummySession:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> _DummySession:
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            pass
+
+    cfg = _Cfg({
+        "paths.games_map": str(tmp_path / "games.map"),
+        "sync.title_language": "en",
+    })
+    vndb_mock = AsyncMock(side_effect=[
+        TitleLookupResult(None, transient_error=True, source="vndb"),
+        TitleLookupResult("Kamidori Alchemy Meister", transient_error=False, source="vndb"),
+    ])
+    google_mock = AsyncMock(return_value="Divine Alchemy Meister")
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda **_kw: MagicMock())
+    monkeypatch.setattr(aiohttp, "ClientSession", _DummySession)
+    monkeypatch.setattr("unifideck.core.title_translator.lookup_vndb_title_result", vndb_mock)
+    monkeypatch.setattr(
+        "unifideck.core.title_translator.lookup_steam_title_result",
+        AsyncMock(return_value=TitleLookupResult(None, source="steam")),
+    )
+    monkeypatch.setattr(
+        "unifideck.core.title_translator.lookup_wikidata_title_result",
+        AsyncMock(return_value=TitleLookupResult(None, source="wikidata")),
+    )
+    monkeypatch.setattr("unifideck.core.title_translator._translate_google", google_mock)
+
+    g1 = Game(app_id=21, store="dlsite", store_game_id="RJ21", title="神採りアルケミーマイスター")
+    assert await translate_library_titles({"dlsite": [g1]}, cfg) == 1
+    assert g1.title == "Divine Alchemy Meister"
+    saved1 = json.loads((tmp_path / "title_translation_cache.json").read_text())
+    assert saved1["loc:en:神採りアルケミーマイスター"] == "__mt__"
+    assert "loc_checked:en:神採りアルケミーマイスター" not in saved1
+
+    # Next run retries VNDB because loc_checked was NOT written, and upgrades cleanly.
+    assert await translate_library_titles({"dlsite": [g1]}, cfg) == 1
+    assert g1.title == "Kamidori Alchemy Meister"
+    saved2 = json.loads((tmp_path / "title_translation_cache.json").read_text())
+    assert saved2["loc:en:神採りアルケミーマイスター"] == "Kamidori Alchemy Meister"
+
+
+@pytest.mark.asyncio
+async def test_steam_store_external_title_lookup_exact_match_and_filters() -> None:
+    from unifideck.core.title_external_sources import lookup_steam_title_result
+
+    class _SteamSess:
+        def get(self, url: str, params: dict[str, Any], **_kwargs: object) -> Any:
+            if "storesearch" in url:
+                term = params["term"]
+                if term == "天穂のサクナヒメ" and params["l"] == "japanese":
+                    return _mock_http_response(200, {
+                        "items": [
+                            {"id": 1682740, "name": "天穂のサクナヒメ デジタルサウンドトラック"},
+                            {"id": 1356670, "name": "天穂のサクナヒメ"},
+                        ],
+                    })
+                if term == "黑神话：悟空" and params["l"] == "schinese":
+                    return _mock_http_response(200, {
+                        "items": [{"id": 2358720, "name": "黑神话：悟空"}],
+                    })
+                if term == "音楽集":
+                    return _mock_http_response(200, {
+                        "items": [{"id": 999999, "name": "音楽集"}],
+                    })
+                return _mock_http_response(200, {"items": []})
+            appid = params["appids"]
+            lang = params["l"]
+            if appid == "1356670" and lang == "english":
+                return _mock_http_response(200, {
+                    "1356670": {"success": True, "data": {"type": "game", "name": "Sakuna: Of Rice and Ruin"}},
+                })
+            if appid == "1356670" and lang == "schinese":
+                return _mock_http_response(200, {
+                    "1356670": {"success": True, "data": {"type": "game", "name": "天穗之咲稻姬"}},
+                })
+            if appid == "2358720" and lang == "english":
+                return _mock_http_response(200, {
+                    "2358720": {"success": True, "data": {"type": "game", "name": "Black Myth: Wukong"}},
+                })
+            if appid == "999999":
+                return _mock_http_response(200, {
+                    "999999": {"success": True, "data": {"type": "music", "name": "Original Soundtrack"}},
+                })
+            return _mock_http_response(200, {})
+
+    sess = _SteamSess()
+    en_res = await lookup_steam_title_result(sess, "天穂のサクナヒメ", "en")
+    assert en_res.title == "Sakuna: Of Rice and Ruin"
+    assert not en_res.transient_error
+
+    zh_res = await lookup_steam_title_result(sess, "天穂のサクナヒメ", "zh-CN")
+    assert zh_res.title == "天穗之咲稻姬"
+
+    cn_res = await lookup_steam_title_result(sess, "黑神话：悟空", "en")
+    assert cn_res.title == "Black Myth: Wukong"
+
+    # Non-game (music/DLC) entries are rejected.
+    music_res = await lookup_steam_title_result(sess, "音楽集", "en")
+    assert music_res.title is None
+    assert not music_res.transient_error
+
+
+@pytest.mark.asyncio
+async def test_wikidata_external_title_lookup_verifies_game_p31_and_handles_429(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import unifideck.core.title_external_sources as ext
+
+    monkeypatch.setattr(ext, "_WIKIDATA_MIN_INTERVAL_S", 0.0)
+    monkeypatch.setattr(ext, "_wikidata_next_at", 0.0)
+    monkeypatch.setattr(ext, "_wikidata_cooldown_until", 0.0)
+
+    class _WikiSess:
+        def get(self, _url: str, params: dict[str, Any], **_kwargs: object) -> Any:
+            if params["action"] == "wbsearchentities":
+                if params["search"] == "東方紅魔郷":
+                    return _mock_http_response(200, {"search": [{"id": "Q1075123"}]})
+                if params["search"] == "非ゲーム項目":
+                    return _mock_http_response(200, {"search": [{"id": "Q999"}]})
+                if params["search"] == "レート制限テスト":
+                    return _mock_http_response(429, {})
+                return _mock_http_response(200, {"search": []})
+            if params["ids"] == "Q1075123":
+                return _mock_http_response(200, {
+                    "entities": {
+                        "Q1075123": {
+                            "claims": {"P31": [{"mainsnak": {"datavalue": {"value": {"id": "Q7889"}}}}]},
+                            "labels": {"ja": {"value": "東方紅魔郷 〜 the Embodiment of Scarlet Devil."}},
+                            "aliases": {"ja": [{"value": "東方紅魔郷"}]},
+                            "sitelinks": {"enwiki": {"title": "Embodiment of Scarlet Devil (video game)"}},
+                        },
+                    },
+                })
+            return _mock_http_response(200, {
+                "entities": {
+                    "Q999": {
+                        "claims": {"P31": [{"mainsnak": {"datavalue": {"value": {"id": "Q11424"}}}}]},
+                        "labels": {"ja": {"value": "非ゲーム項目"}, "en": {"value": "Some Movie"}},
+                        "aliases": {},
+                        "sitelinks": {},
+                    },
+                },
+            })
+
+    sess = _WikiSess()
+    hit = await ext.lookup_wikidata_title_result(sess, "東方紅魔郷", "en")
+    assert hit.title == "Embodiment of Scarlet Devil"
+    assert not hit.transient_error
+
+    # Non-video-game entity (film Q11424) is rejected.
+    non_game = await ext.lookup_wikidata_title_result(sess, "非ゲーム項目", "en")
+    assert non_game.title is None
+    assert not non_game.transient_error
+
+    # HTTP 429 reports transient_error=True and activates cooldown.
+    limited = await ext.lookup_wikidata_title_result(sess, "レート制限テスト", "en")
+    assert limited.title is None
+    assert limited.transient_error
+    assert ext._wikidata_cooldown_until > 0.0
+    monkeypatch.setattr(ext, "_wikidata_cooldown_until", 0.0)
+
+
+@pytest.mark.asyncio
+async def test_vndb_canonical_romaji_defers_to_wikidata_or_steam_english(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import aiohttp
+
+    from unifideck.core.title_localization import TitleLookupResult
+    from unifideck.core.title_translator import _fetch_missing_translations
+
+    class _DummySession:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> _DummySession:
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            pass
+
+    async def _fake_vndb(_sess: Any, query: str, _lang: str = "en") -> TitleLookupResult:
+        if query == "ランス01 光をもとめて":
+            return TitleLookupResult("Rance 01 -Hikari o Motomete-", canonical_only=True, source="vndb")
+        if query == "メイド教育":
+            return TitleLookupResult("Maid Kyouiku", canonical_only=True, source="vndb")
+        return TitleLookupResult(None, source="vndb")
+
+    async def _fake_wiki(_sess: Any, query: str, _lang: str = "en") -> TitleLookupResult:
+        if query == "ランス01 光をもとめて":
+            return TitleLookupResult("Rance 01 - Quest for Hikari", source="wikidata")
+        return TitleLookupResult(None, source="wikidata")
+
+    google_mock = AsyncMock(return_value="Wrong Literal Title")
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda **_kw: MagicMock())
+    monkeypatch.setattr(aiohttp, "ClientSession", _DummySession)
+    monkeypatch.setattr("unifideck.core.title_translator.lookup_vndb_title_result", _fake_vndb)
+    monkeypatch.setattr(
+        "unifideck.core.title_translator.lookup_steam_title_result",
+        AsyncMock(return_value=TitleLookupResult(None, source="steam")),
+    )
+    monkeypatch.setattr("unifideck.core.title_translator.lookup_wikidata_title_result", _fake_wiki)
+    monkeypatch.setattr("unifideck.core.title_translator._translate_google", google_mock)
+
+    out = await _fetch_missing_translations(
+        ["ランス01 光をもとめて", "メイド教育"], "en", ("google", "", "", ""),
+    )
+    assert out == {
+        "ランス01 光をもとめて": "Rance 01 - Quest for Hikari",
+        "メイド教育": "Maid Kyouiku",
+    }
+    google_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_partial_japanese_standard_prefix_translates_suffix_and_standardizes_post_mt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import aiohttp
+
+    from unifideck.core.title_localization import TitleLookupResult
+    from unifideck.core.title_translator import _fetch_missing_translations
+
+    class _DummySession:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> _DummySession:
+            return self
+
+        async def __aexit__(self, *_args: object) -> None:
+            pass
+
+    async def _fake_google(_sess: Any, text: str, _lang: str) -> str:
+        if text == "ぱらどっくすRPG終章":
+            return "Paradox RPG Final Chapter"
+        if text == "未知のタイトル":
+            return "Monmusu Quest! Unknown Side Story"
+        return "Translated"
+
+    monkeypatch.setattr(aiohttp, "TCPConnector", lambda **_kw: MagicMock())
+    monkeypatch.setattr(aiohttp, "ClientSession", _DummySession)
+    monkeypatch.setattr(
+        "unifideck.core.title_translator.lookup_vndb_title_result",
+        AsyncMock(return_value=TitleLookupResult(None, source="vndb")),
+    )
+    monkeypatch.setattr(
+        "unifideck.core.title_translator.lookup_steam_title_result",
+        AsyncMock(return_value=TitleLookupResult(None, source="steam")),
+    )
+    monkeypatch.setattr(
+        "unifideck.core.title_translator.lookup_wikidata_title_result",
+        AsyncMock(return_value=TitleLookupResult(None, source="wikidata")),
+    )
+    monkeypatch.setattr("unifideck.core.title_translator._translate_google", _fake_google)
+
+    out = await _fetch_missing_translations(
+        ["もんむす・くえすと! ぱらどっくすRPG終章", "未知のタイトル", "闘神都市III"],
+        "en",
+        ("google", "", "", ""),
+    )
+    assert out["もんむす・くえすと! ぱらどっくすRPG終章"] == "Monster Girl Quest! Paradox RPG Final Chapter"
+    assert not has_foreign_script(out["もんむす・くえすと! ぱらどっくすRPG終章"])
+    assert out["未知のタイトル"] == "Monster Girl Quest! Unknown Side Story"
+    assert out["闘神都市III"] == "Toushin Toshi III"
+
+
+@pytest.mark.asyncio
+async def test_backfill_works_offline_for_local_aliases_and_supports_local_llm_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unifideck.core.title_translator import backfill_cached_titles
+
+    # 1. Local Latin standardization runs offline without needing Google reachability.
+    cfg = _Cfg({"paths.games_map": str(tmp_path / "games.map"), "sync.title_language": "en"})
+    latin_game = Game(
+        app_id=30, store="dlsite", store_game_id="RJ30",
+        title="Monmusu Quest! Origins: Assaulted by the Vamp",
+    )
+    saved = MagicMock()
+    reconcile = AsyncMock(return_value={"renamed": 1})
+    sync_svc = SimpleNamespace(_all_games={"dlsite": [latin_game]}, _save_library_cache=saved)
+    shortcut_svc = SimpleNamespace(reconcile=reconcile)
+    probe = AsyncMock(return_value=False)
+    monkeypatch.setattr("unifideck.core.title_translator.network_reachable", probe)
+
+    updated = await backfill_cached_titles(sync_svc, shortcut_svc, cfg)
+    assert updated == 1
+    assert latin_game.title == "Monster Girl Quest! Origins: Assaulted by the Vamp"
+    probe.assert_not_awaited()
+
+    # 2. Custom OpenAI host reachable while Google is unreachable still runs backfill.
+    llm_cfg = _Cfg({
+        "paths.games_map": str(tmp_path / "llm-games.map"),
+        "sync.title_language": "en",
+        "sync.title_translation_provider": "openai",
+        "sync.title_translation_endpoint": "http://ollama.local:11434/v1",
+    })
+    jp_game = Game(app_id=31, store="dlsite", store_game_id="RJ31", title="借金天国")
+    sync_svc2 = SimpleNamespace(_all_games={"dlsite": [jp_game]}, _save_library_cache=MagicMock())
+
+    async def _selective_probe(host: str, **_kwargs: object) -> bool:
+        return host == "ollama.local"
+
+    monkeypatch.setattr("unifideck.core.title_translator.network_reachable", _selective_probe)
+    monkeypatch.setattr(
+        "unifideck.core.title_translator._fetch_missing_translations",
+        AsyncMock(return_value={"借金天国": "Debt Heaven"}),
+    )
+    assert await backfill_cached_titles(sync_svc2, shortcut_svc, llm_cfg) == 1
+    assert jp_game.title == "Debt Heaven"

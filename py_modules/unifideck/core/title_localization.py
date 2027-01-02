@@ -2,16 +2,19 @@
 
 Resolves official and community localized game titles from the public VNDB
 Kana API ahead of machine translation, using strict Unicode-normalized exact
-title matching so unrelated DLCs or sequels are never mis-matched. Standard
-English title aliases (for example Monmusu Quest → Monster Girl Quest) are
-applied after VNDB and before machine translation.
+title matching (with safe bundle-suffix handling) so unrelated DLCs, spin-offs,
+or sequels are never mis-matched. Standard English title aliases (for example
+Monmusu Quest → Monster Girl Quest) are applied cleanly after authoritative
+lookups and post-translation.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import unicodedata
+from dataclasses import dataclass
 from typing import Any
 
 import aiohttp
@@ -24,24 +27,37 @@ _VNDB_FIELDS = (
     "titles.lang,titles.title,titles.latin,titles.official,titles.main"
 )
 _VNDB_TIMEOUT_SECONDS = 4.0
+_VNDB_429_MAX_RETRY_SECONDS = 1.5
 _UA = "OpenAI File Downloader, XaiImageApiFetch/1.0"
 _NON_WORD_RE = re.compile(r"[\W_]+", re.UNICODE)
 _PROMO_BRACKET_RE = re.compile(r"^\s*(?:【[^】]{1,48}】\s*)+")
 _AWARD_SUFFIX_RE = re.compile(r"【萌えゲーアワード[^】]{0,64}】$")
 _PAREN_EDITION_RE = re.compile(
     r"\s*(?:\(|\[|【)\s*(?:english|en|jp|japanese|uncensored|18\+|r18|steam|"
-    r"ver\.?|patch|パッチ|廉価版|通常版|dl版|ダウンロード版|パッケージ版|"
+    r"ver\.?|patch|パッチ|廉価版|通常版|dl版|ダウンロード版|ダウンロード専用|"
+    r"パッケージ版|デジタル版|復刻版|win(?:dows)?\s*\d+対応版|"
     r"初回限定版|限定版|完全版|体験版|製品版|アペンド|追加コンテンツ|特典)"
     r"[^)\]】]*(?:\)|\]|】)\s*",
     re.IGNORECASE,
 )
 _TRAILING_EDITION_RE = re.compile(
-    r"(?:[\s\-\u2013\u2014|\uff5c]+)(?:廉価版|通常版|DL版|ダウンロード版|パッケージ版|"
+    r"(?:[\s\-\u2013\u2014|\uff5c]+)(?:廉価版|通常版|DL版|ダウンロード版|ダウンロード専用|"
+    r"パッケージ版|デジタル版|復刻版|win(?:dows)?\s*\d+対応版|"
     r"初回限定版|限定版|完全版|体験版|製品版|アペンド|追加コンテンツ|"
     r"R18パッチ|18禁パッチ|low price edition|limited edition|complete edition)"
     r"\s*$",
     re.IGNORECASE,
 )
+_DISTINCT_VARIANT_PREFIX_RE = re.compile(
+    r"^(?:ii|iii|iv|v|vi|vii|viii|ix|x)(?:$|[^a-z])"
+    r"|^(?:外伝|gaiden|スピンオフ|spinoff|番外編|続|after|fandisc|fd|"
+    r"前章|中章|後章|終章|前編|中編|後編|episode|chapter|part|vol|mv|"
+    r"remake|remastered|zero|origins|paradox|2nd|3rd|another|side|extra|"
+    r"append|アペンド|dlc|ost|soundtrack|デジタルサウンドトラック|"
+    r"サウンドトラック|ファンディスク|mini)",
+    re.IGNORECASE,
+)
+_PRESERVED_EDITION_RE = re.compile(r"^(plus|dx|ex)(?:$|[^a-z])", re.IGNORECASE)
 
 # Japanese stores often use ASCII hyphens where VNDB keeps the katakana
 # prolonged-sound mark (and vice versa). Fold all dash punctuation before
@@ -62,10 +78,29 @@ _LANG_ALIASES = {
     "pt-pt": "pt-br",
 }
 _STANDARD_TITLE_PATTERNS = (
-    (re.compile(r"^(?:monmusu\s+quest|monster\s+girl\s+quest)\b", re.IGNORECASE),
-     "Monster Girl Quest"),
+    (
+        re.compile(r"^(?:monmusu\s+quest|monster\s+girl\s+quest)\b", re.IGNORECASE),
+        "Monster Girl Quest",
+    ),
     (re.compile(r"^もんむす[・.\s]*くえすと", re.IGNORECASE), "Monster Girl Quest"),
+    (re.compile(r"^闘神都市(?=$|[\s\d\u2160-\u2169IVX\-~〜:!\uff01])", re.IGNORECASE), "Toushin Toshi"),
+    (re.compile(r"^戦国ランス(?=$|[\s\-~〜:!\uff01])", re.IGNORECASE), "Sengoku Rance"),
+    (re.compile(r"^イブニクル(?=$|[\s\d\u2160-\u2169IVX\-~〜:!\uff01])", re.IGNORECASE), "Evenicle"),
+    (re.compile(r"^永遠のアセリア(?=$|[\s\-~〜:!\uff01])", re.IGNORECASE), "Eien no Aselia"),
+    (re.compile(r"^聖なるかな(?=$|[\s\-~〜:!\uff01])", re.IGNORECASE), "Seinarukana"),
+    (re.compile(r"^大番長(?=$|[\s\-~〜:!\uff01])", re.IGNORECASE), "Daibanchou"),
+    (re.compile(r"^大帝国(?=$|[\s\-~〜:!\uff01])", re.IGNORECASE), "Daiteikoku"),
 )
+
+
+@dataclass(frozen=True)
+class TitleLookupResult:
+    """Structured outcome from an established game-title lookup source."""
+
+    title: str | None
+    transient_error: bool = False
+    canonical_only: bool = False
+    source: str = ""
 
 
 def strip_promo_tags(title: str) -> str:
@@ -131,12 +166,18 @@ def _target_language_codes(target_lang: str) -> tuple[str, ...]:
     return tuple(codes)
 
 
-def standardize_title(title: str, target_lang: str = "en") -> str | None:
-    """Apply a known standard English game-name localization to *title*.
+def _join_standardized(replacement: str, suffix: str) -> str:
+    if suffix and replacement[-1].isascii() and replacement[-1].isalnum():
+        if suffix[0].isascii() and suffix[0].isalnum():
+            return f"{replacement} {suffix}".strip()
+    return (replacement + suffix).strip()
 
-    Returns the rewritten title when a known alias matches, otherwise ``None``.
-    Any suffix after the matched base name is preserved.
-    """
+
+def split_standardized_prefix(
+    title: str,
+    target_lang: str = "en",
+) -> tuple[str, str] | None:
+    """Return ``(canonical_prefix, remainder)`` when a known English alias matches."""
     if not isinstance(title, str) or not title.strip():
         return None
     if "en" not in _target_language_codes(target_lang):
@@ -145,8 +186,21 @@ def standardize_title(title: str, target_lang: str = "en") -> str | None:
     for pattern, replacement in _STANDARD_TITLE_PATTERNS:
         match = pattern.match(cleaned)
         if match:
-            return (replacement + cleaned[match.end():]).strip()
+            return replacement, cleaned[match.end():]
     return None
+
+
+def standardize_title(title: str, target_lang: str = "en") -> str | None:
+    """Apply a known standard English game-name localization to *title*.
+
+    Returns the rewritten title when a known alias matches, otherwise ``None``.
+    Any suffix after the matched base name is preserved.
+    """
+    split = split_standardized_prefix(title, target_lang)
+    if split is None:
+        return None
+    replacement, suffix = split
+    return _join_standardized(replacement, suffix)
 
 
 def _title_entries_for_languages(
@@ -176,53 +230,159 @@ def _english_title_entries(item: dict[str, Any]) -> list[tuple[bool, str]]:
     return _title_entries_for_languages(item, {"en"})
 
 
-def _prefix_match_allowed(query_key: str, candidate_key: str) -> bool:
+def _prefix_match_remainder(query_key: str, candidate_key: str) -> str | None:
     if len(candidate_key) < 4 or not query_key.startswith(candidate_key):
-        return False
+        return None
     remainder = query_key[len(candidate_key):]
-    return bool(remainder) and not remainder[0].isdigit()
+    if not remainder or remainder[0].isdigit():
+        return None
+    if _DISTINCT_VARIANT_PREFIX_RE.match(remainder):
+        return None
+    return remainder
 
 
-def _vndb_candidates(results: list[Any], query_key: str) -> list[dict[str, Any]]:
-    exact: list[dict[str, Any]] = []
-    prefix: list[dict[str, Any]] = []
+def _preserved_edition_tag(remainder: str | None) -> str:
+    if not remainder:
+        return ""
+    match = _PRESERVED_EDITION_RE.match(remainder)
+    return match.group(1).upper() if match else ""
+
+
+def _vndb_candidates(
+    results: list[Any],
+    query_key: str,
+) -> list[tuple[dict[str, Any], str]]:
+    exact: list[tuple[dict[str, Any], str]] = []
+    prefix: list[tuple[dict[str, Any], str]] = []
     for item in results:
         if not isinstance(item, dict):
             continue
         keys = _iter_item_title_keys(item)
         if query_key in keys:
-            exact.append(item)
-        elif any(_prefix_match_allowed(query_key, key) for key in keys):
-            prefix.append(item)
+            exact.append((item, ""))
+            continue
+        remainders = [
+            rem for key in keys
+            if (rem := _prefix_match_remainder(query_key, key)) is not None
+        ]
+        if remainders:
+            shortest = min(remainders, key=len)
+            prefix.append((item, _preserved_edition_tag(shortest)))
     if exact:
         return exact
     return prefix if len(prefix) == 1 else []
 
 
-def pick_vndb_title(item: dict[str, Any], target_lang: str = "en") -> str | None:
-    """Choose the best established localized title from a matched VNDB item.
+def pick_vndb_title_detailed(
+    item: dict[str, Any],
+    target_lang: str = "en",
+) -> tuple[str | None, bool]:
+    """Choose the best established title and whether it is a canonical-only fallback.
 
-    Priority:
-    1. Official target-language title (``titles.official == True``).
-    2. Community/unofficial target-language title.
-    3. Canonical VNDB Latin ``title`` for English targets only.
+    Returns ``(title, canonical_only)``:
+    1. Official target-language title (``canonical_only=False``).
+    2. Community/unofficial target-language title (``canonical_only=False``).
+    3. Canonical VNDB Latin ``title`` for English targets only (``canonical_only=True``).
     """
     codes = _target_language_codes(target_lang)
     entries = _title_entries_for_languages(item, set(codes))
     official = next((title for is_off, title in entries if is_off), None)
     if official:
-        return official
+        return official, False
     if entries:
-        return entries[0][1]
+        return entries[0][1], False
     if "en" not in codes:
-        return None
+        return None, False
     canonical = item.get("title")
-    return canonical.strip() if isinstance(canonical, str) and canonical.strip() else None
+    if isinstance(canonical, str) and canonical.strip():
+        return canonical.strip(), True
+    return None, False
+
+
+def pick_vndb_title(item: dict[str, Any], target_lang: str = "en") -> str | None:
+    """Choose the best established localized title from a matched VNDB item."""
+    title, _canonical_only = pick_vndb_title_detailed(item, target_lang)
+    return title
 
 
 def pick_vndb_english_title(item: dict[str, Any]) -> str | None:
     """Backward-compatible helper for English title selection."""
     return pick_vndb_title(item, "en")
+
+
+def _retry_delay_seconds(headers: Any) -> float:
+    raw = headers.get("Retry-After") if headers is not None else None
+    try:
+        delay = float(raw) if raw is not None else 0.5
+    except (TypeError, ValueError):
+        delay = 0.5
+    return max(0.1, min(_VNDB_429_MAX_RETRY_SECONDS, delay))
+
+
+async def _post_vndb_search(
+    session: aiohttp.ClientSession,
+    payload: dict[str, Any],
+) -> tuple[dict[str, Any] | None, bool]:
+    headers = {"User-Agent": _UA, "Content-Type": "application/json"}
+    timeout = aiohttp.ClientTimeout(total=_VNDB_TIMEOUT_SECONDS)
+    for attempt in range(2):
+        try:
+            async with session.post(
+                _VNDB_URL, json=payload, headers=headers, timeout=timeout,
+            ) as resp:
+                if resp.status == 429 and attempt == 0:
+                    await asyncio.sleep(_retry_delay_seconds(getattr(resp, "headers", None)))
+                    continue
+                if resp.status != 200:
+                    return None, True
+                data = await resp.json(content_type=None)
+                return (data, False) if isinstance(data, dict) else (None, True)
+        except Exception as exc:
+            logger.debug("[TitleLocalization] VNDB request error: %s", exc)
+            return None, True
+    return None, True
+
+
+def _apply_edition_tag(title: str, edition_tag: str) -> str:
+    if not edition_tag:
+        return title
+    if re.search(rf"\b{re.escape(edition_tag)}\b", title, re.IGNORECASE):
+        return title
+    return f"{title} {edition_tag}"
+
+
+async def lookup_vndb_title_result(
+    session: aiohttp.ClientSession,
+    query: str,
+    target_lang: str = "en",
+) -> TitleLookupResult:
+    """Return a structured VNDB lookup outcome, distinguishing misses from errors."""
+    search_title = _clean_lookup_title(query)
+    query_key = normalize_match_key(search_title)
+    if not query_key:
+        return TitleLookupResult(None, transient_error=False, source="vndb")
+    payload = {
+        "filters": ["search", "=", vndb_search_title(search_title)],
+        "fields": _VNDB_FIELDS,
+        "results": 5,
+    }
+    data, transient_error = await _post_vndb_search(session, payload)
+    if transient_error or data is None:
+        return TitleLookupResult(None, transient_error=True, source="vndb")
+
+    results = data.get("results")
+    if not isinstance(results, list):
+        return TitleLookupResult(None, transient_error=True, source="vndb")
+    for item, edition_tag in _vndb_candidates(results, query_key):
+        localized, canonical_only = pick_vndb_title_detailed(item, target_lang)
+        if localized:
+            return TitleLookupResult(
+                _apply_edition_tag(localized, edition_tag),
+                transient_error=False,
+                canonical_only=canonical_only,
+                source="vndb",
+            )
+    return TitleLookupResult(None, transient_error=False, source="vndb")
 
 
 async def lookup_vndb_title(
@@ -234,35 +394,7 @@ async def lookup_vndb_title(
 
     Returns ``None`` on any network error, timeout, missing translation for the
     requested language, or non-exact search result so the caller can fall back
-    to machine translation.
+    to secondary sources or machine translation.
     """
-    search_title = _clean_lookup_title(query)
-    query_key = normalize_match_key(search_title)
-    if not query_key:
-        return None
-    payload = {
-        "filters": ["search", "=", vndb_search_title(search_title)],
-        "fields": _VNDB_FIELDS,
-        "results": 5,
-    }
-    headers = {"User-Agent": _UA, "Content-Type": "application/json"}
-    timeout = aiohttp.ClientTimeout(total=_VNDB_TIMEOUT_SECONDS)
-    try:
-        async with session.post(
-            _VNDB_URL, json=payload, headers=headers, timeout=timeout,
-        ) as resp:
-            if resp.status != 200:
-                return None
-            data = await resp.json(content_type=None)
-    except Exception as exc:
-        logger.debug("[TitleLocalization] VNDB lookup skipped for %r: %s", query, exc)
-        return None
-
-    results = data.get("results") if isinstance(data, dict) else None
-    if not isinstance(results, list):
-        return None
-    for item in _vndb_candidates(results, query_key):
-        localized = pick_vndb_title(item, target_lang)
-        if localized:
-            return localized
-    return None
+    result = await lookup_vndb_title_result(session, query, target_lang)
+    return result.title
