@@ -480,6 +480,68 @@ async def test_vndb_localization_supports_target_languages_and_dash_variants() -
 
 
 @pytest.mark.asyncio
+async def test_vndb_localization_ignores_store_edition_suffixes_and_uses_unique_prefix() -> None:
+    from unifideck.core.title_localization import lookup_vndb_title
+
+    def _session_returning(results: list[dict[str, Any]]) -> Any:
+        class _Resp:
+            status = 200
+
+            async def json(self, content_type: Any = None) -> dict[str, Any]:
+                return {"results": results}
+
+            async def __aenter__(self) -> _Resp:
+                return self
+
+            async def __aexit__(self, *_args: object) -> None:
+                pass
+
+        class _Sess:
+            def post(self, *_args: object, **_kwargs: object) -> _Resp:
+                return _Resp()
+
+        return _Sess()
+
+    toushin = _session_returning([{
+        "id": "v849",
+        "title": "Toushin Toshi III",
+        "alttitle": "闘神都市III",
+        "titles": [{"lang": "ja", "title": "闘神都市III", "official": True}],
+    }])
+    assert await lookup_vndb_title(toushin, "闘神都市III 廉価版") == "Toushin Toshi III"
+
+    terminus = _session_returning([{
+        "id": "v36293",
+        "title": "Terminus Historia - Kyoukai Sen'eki -",
+        "alttitle": "Terminus Historia - 境界戦役 -",
+        "titles": [],
+    }])
+    assert (
+        await lookup_vndb_title(terminus, "Terminus Historia | 境界戦役(R18パッチ)")
+        == "Terminus Historia - Kyoukai Sen'eki -"
+    )
+
+    spin_off = _session_returning([{
+        "id": "v19661",
+        "title": "Tsumamigui 3 Spin-off",
+        "alttitle": "妻みぐい3 スピンオフ",
+        "titles": [],
+    }])
+    assert (
+        await lookup_vndb_title(spin_off, "妻みぐい3 スピンオフ 純愛寝取られセット")
+        == "Tsumamigui 3 Spin-off"
+    )
+
+    wrong_number = _session_returning([{
+        "id": "v888",
+        "title": "Toushin Toshi",
+        "alttitle": "闘神都市",
+        "titles": [],
+    }])
+    assert await lookup_vndb_title(wrong_number, "闘神都市3") is None
+
+
+@pytest.mark.asyncio
 async def test_cached_vndb_title_wins_over_cached_machine_translation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -523,6 +585,7 @@ async def test_cached_machine_translation_rechecks_vndb_once(
     cache_path = tmp_path / "title_translation_cache.json"
     cache_path.write_text(json.dumps({
         "loc:en:神採りアルケミーマイスター": "__mt__",
+        "loc_checked:en:神採りアルケミーマイスター": "1",
         "google:en:神採りアルケミーマイスター": "Divine Alchemy Meister",
     }))
     cfg = _Cfg({
@@ -597,7 +660,7 @@ async def test_target_language_vndb_before_llm_and_cached_fallback(
     assert fallback_game.title == "Machine Title"
     fallback_saved = json.loads((tmp_path / "title_translation_cache.json").read_text())
     assert fallback_saved["loc:en:借金天国"] == "__mt__"
-    assert fallback_saved["loc_checked:en:借金天国"] == "1"
+    assert fallback_saved["loc_checked:en:借金天国"] == "2"
 
     fallback_lookup.reset_mock()
     fallback_google.reset_mock()
