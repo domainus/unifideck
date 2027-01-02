@@ -180,10 +180,10 @@ def _read_playdrm_config(unpack_dir: Path) -> dict[str, Any] | None:
         data = json.loads(raw)
     except (OSError, ValueError):
         return None
-    config = data.get("playdrm") if isinstance(data, dict) else None
-    if not isinstance(config, dict) or not config.get("licenseId"):
+    playdrm_data = data.get("playdrm") if isinstance(data, dict) else None
+    if not isinstance(playdrm_data, dict) or not playdrm_data.get("licenseId"):
         return None
-    return config
+    return playdrm_data
 
 
 def _as_launcher(candidate: Path, root: Path) -> Path | None:
@@ -471,15 +471,16 @@ def _remove_wrapper(
     for launcher in _launcher_candidates(root, exe_path):
         try:
             with _unpacked_copy(helper, launcher, timeout) as (_unpacked, unpack_dir):
-                config = _read_playdrm_config(unpack_dir)
+                playdrm_data = _read_playdrm_config(unpack_dir)
         except PlayDRMError as exc:
             logger.debug("[playdrm] %s is not a PlayDRM launcher: %s", launcher, exc)
             continue
-        if config is None:
+        if playdrm_data is None:
             continue
-        license_id = str(config.get("licenseId") or "")
-        license_title = str(config.get("licenseTitle") or "")
-        main_exe = _resolve_exec_path(launcher, root, str(config.get("execPath") or ""))
+        license_id = str(playdrm_data.get("licenseId") or "")
+        license_title = str(playdrm_data.get("licenseTitle") or "")
+        exec_path = str(playdrm_data.get("execPath") or "")
+        main_exe = _resolve_exec_path(launcher, root, exec_path)
         if main_exe is None:
             return PlayDRMRemoval(
                 exe_path=str(exe_path),
