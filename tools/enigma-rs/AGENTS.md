@@ -14,15 +14,15 @@
 
 ## 2. 目录与模块职责
 
-| 路径 | 职责 |
-| --- | --- |
-| `src/main.rs` | CLI 唯一入口：参数解析、模式校验、解包与分析结果输出。 |
-| `src/common` | 二进制读写、原子目录发布、PE 解析、Enigma LZ 与分支逆滤波、RC4 与 IDEA。 |
-| `src/unpack` | OEP 引导与 Loader 提取、配置与节描述符解析、salt 搜索（CUDA/WGPU/CPU）、节还原、导入恢复与 PE 重建。 |
-| `src/evb` | 内嵌 EVB 虚拟容器自校验定位、目录树解析与文件内容还原。 |
-| `src/devirt` | x86/x64 静态指令解释、Loader token 分析、switch VM 语义 CFG 恢复、数据流优化与原生代码生成。 |
-| `build.rs` | CUDA NVRTC 与头文件构建期按需下载、SHA-256 校验与 `runtime/` 目录准备。 |
-| `tests/` | 与 `src/` 平级并镜像其目录结构的测试模块。 |
+| 路径          | 职责                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| `src/main.rs` | CLI 唯一入口：参数解析、模式校验、解包与分析结果输出。                                               |
+| `src/common`  | 二进制读写、原子目录发布、PE 解析、Enigma LZ 与分支逆滤波、RC4 与 IDEA。                             |
+| `src/unpack`  | OEP 引导与 Loader 提取、配置与节描述符解析、salt 搜索（CUDA/WGPU/CPU）、节还原、导入恢复与 PE 重建。 |
+| `src/evb`     | 内嵌 EVB 虚拟容器自校验定位、目录树解析与文件内容还原。                                              |
+| `src/devirt`  | x86/x64 静态指令解释、Loader token 分析、switch VM 语义 CFG 恢复、数据流优化与原生代码生成。         |
+| `build.rs`    | CUDA NVRTC 与头文件构建期按需下载、SHA-256 校验与 `runtime/` 目录准备。                              |
+| `tests/`      | 与 `src/` 平级并镜像其目录结构的测试模块。                                                           |
 
 ## 3. 模块规范
 
