@@ -304,6 +304,53 @@ async def test_backfill_cached_titles_translates_and_reconciles(
     reconcile.assert_awaited_once_with([game], force=False, sweep=False)
 
 
+@pytest.mark.asyncio
+async def test_backfill_rechecks_already_translated_titles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unifideck.core.title_translator import backfill_cached_titles
+
+    cache_path = tmp_path / "title_translation_cache.json"
+    cache_path.write_text(json.dumps({
+        "loc:en:神採りアルケミーマイスター": "__mt__",
+        "google:en:神採りアルケミーマイスター": "Divine Alchemy Meister",
+    }))
+    cfg = _Cfg({
+        "paths.games_map": str(tmp_path / "games.map"),
+        "sync.title_language": "en",
+    })
+    game = Game(
+        app_id=98,
+        store="dlsite",
+        store_game_id="RJ98",
+        title="Divine Alchemy Meister",
+        original_title="神採りアルケミーマイスター",
+    )
+    saved = MagicMock()
+    reconcile = AsyncMock(return_value={"renamed": 1})
+    sync_svc = SimpleNamespace(_all_games={"dlsite": [game]}, _save_library_cache=saved)
+    shortcut_svc = SimpleNamespace(reconcile=reconcile)
+    fetch_mock = AsyncMock(return_value={"神採りアルケミーマイスター": "Kamidori Alchemy Meister"})
+
+    monkeypatch.setattr(
+        "unifideck.core.title_translator.network_reachable",
+        AsyncMock(return_value=True),
+    )
+    monkeypatch.setattr(
+        "unifideck.core.title_translator._fetch_missing_translations", fetch_mock,
+    )
+
+    updated = await backfill_cached_titles(sync_svc, shortcut_svc, cfg)
+    assert updated == 1
+    assert game.title == "Kamidori Alchemy Meister"
+    assert game.original_title == "神採りアルケミーマイスター"
+    fetch_mock.assert_awaited_once_with(
+        ["神採りアルケミーマイスター"], "en", ("google", "", "", ""),
+    )
+    saved.assert_called_once()
+    reconcile.assert_awaited_once_with([game], force=False, sweep=False)
+
+
 def test_resolve_app_name_recovers_when_steam_reverts_to_original_title() -> None:
     from unifideck.services.shortcut.user_title import resolve_app_name
 

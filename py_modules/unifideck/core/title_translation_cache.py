@@ -56,6 +56,18 @@ def _machine_key(provider: str, target_lang: str, cleaned: str) -> str:
     return f"{provider}:{target_lang}:{cleaned}"
 
 
+def _has_cached_title(
+    cache: dict[str, str],
+    provider: str,
+    target_lang: str,
+    cleaned: str,
+) -> bool:
+    return (
+        _loc_key(target_lang, cleaned) in cache
+        or _machine_key(provider, target_lang, cleaned) in cache
+    )
+
+
 def _lookup_cached_title(
     cache: dict[str, str],
     provider: str,

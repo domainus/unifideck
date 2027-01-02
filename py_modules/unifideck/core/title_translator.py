@@ -1,19 +1,10 @@
 """core/title_translator.py — Foreign game title translation for Steam shortcuts.
 
-Translates non-Latin game titles (Japanese, Chinese, Korean, Cyrillic, etc.)
-into a configured target language (default ``"en"``) before Steam shortcut
-reconciliation, while preserving ``game.original_title`` so switching back to
-``"original"`` cleanly restores store-native names.
-
-Design notes:
-- English titles containing symbols/accents (``™``, ``®``, ``’``, ``ō``, ``ü``)
-  are never touched — detection matches foreign scripts specifically.
-- Leading store promo brackets (``【English.ver】``, ``【DLsiteアワード...】``,
-  ``【フルボイス】``) are stripped deterministically before translation.
-- Translations are persisted in ``title_translation_cache.json`` next to
-  ``games.map`` so each title translates once across syncs.
-- Supports a zero-config Google Translate GTX default and an optional
-  OpenAI-compatible ``/v1/chat/completions`` endpoint (homelab or API).
+Translates non-Latin titles into the configured target language while keeping
+``game.original_title`` for clean restoration. Translations are cached in
+``title_translation_cache.json``; leading/trailing store promo tags are stripped
+deterministically before lookup. Supports VNDB-first localization, Google GTX,
+and optional OpenAI-compatible endpoints.
 """
 
 from __future__ import annotations
@@ -30,6 +21,7 @@ from unifideck.core.net.ssl_helpers import network_reachable, ssl_ctx_strict
 from unifideck.core.title_localization import lookup_vndb_title
 from unifideck.core.title_translation_cache import (
     _cache_path,
+    _has_cached_title,
     _load_cache,
     _lookup_cached_title,
     _machine_key,
@@ -323,10 +315,7 @@ def _apply_translated_title(game: Game, source: str, resolved: str) -> bool:
 
 
 def _preserve_curated_english_title(game: Game, target_lang: str) -> tuple[bool, int]:
-    """Keep an already-English store title when ``original_title`` is also set.
-
-    Returns ``(handled, changed_delta)``.
-    """
+    """Keep an already-English store title when ``original_title`` is also set."""
     if target_lang != "en" or not game.original_title:
         return False, 0
     cleaned_current = strip_promo_tags(game.title)
@@ -336,6 +325,21 @@ def _preserve_curated_english_title(game: Game, target_lang: str) -> tuple[bool,
         game.title = cleaned_current
         return True, 1
     return True, 0
+
+
+def _curated_english_result(
+    game: Game,
+    cleaned: str,
+    cache: dict[str, str],
+    provider: str,
+    target_lang: str,
+) -> tuple[bool, int]:
+    if has_foreign_script(cleaned) and (
+        not game.original_title
+        or _has_cached_title(cache, provider, target_lang, cleaned)
+    ):
+        return False, 0
+    return _preserve_curated_english_title(game, target_lang)
 
 
 def _collect_translation_work(
@@ -349,12 +353,14 @@ def _collect_translation_work(
     seen: set[str] = set()
     changed = 0
     for game in (g for games in libraries.values() for g in games):
-        handled, delta = _preserve_curated_english_title(game, target_lang)
+        source = game.original_title or game.title
+        cleaned = strip_promo_tags(source)
+        handled, delta = _curated_english_result(
+            game, cleaned, cache, provider, target_lang,
+        )
         if handled:
             changed += delta
             continue
-        source = game.original_title or game.title
-        cleaned = strip_promo_tags(source)
         if not has_foreign_script(cleaned):
             changed += int(_apply_translated_title(game, source, cleaned))
             continue
@@ -431,7 +437,9 @@ async def backfill_cached_titles(
     if not isinstance(libraries, dict) or not libraries:
         return 0
     needs_work = any(
-        has_foreign_script(g.title) or strip_promo_tags(g.title) != g.title
+        has_foreign_script(g.title)
+        or strip_promo_tags(g.title) != g.title
+        or (g.original_title is not None and has_foreign_script(g.original_title))
         for games in libraries.values()
         for g in games
     )
