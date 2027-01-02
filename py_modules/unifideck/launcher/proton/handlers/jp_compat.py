@@ -41,6 +41,9 @@ _JP_ENGINE_FILES: frozenset[str] = frozenset(
 _JP_ENGINE_DLL_PREFIXES: tuple[str, ...] = ("rgss", "krkr")
 _JP_CHAR_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 _JP_STORES: frozenset[str] = frozenset({"dlsite", "jastusa", "dmm"})
+# DLsite and FANZA/DMM releases are Japanese by default; force the locale
+# even when the folder has no recognisable Japanese engine markers.
+_FORCE_JP_LOCALE_STORES: frozenset[str] = frozenset({"dlsite", "dmm"})
 
 _TRUTHY: frozenset[str] = frozenset({"1", "true", "yes", "on"})
 _FALSY: frozenset[str] = frozenset({"0", "false", "no", "off"})
@@ -130,11 +133,13 @@ def _marker_wants_jp_compat(store: str, game_id: str) -> bool:
 
 
 def apply_jp_locale_env(env: dict[str, str], plan: ProtonLaunchPlan) -> None:
-    """Set ``LANG``/``LC_ALL`` to ``ja_JP.UTF-8`` when a Japanese engine needs it.
+    """Set ``LANG``/``LC_ALL`` to ``ja_JP.UTF-8`` for Japanese games.
 
-    Honors ``UNIFIDECK_JA_LOCALE=0`` (opt-out), ``UNIFIDECK_JA_LOCALE=1``
-    (opt-in), and any explicit ``LANG`` or ``LC_ALL`` in the user's launch
-    options (``plan.context.env_overrides``).
+    DLsite and FANZA/DMM titles always get the Japanese locale.  Other stores
+    need a detected Japanese engine, marker opt-in, or
+    ``UNIFIDECK_JA_LOCALE=1``.  Honors ``UNIFIDECK_JA_LOCALE=0`` (opt-out) and
+    any explicit ``LANG`` or ``LC_ALL`` in the user's launch options
+    (``plan.context.env_overrides``).
     """
     overrides: dict[str, str] = getattr(plan.context, "env_overrides", None) or {}
     raw_flag = (
@@ -146,8 +151,10 @@ def apply_jp_locale_env(env: dict[str, str], plan: ProtonLaunchPlan) -> None:
         return
     if "LANG" in overrides or "LC_ALL" in overrides:
         return
-    forced = raw_flag in _TRUTHY or _marker_wants_jp_compat(
-        plan.context.store, plan.context.game_id,
+    forced = (
+        raw_flag in _TRUTHY
+        or plan.context.store in _FORCE_JP_LOCALE_STORES
+        or _marker_wants_jp_compat(plan.context.store, plan.context.game_id)
     )
     if not forced and not needs_japanese_locale(
         plan.context.exe_path, plan.context.store,
