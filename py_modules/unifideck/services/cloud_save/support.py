@@ -94,6 +94,16 @@ def catalog_cloud_support(
     return bool(cloud[store])
 
 
+def romm_cloud_support(game_id: str) -> bool | None:
+    """True when an installed RomM game is emulated (uses RomM ``/api/saves``)."""
+    from unifideck.launcher.emulation.routing import read_romm_marker
+
+    marker = read_romm_marker(game_id)
+    if marker and marker.get("is_emulated"):
+        return True
+    return None
+
+
 def resolve_cloud_support(
     store: str, game_id: str, enriched: dict[str, Any] | None,
 ) -> bool | None:
@@ -106,6 +116,10 @@ def resolve_cloud_support(
     """
     if store == "epic":
         native = epic_cloud_support(game_id)
+        if native is not None:
+            return native
+    if store == "romm":
+        native = romm_cloud_support(game_id)
         if native is not None:
             return native
     if is_xodus_store(store):

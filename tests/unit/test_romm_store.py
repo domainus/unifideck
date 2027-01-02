@@ -452,3 +452,58 @@ async def test_romm_cloud_save_strategy_pull_and_push(
     assert await strategy._do_sync_up("88", str(saves_dir)) is True
     strategy._api.upload_save.assert_awaited_once()
     assert strategy._api.upload_save.await_args.kwargs["emulator"] == "retroarch"
+
+
+def test_romm_iroh_per_rom_glob_isolation_and_cloud_support(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unifideck.services.cloud_save.iroh_save_paths import resolve_iroh_save_target
+    from unifideck.services.cloud_save.iroh_strategy import _matching_glob_files
+    from unifideck.services.cloud_save.support import resolve_cloud_support
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    markers_dir = tmp_path / "xdg" / "unifideck" / "romm_installed"
+    markers_dir.mkdir(parents=True)
+    (markers_dir / "91.json").write_text(json.dumps({
+        "rom_id": "91",
+        "exe_path": str(tmp_path / "Emulation/roms/snes/Super Mario World [U].sfc"),
+        "platform_slug": "snes",
+        "platform_fs_slug": "snes",
+        "is_emulated": True,
+    }), encoding="utf-8")
+    (markers_dir / "92.json").write_text(json.dumps({
+        "rom_id": "92",
+        "exe_path": str(tmp_path / "PCGames/MyWinGame/game.exe"),
+        "platform_slug": "win",
+        "platform_fs_slug": "win",
+        "is_emulated": False,
+    }), encoding="utf-8")
+
+    monkeypatch.setattr(
+        "unifideck.services.cloud_save.romm_strategy.read_emudeck_paths",
+        lambda: read_emudeck_paths(config_dir=tmp_path / "cfg", default_emulation_dir=tmp_path / "Emulation"),
+    )
+
+    strategy = RommCloudSaveStrategy(str(tmp_path / "local_saves"))
+    target = resolve_iroh_save_target(
+        "romm",
+        "91",
+        local_save_root=str(tmp_path / "local_saves"),
+        native_strategy=strategy,
+    )
+    assert target is not None
+    assert target.include_globs == (
+        "Super Mario World [[]U[]].*",
+        "Super Mario World [[]U[]]_*",
+    )
+
+    saves_dir = Path(target.save_dir)
+    (saves_dir / "Super Mario World [U].srm").write_bytes(b"SMW_SAVE")
+    (saves_dir / "Super Mario World [U]_1.rtc").write_bytes(b"SMW_RTC")
+    (saves_dir / "Chrono Trigger.srm").write_bytes(b"OTHER_GAME")
+
+    matched = [p.name for p in _matching_glob_files(saves_dir, target.include_globs)]
+    assert matched == ["Super Mario World [U].srm", "Super Mario World [U]_1.rtc"]
+
+    assert resolve_cloud_support("romm", "91", None) is True
+    assert resolve_cloud_support("romm", "92", None) is None

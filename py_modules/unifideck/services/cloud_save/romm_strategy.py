@@ -10,6 +10,7 @@ from typing import Any
 from unifideck.launcher.emulation.emudeck import read_emudeck_paths
 from unifideck.launcher.emulation.platforms import resolve_platform_spec
 from unifideck.launcher.emulation.routing import read_romm_marker
+from unifideck.services.cloud_save.iroh_save_paths import SaveTarget
 from unifideck.services.cloud_save.strategy_base import (
     CloudSaveStrategy,
     CloudUnreachableError,
@@ -39,6 +40,14 @@ def _parse_iso_timestamp(raw: Any) -> float:
         return datetime.fromisoformat(cleaned).timestamp()
     except ValueError:
         return 0.0
+
+
+_GLOB_META = frozenset("*?[]{}")
+
+
+def _escape_glob_literal(text: str) -> str:
+    """Escape glob metacharacters so both Python ``fnmatch`` and Rust ``globset`` match literally."""
+    return "".join(f"[{ch}]" if ch in _GLOB_META else ch for ch in text)
 
 
 def _find_rom_save_files(save_dir: Path, rom_stem: str) -> list[Path]:
@@ -102,6 +111,19 @@ class RommCloudSaveStrategy(CloudSaveStrategy):
         save_dir = read_emudeck_paths().saves_dir / spec.save_subdir
         save_dir.mkdir(parents=True, exist_ok=True)
         return str(save_dir)
+
+    def resolve_target(self, game_id: str) -> SaveTarget | None:
+        """Return per-ROM save dir + filename globs so iroh never packs other ROMs' saves."""
+        save_dir = self._resolve_store_save_dir(game_id)
+        if not save_dir:
+            return None
+        marker = read_romm_marker(game_id) or {}
+        rom_raw = str(marker.get("exe_path") or "").strip()
+        rom_stem = Path(rom_raw).stem if rom_raw else ""
+        if not rom_stem:
+            return None
+        escaped = _escape_glob_literal(rom_stem)
+        return SaveTarget(save_dir, (f"{escaped}.*", f"{escaped}_*"))
 
     async def _fetch_cloud_info(self, game_id: str) -> dict[str, Any] | None:
         conn = self._connection()
