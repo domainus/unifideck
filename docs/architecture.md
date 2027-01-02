@@ -117,7 +117,8 @@ an RPC mixin calls into:
 | `sync_run_mixin.py`      | Drives one sync run across the stores          |
 | `sync_changes.py`        | Store revision deltas, completion counts and interrupted-run checkpoints |
 | `title_translator.py`    | Translates foreign-language game titles for Steam shortcuts with local caching |
-| `title_localization.py`  | Resolves canonical/official English game titles via VNDB ahead of machine translation |
+| `title_localization.py`  | Resolves established localized game titles via VNDB ahead of machine translation |
+| `title_translation_cache.py` | Persists established VNDB titles and machine-fallback cache entries with recheck state |
 | `sync_cache_mixin.py`    | Reads and writes the library cache             |
 | `sync_queries_mixin.py`  | Per-game lookups against a synced library      |
 | `sync_results_mixin.py`  | Assembles the per-store result envelope        |

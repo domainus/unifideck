@@ -1,19 +1,10 @@
 """core/title_translator.py — Foreign game title translation for Steam shortcuts.
 
-Translates non-Latin game titles (Japanese, Chinese, Korean, Cyrillic, etc.)
-into a configured target language (default ``"en"``) before Steam shortcut
-reconciliation, while preserving ``game.original_title`` so switching back to
-``"original"`` cleanly restores store-native names.
-
-Design notes:
-- English titles containing symbols/accents (``™``, ``®``, ``’``, ``ō``, ``ü``)
-  are never touched — detection matches foreign scripts specifically.
-- Leading store promo brackets (``【English.ver】``, ``【DLsiteアワード...】``,
-  ``【フルボイス】``) are stripped deterministically before translation.
-- Translations are persisted in ``title_translation_cache.json`` next to
-  ``games.map`` so each title translates once across syncs.
-- Supports a zero-config Google Translate GTX default and an optional
-  OpenAI-compatible ``/v1/chat/completions`` endpoint (homelab or API).
+Translates non-Latin titles into the configured target language while keeping
+``game.original_title`` for clean restoration. Translations are cached in
+``title_translation_cache.json``; leading/trailing store promo tags are stripped
+deterministically before lookup. Supports VNDB-first localization, Google GTX,
+and optional OpenAI-compatible endpoints.
 """
 
 from __future__ import annotations
@@ -22,15 +13,21 @@ import asyncio
 import logging
 import re
 import urllib.parse
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
 
-from unifideck.config.config_persistence import atomic_write_json, load_json_layer
 from unifideck.core.net.ssl_helpers import network_reachable, ssl_ctx_strict
 from unifideck.core.title_localization import lookup_vndb_title
-from unifideck.utils.paths import get_games_map_path
+from unifideck.core.title_translation_cache import (
+    _cache_path,
+    _has_cached_title,
+    _load_cache,
+    _lookup_cached_title,
+    _machine_key,
+    _record_title_translation,
+    _save_cache,
+)
 
 if TYPE_CHECKING:
     from .types import Game
@@ -40,8 +37,6 @@ logger = logging.getLogger(__name__)
 _UA = "OpenAI File Downloader, XaiImageApiFetch/1.0"
 _CONCURRENCY = 4
 _TIMEOUT_SECONDS = 8.0
-_CACHE_FILENAME = "title_translation_cache.json"
-_LOC_MISS_SENTINEL = "__mt__"
 
 # Foreign scripts only (CJK, Kana, Hangul, Cyrillic, Arabic/Hebrew, Devanagari, Thai).
 # Deliberately excludes Latin diacritics and trademark/punctuation symbols.
@@ -104,26 +99,6 @@ def _title_case_line(line: str) -> str:
         else:
             out.append(word)
     return " ".join(out)
-
-
-def _cache_path(config: Any) -> Path:
-    return Path(get_games_map_path(config)).parent / _CACHE_FILENAME
-
-
-def _load_cache(path: Path) -> dict[str, str]:
-    raw = load_json_layer(path)
-    return {
-        str(k): str(v)
-        for k, v in raw.items()
-        if isinstance(k, str) and isinstance(v, str) and v.strip()
-    }
-
-
-def _save_cache(path: Path, cache: dict[str, str]) -> None:
-    try:
-        atomic_write_json(path, cache)
-    except OSError as exc:
-        logger.warning("[TitleTranslator] failed to save cache: %s", exc)
 
 
 def _config_str(config: Any, key: str, default: str) -> str:
@@ -235,17 +210,38 @@ async def _translate_openai(
     return normalize_translated_title(raw) or None if raw else None
 
 
-async def _resolve_english_localization(
+async def _resolve_vndb_localization(
     session: aiohttp.ClientSession,
     src: str,
     target_lang: str,
 ) -> str | None:
-    if not target_lang.lower().startswith("en"):
+    if target_lang.lower().startswith("en"):
+        localized = await lookup_vndb_title(session, src)
+        if localized and not has_foreign_script(localized):
+            return localized
         return None
-    localized = await lookup_vndb_title(session, src)
-    if localized and not has_foreign_script(localized):
-        return localized
-    return None
+    localized = await lookup_vndb_title(session, src, target_lang)
+    return localized or None
+
+
+async def _resolve_title(
+    session: aiohttp.ClientSession,
+    src: str,
+    target_lang: str,
+    settings: tuple[str, str, str, str],
+) -> tuple[str | None, bool]:
+    provider, endpoint, model, api_key = settings
+    localized = await _resolve_vndb_localization(session, src, target_lang)
+    if localized:
+        return localized, True
+    if provider == "openai":
+        translated = await _translate_openai(
+            session, src, target_lang,
+            endpoint=endpoint, model=model, api_key=api_key,
+        )
+    else:
+        translated = await _translate_google(session, src, target_lang)
+    return translated, False
 
 
 async def _translate_one(
@@ -254,16 +250,16 @@ async def _translate_one(
     target_lang: str,
     settings: tuple[str, str, str, str],
 ) -> str | None:
-    provider, endpoint, model, api_key = settings
-    localized = await _resolve_english_localization(session, src, target_lang)
-    if localized:
-        return localized
-    if provider == "openai":
-        return await _translate_openai(
-            session, src, target_lang,
-            endpoint=endpoint, model=model, api_key=api_key,
-        )
-    return await _translate_google(session, src, target_lang)
+    translated, _established = await _resolve_title(session, src, target_lang, settings)
+    return translated
+
+
+class _FetchedTranslations(dict[str, str]):
+    """Translation results tagged with the titles resolved from VNDB."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.established: set[str] = set()
 
 
 async def _fetch_missing_translations(
@@ -273,18 +269,21 @@ async def _fetch_missing_translations(
 ) -> dict[str, str]:
     sem = asyncio.Semaphore(_CONCURRENCY)
     timeout = aiohttp.ClientTimeout(total=_TIMEOUT_SECONDS)
-    results: dict[str, str] = {}
+    results = _FetchedTranslations()
 
     connector = aiohttp.TCPConnector(ssl=ssl_ctx_strict())
     async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
         async def _one(src: str) -> None:
             async with sem:
                 try:
-                    out = await _translate_one(session, src, target_lang, settings)
-                    if out:
-                        results[src] = out
+                    out, established = await _resolve_title(session, src, target_lang, settings)
                 except Exception as exc:
                     logger.warning("[TitleTranslator] skipped %r: %s", src, exc)
+                    return
+                if out:
+                    results[src] = out
+                    if established:
+                        results.established.add(src)
 
         await asyncio.gather(*(_one(text) for text in missing))
     return results
@@ -316,10 +315,7 @@ def _apply_translated_title(game: Game, source: str, resolved: str) -> bool:
 
 
 def _preserve_curated_english_title(game: Game, target_lang: str) -> tuple[bool, int]:
-    """Keep an already-English store title when ``original_title`` is also set.
-
-    Returns ``(handled, changed_delta)``.
-    """
+    """Keep an already-English store title when ``original_title`` is also set."""
     if target_lang != "en" or not game.original_title:
         return False, 0
     cleaned_current = strip_promo_tags(game.title)
@@ -331,19 +327,19 @@ def _preserve_curated_english_title(game: Game, target_lang: str) -> tuple[bool,
     return True, 0
 
 
-def _lookup_cached_title(
+def _curated_english_result(
+    game: Game,
+    cleaned: str,
     cache: dict[str, str],
     provider: str,
     target_lang: str,
-    cleaned: str,
-) -> str | None:
-    if target_lang.lower().startswith("en"):
-        loc = cache.get(f"loc:{target_lang}:{cleaned}")
-        if not loc:
-            return None
-        if loc != _LOC_MISS_SENTINEL:
-            return loc
-    return cache.get(f"{provider}:{target_lang}:{cleaned}")
+) -> tuple[bool, int]:
+    if has_foreign_script(cleaned) and (
+        not game.original_title
+        or _has_cached_title(cache, provider, target_lang, cleaned)
+    ):
+        return False, 0
+    return _preserve_curated_english_title(game, target_lang)
 
 
 def _collect_translation_work(
@@ -357,12 +353,14 @@ def _collect_translation_work(
     seen: set[str] = set()
     changed = 0
     for game in (g for games in libraries.values() for g in games):
-        handled, delta = _preserve_curated_english_title(game, target_lang)
+        source = game.original_title or game.title
+        cleaned = strip_promo_tags(source)
+        handled, delta = _curated_english_result(
+            game, cleaned, cache, provider, target_lang,
+        )
         if handled:
             changed += delta
             continue
-        source = game.original_title or game.title
-        cleaned = strip_promo_tags(source)
         if not has_foreign_script(cleaned):
             changed += int(_apply_translated_title(game, source, cleaned))
             continue
@@ -400,13 +398,16 @@ async def translate_library_titles(
     if missing:
         fetched = await _fetch_missing_translations(missing, target_lang, settings)
         if fetched:
+            established: set[str] = getattr(fetched, "established", set())
             for cleaned, translated in fetched.items():
-                cache[f"{provider}:{target_lang}:{cleaned}"] = translated
-                if target_lang.lower().startswith("en"):
-                    cache[f"loc:{target_lang}:{cleaned}"] = _LOC_MISS_SENTINEL
+                _record_title_translation(
+                    cache, provider, target_lang, cleaned, translated,
+                    established=cleaned in established,
+                )
             await asyncio.to_thread(_save_cache, cache_file, cache)
         for game, source, cleaned in pending:
-            translated = fetched.get(cleaned) or cleaned
+            fallback = cache.get(_machine_key(provider, target_lang, cleaned))
+            translated = fetched.get(cleaned) or fallback or cleaned
             changed += int(_apply_translated_title(game, source, translated))
 
     if changed:
@@ -436,7 +437,9 @@ async def backfill_cached_titles(
     if not isinstance(libraries, dict) or not libraries:
         return 0
     needs_work = any(
-        has_foreign_script(g.title) or strip_promo_tags(g.title) != g.title
+        has_foreign_script(g.title)
+        or strip_promo_tags(g.title) != g.title
+        or (g.original_title is not None and has_foreign_script(g.original_title))
         for games in libraries.values()
         for g in games
     )
