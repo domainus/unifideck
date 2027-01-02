@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 from unifideck.launcher.proton.handlers.battlenet import battlenet_launch
 from unifideck.launcher.types.errors import UmuRuntimeError
 
+from .handlers.dlsite import dlsite_launch
 from .handlers.dmm import dmm_launch
 from .handlers.ea import ea_launch
 from .handlers.epic import epic_launch
@@ -79,6 +80,7 @@ _STORE_LAUNCHERS: dict[str, Callable[[ProtonLaunchPlan], Awaitable[int]]] = {
     "ubisoft": ubisoft_launch,
     "epic": epic_launch,
     "ea": ea_launch,
+    "dlsite": dlsite_launch,
     "dmm": dmm_launch,
 }
 
