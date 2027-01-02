@@ -22,10 +22,13 @@ from typing import TYPE_CHECKING, Any
 
 import aiohttp
 
-from unifideck.core.title_localization import normalize_match_key, vndb_search_title
+from unifideck.core.title_localization import (
+    normalize_match_key,
+    strip_promo_tags,
+    vndb_search_title,
+)
 from unifideck.core.title_translator import (
     _target_language,
-    strip_promo_tags,
     translate_text_fields,
 )
 from unifideck.services.metadata_store_apis import (
