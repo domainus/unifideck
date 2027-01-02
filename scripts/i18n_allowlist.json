@@ -32,6 +32,14 @@
     "locales": "*",
     "reason": "FANZA / DMM is a storefront brand name kept unchanged across all supported locales."
   },
+  "deckTabs.romm": {
+    "locales": "*",
+    "reason": "RomM is a self-hosted ROM manager product name kept unchanged across all supported locales."
+  },
+  "romm.password": {
+    "locales": ["it-IT"],
+    "reason": "Italian UI conventionally uses the loanword 'Password'."
+  },
   "toasts.header.dlsite": {
     "locales": "*",
     "reason": "DLsite is a storefront brand name kept unchanged across all supported locales."

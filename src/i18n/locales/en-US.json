@@ -840,7 +840,8 @@
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
     "dmm": "FANZA / DMM",
-    "selfhosted": "Self-Hosted"
+    "selfhosted": "Self-Hosted",
+    "romm": "RomM"
   },
   "gameInfoPanel": {
     "loading": "Loading game information...",
@@ -1635,5 +1636,26 @@
     "errorUrlRequired": "Enter your store server URL",
     "errorInvalidToken": "Invalid API token",
     "errorConnection": "Could not connect to store server"
+  },
+  "romm": {
+    "connectTitle": "Connect RomM Server",
+    "connect": "Connect",
+    "connecting": "Connecting...",
+    "serverUrl": "Server URL",
+    "authMethod": "Authentication Method",
+    "modeToken": "Client API Token",
+    "modePairing": "Pairing Code",
+    "modeBasic": "Username & Password",
+    "apiToken": "Client API Token",
+    "pairingCode": "Pairing Code",
+    "username": "Username",
+    "password": "Password",
+    "verifySsl": "Verify SSL certificate",
+    "errorUrlRequired": "Enter your RomM server URL",
+    "errorTokenRequired": "Enter your RomM client API token",
+    "errorPairingRequired": "Enter your RomM pairing code",
+    "errorCredentialsRequired": "Enter your RomM username and password",
+    "errorInvalidCredentials": "Invalid RomM credentials or pairing code",
+    "errorConnection": "Could not connect to RomM server"
   }
 }

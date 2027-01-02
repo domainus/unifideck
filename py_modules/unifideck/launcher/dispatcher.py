@@ -112,6 +112,14 @@ async def _build_context(
     exe, work_dir, has_entry, app_id = await _resolve_game_exe(
         shortcut_svc, store, game_id, game_key,
     )
+    if store == "romm":
+        from .emulation.routing import emulation_context
+
+        emu_ctx = emulation_context(
+            store, game_id, exe, work_dir, raw_options, app_id, _resolve_plugin_dir(),
+        )
+        if isinstance(emu_ctx, LaunchContext):
+            return emu_ctx
     if not exe:
         return _context_without_exe(
             store, game_id, game_key, raw_options, work_dir, has_entry, app_id,

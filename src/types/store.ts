@@ -106,4 +106,10 @@ export const STORE_VISUALS: Record<StoreId, StoreVisual> = {
     brand_color: "#22a6b3",
     icon_path: "/assets/selfhosted.svg",
   },
+  romm: {
+    id: "romm",
+    display_name: "RomM",
+    brand_color: "#7c5cff",
+    icon_path: "/assets/romm.svg",
+  },
 };

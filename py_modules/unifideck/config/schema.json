@@ -197,6 +197,9 @@
         },
         "selfhosted": {
           "$ref": "#/$defs/selfhostedStore"
+        },
+        "romm": {
+          "$ref": "#/$defs/rommStore"
         }
       }
     },
@@ -1145,6 +1148,21 @@
       }
     },
     "selfhostedStore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "config_file": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "default_install_root": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "download_dir": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      }
+    },
+    "rommStore": {
       "type": "object",
       "additionalProperties": false,
       "properties": {

@@ -20,6 +20,7 @@ import { GameVaultIcon } from "./GameVaultIcon";
 import { DlsiteIcon } from "./DlsiteIcon";
 import { DmmIcon } from "./DmmIcon";
 import { JastUsaIcon } from "./JastUsaIcon";
+import { RommIcon } from "./RommIcon";
 import { SelfHostedIcon } from "./SelfHostedIcon";
 import type { StoreId } from "../../types/api";
 
@@ -46,6 +47,7 @@ const STORE_ICONS: Record<StoreId, StoreGlyph> = {
   jastusa: JastUsaIcon,
   dmm: DmmIcon,
   selfhosted: SelfHostedIcon,
+  romm: RommIcon,
 };
 
 /**

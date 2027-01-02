@@ -358,6 +358,19 @@ def _save_prefix(store: str, game_id: str, local_save_root: str, config: Any) ->
     return prefix_root
 
 
+def _native_strategy_target(native_strategy: Any, game_id: str) -> SaveTarget | None:
+    if native_strategy is None:
+        return None
+    target_resolver = getattr(native_strategy, "resolve_target", None)
+    if callable(target_resolver):
+        native_target = target_resolver(game_id)
+        if isinstance(native_target, SaveTarget):
+            return native_target
+    if native_dir := native_strategy.get_local_save_dir(game_id):
+        return SaveTarget(str(native_dir))
+    return None
+
+
 def resolve_iroh_save_target(
     store: str,
     game_id: str,
@@ -376,8 +389,8 @@ def resolve_iroh_save_target(
     if store == "steam":
         return _resolve_steam_target(game_id, config, cache)
 
-    if native_strategy is not None and (native_dir := native_strategy.get_local_save_dir(game_id)):
-        return SaveTarget(str(native_dir))
+    if native_target := _native_strategy_target(native_strategy, game_id):
+        return native_target
 
     prefix_root = _save_prefix(store, game_id, local_save_root, config)
     install_roots = _resolve_install_roots(store, game_id, config, install_path)

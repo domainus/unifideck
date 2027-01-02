@@ -840,7 +840,8 @@
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
     "dmm": "FANZA / DMM",
-    "selfhosted": "Власний магазин"
+    "selfhosted": "Власний магазин",
+    "romm": "RomM"
   },
   "gameInfoPanel": {
     "loading": "Завантаження інформації про гру...",
@@ -1635,5 +1636,26 @@
     "errorUrlRequired": "Введіть URL сервера магазину",
     "errorInvalidToken": "Недійсний API-токен",
     "errorConnection": "Не вдалося підключитися до сервера магазину"
+  },
+  "romm": {
+    "connectTitle": "Підключити сервер RomM",
+    "connect": "Підключити",
+    "connecting": "Підключення...",
+    "serverUrl": "URL сервера",
+    "authMethod": "Спосіб автентифікації",
+    "modeToken": "API-токен клієнта",
+    "modePairing": "Код сполучення",
+    "modeBasic": "Ім'я користувача та пароль",
+    "apiToken": "API-токен клієнта",
+    "pairingCode": "Код сполучення",
+    "username": "Ім'я користувача",
+    "password": "Пароль",
+    "verifySsl": "Перевіряти SSL-сертифікат",
+    "errorUrlRequired": "Введіть URL вашого сервера RomM",
+    "errorTokenRequired": "Введіть клієнтський API-токен RomM",
+    "errorPairingRequired": "Введіть код сполучення RomM",
+    "errorCredentialsRequired": "Введіть ім'я користувача та пароль RomM",
+    "errorInvalidCredentials": "Недійсні облікові дані або код сполучення RomM",
+    "errorConnection": "Не вдалося підключитися до сервера RomM"
   }
 }

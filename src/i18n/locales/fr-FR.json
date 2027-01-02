@@ -840,7 +840,8 @@
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
     "dmm": "FANZA / DMM",
-    "selfhosted": "Auto-hébergé"
+    "selfhosted": "Auto-hébergé",
+    "romm": "RomM"
   },
   "gameInfoPanel": {
     "loading": "Chargement des informations du jeu...",
@@ -1635,5 +1636,26 @@
     "errorUrlRequired": "Saisissez l'URL du serveur de la boutique",
     "errorInvalidToken": "Jeton API invalide",
     "errorConnection": "Impossible de se connecter au serveur de la boutique"
+  },
+  "romm": {
+    "connectTitle": "Connecter le serveur RomM",
+    "connect": "Connecter",
+    "connecting": "Connexion...",
+    "serverUrl": "URL du serveur",
+    "authMethod": "Méthode d'authentification",
+    "modeToken": "Jeton API client",
+    "modePairing": "Code d'association",
+    "modeBasic": "Identifiant et mot de passe",
+    "apiToken": "Jeton API client",
+    "pairingCode": "Code d'association",
+    "username": "Nom d'utilisateur",
+    "password": "Mot de passe",
+    "verifySsl": "Vérifier le certificat SSL",
+    "errorUrlRequired": "Saisissez l'URL de votre serveur RomM",
+    "errorTokenRequired": "Saisissez votre jeton API client RomM",
+    "errorPairingRequired": "Saisissez votre code d'association RomM",
+    "errorCredentialsRequired": "Saisissez votre identifiant et mot de passe RomM",
+    "errorInvalidCredentials": "Identifiants ou code d'association RomM invalides",
+    "errorConnection": "Impossible de se connecter au serveur RomM"
   }
 }

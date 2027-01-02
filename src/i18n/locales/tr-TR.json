@@ -840,7 +840,8 @@
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
     "dmm": "FANZA / DMM",
-    "selfhosted": "Kendi Mağazam"
+    "selfhosted": "Kendi Mağazam",
+    "romm": "RomM"
   },
   "gameInfoPanel": {
     "loading": "Oyun bilgileri yükleniyor...",
@@ -1635,5 +1636,26 @@
     "errorUrlRequired": "Mağaza sunucusunun URL'sini girin",
     "errorInvalidToken": "Geçersiz API belirteci",
     "errorConnection": "Mağaza sunucusuna bağlanılamadı"
+  },
+  "romm": {
+    "connectTitle": "RomM Sunucusuna Bağlan",
+    "connect": "Bağlan",
+    "connecting": "Bağlanıyor...",
+    "serverUrl": "Sunucu URL'si",
+    "authMethod": "Kimlik Doğrulama Yöntemi",
+    "modeToken": "İstemci API Belirteci",
+    "modePairing": "Eşleştirme Kodu",
+    "modeBasic": "Kullanıcı Adı ve Parola",
+    "apiToken": "İstemci API Belirteci",
+    "pairingCode": "Eşleştirme Kodu",
+    "username": "Kullanıcı Adı",
+    "password": "Parola",
+    "verifySsl": "SSL sertifikasını doğrula",
+    "errorUrlRequired": "RomM sunucu URL'sini girin",
+    "errorTokenRequired": "RomM istemci API belirtecini girin",
+    "errorPairingRequired": "RomM eşleştirme kodunu girin",
+    "errorCredentialsRequired": "RomM kullanıcı adınızı ve parolanızı girin",
+    "errorInvalidCredentials": "Geçersiz RomM kimlik bilgileri veya eşleştirme kodu",
+    "errorConnection": "RomM sunucusuna bağlanılamadı"
   }
 }

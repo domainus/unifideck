@@ -840,7 +840,8 @@
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
     "dmm": "FANZA / DMM",
-    "selfhosted": "متجر ذاتي الاستضافة"
+    "selfhosted": "متجر ذاتي الاستضافة",
+    "romm": "RomM"
   },
   "gameInfoPanel": {
     "loading": "جاري تحميل معلومات اللعبة...",
@@ -1635,5 +1636,26 @@
     "errorUrlRequired": "أدخل رابط خادم المتجر",
     "errorInvalidToken": "رمز API غير صالح",
     "errorConnection": "تعذر الاتصال بخادم المتجر"
+  },
+  "romm": {
+    "connectTitle": "الاتصال بخادم RomM",
+    "connect": "اتصال",
+    "connecting": "جارٍ الاتصال...",
+    "serverUrl": "عنوان الخادم",
+    "authMethod": "طريقة المصادقة",
+    "modeToken": "رمز API للعميل",
+    "modePairing": "رمز الاقتران",
+    "modeBasic": "اسم المستخدم وكلمة المرور",
+    "apiToken": "رمز API للعميل",
+    "pairingCode": "رمز الاقتران",
+    "username": "اسم المستخدم",
+    "password": "كلمة المرور",
+    "verifySsl": "التحقق من شهادة SSL",
+    "errorUrlRequired": "أدخل عنوان خادم RomM",
+    "errorTokenRequired": "أدخل رمز API الخاص بخادم RomM",
+    "errorPairingRequired": "أدخل رمز الاقتران الخاص بخادم RomM",
+    "errorCredentialsRequired": "أدخل اسم المستخدم وكلمة المرور لخادم RomM",
+    "errorInvalidCredentials": "بيانات الاعتماد أو رمز الاقتران غير صالحة",
+    "errorConnection": "تعذر الاتصال بخادم RomM"
   }
 }

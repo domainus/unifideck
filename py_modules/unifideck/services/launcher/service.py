@@ -379,6 +379,9 @@ class LauncherService:
         if ctx.is_xbox_pc_game:
             from .xbox_pc_game import run_xbox_pc_game
             return await run_xbox_pc_game(self, ctx, state)
+        if ctx.is_emulation_game:
+            from .emulation_game import run_emulation_game
+            return await run_emulation_game(self, ctx, state)
         if ctx.is_windows_game:
             from .anticheat_gate import refuse_if_anticheat_blocked
             refused = await refuse_if_anticheat_blocked(self, ctx)

@@ -25,6 +25,7 @@ from .iroh_bg_sync import sync_idle_iroh_games, sync_idle_steam_games_only
 from .iroh_client import IrohClient
 from .iroh_save_paths import mirror_glob_files as _mirror_glob_files
 from .iroh_strategy import IrohCloudSaveStrategy
+from .romm_strategy import RommCloudSaveStrategy
 from .safety import SaveConflictError
 from .status import _StatusMixin
 from .sync import _SyncMixin
@@ -79,6 +80,7 @@ class CloudSaveService(_SyncMixin, _StatusMixin):
             "epic": EpicCloudSaveStrategy(self._local_root, config, cache),
             "gog": GOGCloudSaveStrategy(self._local_root, config, cache),
             "ea": EACloudSaveStrategy(self._local_root, config, cache),
+            "romm": RommCloudSaveStrategy(self._local_root, config, cache),
         }
         self._iroh = IrohClient(config=config)
         self._iroh_strategies: dict[str, IrohCloudSaveStrategy] = {}

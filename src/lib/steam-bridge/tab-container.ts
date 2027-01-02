@@ -160,6 +160,12 @@ export function getUnifideckTabs(): UnifideckTab[] {
       filters: [{ type: "store", params: { store: "selfhosted" } }],
     },
     {
+      id: "unifideck-romm",
+      title: t("deckTabs.romm"),
+      position: 17,
+      filters: [{ type: "store", params: { store: "romm" } }],
+    },
+    {
       // Stays last: "Non-Steam" is the catch-all, so a store tab inserted
       // before it takes its number and this one moves down.
       id: "unifideck-nonsteam",
@@ -477,7 +483,8 @@ type ConnectableStore =
   | "dlsite"
   | "jastusa"
   | "dmm"
-  | "selfhosted";
+  | "selfhosted"
+  | "romm";
 
 class TabManager {
   private tabs: UnifideckTabContainer[] = [];
@@ -496,6 +503,7 @@ class TabManager {
     jastusa: 0,
     dmm: 0,
     selfhosted: 0,
+    romm: 0,
   };
   private signedOut = new Set<string>();
   private version = 0;
@@ -570,6 +578,7 @@ class TabManager {
       "unifideck-jastusa": "jastusa",
       "unifideck-dmm": "dmm",
       "unifideck-selfhosted": "selfhosted",
+      "unifideck-romm": "romm",
     };
     const store = m[id];
     if (!store) return true;

@@ -184,7 +184,8 @@ export function useInstallFlow(bridge: SteamBridgeShape): UseInstallFlowResult {
           game.store === "dlsite" ||
           game.store === "jastusa" ||
           game.store === "dmm" ||
-          game.store === "selfhosted";
+          game.store === "selfhosted" ||
+          game.store === "romm";
         let baseBytes = game.size_bytes ?? 0;
         if (baseBytes <= 0 && game.app_id && !allowArchive) {
           baseBytes = await downloadSizeBytes(game.app_id);

@@ -840,7 +840,8 @@
     "dlsite": "DLsite",
     "jastusa": "JAST USA",
     "dmm": "FANZA / DMM",
-    "selfhosted": "Self-hosted"
+    "selfhosted": "Self-hosted",
+    "romm": "RomM"
   },
   "gameInfoPanel": {
     "loading": "Caricamento informazioni gioco...",
@@ -1635,5 +1636,26 @@
     "errorUrlRequired": "Inserisci l'URL del server del negozio",
     "errorInvalidToken": "Token API non valido",
     "errorConnection": "Impossibile connettersi al server del negozio"
+  },
+  "romm": {
+    "connectTitle": "Connetti server RomM",
+    "connect": "Connetti",
+    "connecting": "Connessione...",
+    "serverUrl": "URL del server",
+    "authMethod": "Metodo di autenticazione",
+    "modeToken": "Token API client",
+    "modePairing": "Codice di abbinamento",
+    "modeBasic": "Nome utente e password",
+    "apiToken": "Token API client",
+    "pairingCode": "Codice di abbinamento",
+    "username": "Nome utente",
+    "password": "Password",
+    "verifySsl": "Verifica certificato SSL",
+    "errorUrlRequired": "Inserisci l'URL del tuo server RomM",
+    "errorTokenRequired": "Inserisci il tuo token API client RomM",
+    "errorPairingRequired": "Inserisci il tuo codice di abbinamento RomM",
+    "errorCredentialsRequired": "Inserisci nome utente e password di RomM",
+    "errorInvalidCredentials": "Credenziali o codice di abbinamento RomM non validi",
+    "errorConnection": "Impossibile connettersi al server RomM"
   }
 }
